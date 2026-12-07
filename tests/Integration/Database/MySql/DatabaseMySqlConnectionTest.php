@@ -46,7 +46,7 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
             [self::FLOAT_COL => 456],
         ]);
 
-        $key = 'LARAVELFAST_PREPARED_READS';
+        $key = 'FASTLARA_PREPARED_READS';
         $environment = $_ENV[$key] ?? null;
         $server = $_SERVER[$key] ?? null;
         $_ENV[$key] = $_SERVER[$key] = '1';

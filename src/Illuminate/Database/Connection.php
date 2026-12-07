@@ -270,9 +270,9 @@ class Connection implements ConnectionInterface
         $this->pdo = $pdo;
 
         if ($this::class === MySqlConnection::class) {
-            $this->reusePreparedReads = in_array(Env::get('LARAVELFAST_PREPARED_READS', false), [true, 1, '1'], true);
+            $this->reusePreparedReads = in_array(Env::get('FASTLARA_PREPARED_READS', Env::get('LARAVELFAST_PREPARED_READS', false)), [true, 1, '1'], true);
             $this->reusePreparedJoins = $this->reusePreparedReads ||
-                in_array(Env::get('LARAVELFAST_JOIN_STATEMENTS', false), [true, 1, '1'], true);
+                in_array(Env::get('FASTLARA_JOIN_STATEMENTS', Env::get('LARAVELFAST_JOIN_STATEMENTS', false)), [true, 1, '1'], true);
 
             if ($this->reusePreparedJoins && $pdo instanceof Closure) {
                 $factory = (new \ReflectionFunction($pdo))->getClosureThis();
