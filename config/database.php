@@ -20,7 +20,7 @@ return [
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     // Scalar mode automatically accelerates eligible model batches and joins.
-    'eloquent_hydration' => env('FASTLARA_HYDRATION', env('LARAVELFAST_HYDRATION', 'object')),
+    'eloquent_hydration' => env('FASTLARA_HYDRATION', 'object'),
 
     /*
     |--------------------------------------------------------------------------

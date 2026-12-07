@@ -46,7 +46,7 @@ trait LoadsJoinedRelations
             ? $container->make('config')->get('database.eloquent_hydration')
             : null;
 
-        return $mode ?? Env::get('FASTLARA_HYDRATION', Env::get('LARAVELFAST_HYDRATION', 'object'));
+        return $mode ?? Env::get('FASTLARA_HYDRATION', 'object');
     }
 
     private function usesScalarHydration(): bool
