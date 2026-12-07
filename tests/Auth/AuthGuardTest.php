@@ -33,6 +33,23 @@ class AuthGuardTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testGuardNamesKeepTheirOriginalClassAndGuardSpecificHashes()
+    {
+        $session = new Store('test', new ArraySessionHandler(10));
+        $provider = Double::for(UserProvider::class);
+        $first = new SessionGuard('web', $provider, $session);
+        $second = new class('admin', $provider, $session) extends SessionGuard
+        {
+        };
+
+        foreach ([$first, $second, $first, $second] as $guard) {
+            $hash = sha1($guard::class);
+
+            $this->assertSame('login_'.$guard->name.'_'.$hash, $guard->getName());
+            $this->assertSame('remember_'.$guard->name.'_'.$hash, $guard->getRecallerName());
+        }
+    }
+
     public function testBasicReturnsNullOnValidAttempt()
     {
         [$guard, $provider, $session] = $this->getRealGuard();

@@ -306,6 +306,10 @@ class Str
      */
     public static function contains($haystack, $needles, $ignoreCase = false)
     {
+        if (is_string($haystack) && is_string($needles) && ! $ignoreCase) {
+            return $needles !== '' && str_contains($haystack, $needles);
+        }
+
         if (is_null($haystack)) {
             return false;
         }

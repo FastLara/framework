@@ -10,6 +10,7 @@ use Illuminate\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Concerns\BuildsQueries;
+use Illuminate\Database\Eloquent\Concerns\LoadsJoinedRelations;
 use Illuminate\Database\Eloquent\Concerns\QueriesRelationships;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
@@ -43,6 +44,7 @@ class Builder implements BuilderContract
     use BuildsQueries, ForwardsCalls, QueriesRelationships {
         BuildsQueries::sole as baseSole;
     }
+    use LoadsJoinedRelations;
 
     /**
      * The base query builder instance.
@@ -510,11 +512,17 @@ class Builder implements BuilderContract
     public function hydrate(array $items)
     {
         $instance = $this->newModelInstance();
+        $multiple = count($items) > 1;
 
-        return $instance->newCollection(array_map(function ($item) use ($items, $instance) {
+        if ($multiple && $this->usesScalarHydration() &&
+            ($models = Model::hydrateScalarBatch($instance, $items)) !== null) {
+            return $instance->newCollection($models);
+        }
+
+        return $instance->newCollection(array_map(function ($item) use ($multiple, $instance) {
             $model = $instance->newFromBuilder($item);
 
-            if (count($items) > 1) {
+            if ($multiple) {
                 $model->preventsLazyLoading = Model::preventsLazyLoading();
             }
 
@@ -926,12 +934,19 @@ class Builder implements BuilderContract
     public function get($columns = ['*'])
     {
         $builder = $this->applyScopes();
+        $joinedRelation = null;
 
         // If we actually found models we will also eager load any relationships that
         // have been specified as needing to be eager loaded, which will solve the
         // n+1 query issue for the developers to avoid running a lot of queries.
-        if (count($models = $builder->getModels($columns)) > 0) {
-            $models = $builder->eagerLoadRelations($models);
+        $models = $builder::class === self::class && count($builder->eagerLoad) === 1
+            ? $builder->getJoinedModels($columns, $joinedRelation) : null;
+
+        if ($models === null && count($models = $builder->getModels($columns)) > 0) {
+            $models = $joinedRelation === null
+                ? $builder->eagerLoadRelations($models)
+                : $builder->loadEagerRelation($models, array_key_first($builder->eagerLoad),
+                    array_first($builder->eagerLoad), $joinedRelation);
         }
 
         return $this->applyAfterQueryCallbacks(
@@ -987,6 +1002,13 @@ class Builder implements BuilderContract
         // query back to it in order that any where conditions might be specified.
         $relation = $this->getRelation($name);
 
+        $this->rememberJoinableRelation($name, $relation);
+
+        return $this->loadEagerRelation($models, $name, $constraints, $relation);
+    }
+
+    private function loadEagerRelation(array $models, $name, Closure $constraints, Relation $relation)
+    {
         $relation->addEagerConstraints($models);
 
         $constraints($relation);
@@ -1179,6 +1201,15 @@ class Builder implements BuilderContract
     public function paginate($perPage = null, $columns = ['*'], $pageName = 'page', $page = null, $total = null)
     {
         $page = $page ?: Paginator::resolveCurrentPage($pageName);
+
+        if ($total === null && ($joined = $this->getJoinedPage($perPage, $columns, $page)) !== null) {
+            [$results, $total] = $joined;
+
+            return $this->paginator($results, $total, $perPage, $page, [
+                'path' => Paginator::resolveCurrentPath(),
+                'pageName' => $pageName,
+            ]);
+        }
 
         $total = value($total) ?? $this->toBase()->getCountForPagination();
 
@@ -1799,6 +1830,18 @@ class Builder implements BuilderContract
         }
 
         $this->eagerLoad = array_merge($this->eagerLoad, $eagerLoad);
+
+        if ($eagerLoad !== []) {
+            $this->joinableEagerLoads = array_diff_key($this->joinableEagerLoads, $eagerLoad);
+
+            if (func_num_args() === 1 && (is_string($relations) || (is_array($relations) && array_is_list($relations)))) {
+                foreach ((array) $relations as $name) {
+                    if (is_string($name) && isset($eagerLoad[$name]) && ! str_contains($name, '.')) {
+                        $this->joinableEagerLoads[$name] = $eagerLoad[$name];
+                    }
+                }
+            }
+        }
 
         return $this;
     }

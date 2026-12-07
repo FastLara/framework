@@ -164,6 +164,14 @@ class DateFactory
     }
 
     /**
+     * Determine whether the default date creation handler is in use.
+     */
+    public function usesDefaultHandler(): bool
+    {
+        return static::$dateClass === null && static::$callable === null && static::$factory === null;
+    }
+
+    /**
      * Execute the given callable on each date creation.
      *
      * @param  callable  $callable

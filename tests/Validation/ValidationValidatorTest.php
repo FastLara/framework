@@ -14,6 +14,7 @@ use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Contracts\Translation\Translator as TranslatorContract;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ImplicitRule;
+use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Contracts\Validation\Rule;
 use Illuminate\Contracts\Validation\ValidatorAwareRule;
 use Illuminate\Database\Eloquent\Model;
@@ -45,6 +46,33 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 class ValidationValidatorTest extends TestCase
 {
     use VerifiesDoubles;
+
+    public function testParsedRuleCacheDoesNotFreezeParameterizedRules()
+    {
+        $rule = new class implements ParameterizedRule
+        {
+            public string $name = 'required';
+
+            public function toArray(): array
+            {
+                return [$this->name];
+            }
+
+            public function __toString(): string
+            {
+                return $this->name;
+            }
+        };
+
+        $validator = new Validator($this->getIlluminateArrayTranslator(), ['field' => 'value'], [
+            'field' => ['string', $rule],
+        ]);
+
+        $this->assertTrue($validator->hasRule('field', 'Required'));
+        $rule->name = 'nullable';
+        $this->assertFalse($validator->hasRule('field', 'Required'));
+        $this->assertTrue($validator->hasRule('field', 'Nullable'));
+    }
 
     protected function tearDown(): void
     {

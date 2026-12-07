@@ -94,6 +94,19 @@ class GatePolicyResolutionTest extends TestCase
         $this->assertInstanceOf(PostPolicy::class, Gate::getPolicyFor(GrandchildPost::class));
     }
 
+    public function testWarmedAttributePolicyStillUsesCurrentContainerBinding(): void
+    {
+        $this->assertInstanceOf(PostPolicy::class, Gate::getPolicyFor(Post::class));
+
+        $policy = new PostPolicy;
+        $this->app->instance(PostPolicy::class, $policy);
+
+        $this->assertSame($policy, Gate::getPolicyFor(Post::class));
+
+        Gate::policy(Post::class, AudioPostPolicy::class);
+        $this->assertInstanceOf(AudioPostPolicy::class, Gate::getPolicyFor(Post::class));
+    }
+
     public function testPolicyGivenByAttributeOnChildClassOverridesParentAttribute(): void
     {
         $this->assertInstanceOf(AudioPostPolicy::class, Gate::getPolicyFor(AudioPost::class));

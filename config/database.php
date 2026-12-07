@@ -19,6 +19,9 @@ return [
 
     'default' => env('DB_CONNECTION', 'sqlite'),
 
+    // Scalar mode automatically accelerates eligible model batches and joins.
+    'eloquent_hydration' => env('LARAVELFAST_HYDRATION', 'object'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

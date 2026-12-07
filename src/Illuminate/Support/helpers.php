@@ -101,17 +101,36 @@ if (! function_exists('class_uses_recursive')) {
      */
     function class_uses_recursive($class): array
     {
+        static $cache = [];
+        static $cacheable;
+
         if (is_object($class)) {
             $class = get_class($class);
         }
 
-        $results = [];
+        if (is_string($class) && isset($cache[$class])) {
+            return $cache[$class];
+        }
 
-        foreach (array_reverse(class_parents($class) ?: []) + [$class => $class] as $class) {
+        $results = [];
+        $parents = class_parents($class);
+        $className = $class;
+
+        foreach (array_reverse($parents ?: []) + [$class => $class] as $class) {
             $results += trait_uses_recursive($class);
         }
 
-        return array_unique($results);
+        $results = array_unique($results);
+
+        // Trait composition is immutable for loaded classes. Bound the metadata
+        // cache and preserve applications that replace the recursive helper.
+        $cacheable ??= (new ReflectionFunction('trait_uses_recursive'))->getFileName() === __FILE__;
+
+        if ($cacheable && $parents !== false && is_string($className) && count($cache) < 512) {
+            $cache[$className] = $results;
+        }
+
+        return $results;
     }
 }
 

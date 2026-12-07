@@ -174,6 +174,49 @@ LUA;
     }
 
     /**
+     * Migrate delayed and expired reserved jobs in one round trip.
+     *
+     * KEYS[1] - The primary queue
+     * KEYS[2] - The delayed queue
+     * KEYS[3] - The reserved queue
+     * KEYS[4] - The notification queue
+     * ARGV[1] - The current UNIX timestamp
+     * ARGV[2] - The migration batch size, applied to each source queue
+     *
+     * @return string
+     */
+    public static function migrateExpiredJobsForQueue()
+    {
+        return <<<'LUA'
+local function migrate(source)
+    local val = redis.call('zrangebyscore', source, '-inf', ARGV[1], 'limit', 0, ARGV[2])
+
+    if next(val) == nil then
+        return
+    end
+
+    redis.call('zremrangebyrank', source, 0, #val - 1)
+
+    local notifications = {}
+    for i = 1, math.min(#val, 100) do
+        notifications[i] = 1
+    end
+
+    for i = 1, #val, 100 do
+        local last = math.min(i + 99, #val)
+        redis.call('rpush', KEYS[1], unpack(val, i, last))
+        redis.call('rpush', KEYS[4], unpack(notifications, 1, last - i + 1))
+    end
+end
+
+migrate(KEYS[2])
+migrate(KEYS[3])
+
+return true
+LUA;
+    }
+
+    /**
      * Get the Lua script for removing all jobs from the queue.
      *
      * KEYS[1] - The name of the primary queue

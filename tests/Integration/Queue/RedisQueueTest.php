@@ -61,9 +61,9 @@ class RedisQueueTest extends TestCase
      * @param  int  $retryAfter
      * @param  int|null  $blockFor
      */
-    private function setQueue($driver, $default = 'default', $connection = null, $retryAfter = 60, $blockFor = null)
+    private function setQueue($driver, $default = 'default', $connection = null, $retryAfter = 60, $blockFor = null, $migrationBatchSize = -1)
     {
-        $this->queue = new RedisQueue($this->redis[$driver], $default, $connection, $retryAfter, $blockFor);
+        $this->queue = new RedisQueue($this->redis[$driver], $default, $connection, $retryAfter, $blockFor, migrationBatchSize: $migrationBatchSize);
         $this->container = Double::for(Container::class, override: true);
         $this->queue->setContainer($this->container->instance());
     }
@@ -102,6 +102,46 @@ class RedisQueueTest extends TestCase
         $redisKey = $this->getQueueRedisKey($default);
         $this->assertEquals(1, $this->redis[$driver]->connection()->zcard("$redisKey:delayed"));
         $this->assertEquals(3, $this->redis[$driver]->connection()->zcard("$redisKey:reserved"));
+    }
+
+    #[DataProvider('redisDriverProvider')]
+    public function testDelayedAndExpiredReservedJobsAreMigratedInOrderWithSeparateBatchLimits($driver)
+    {
+        $this->setQueue($driver, migrationBatchSize: 2);
+        $connection = $this->redis[$driver]->connection();
+        $key = $this->getQueueRedisKey();
+        $reserved = [];
+
+        foreach ([11, 12, 13] as $id) {
+            $this->queue->push(new RedisQueueIntegrationTestJob($id));
+            $reserved[] = $this->queue->pop()->getReservedJob();
+        }
+
+        foreach ($reserved as $index => $payload) {
+            $connection->zadd("$key:reserved", $this->currentTime() - 30 + $index, $payload);
+        }
+
+        $this->queue->push(new RedisQueueIntegrationTestJob(0));
+
+        foreach ([1, 2, 3] as $id) {
+            $this->queue->later(-30 + $id, new RedisQueueIntegrationTestJob($id));
+        }
+
+        $this->queue->later(3600, new RedisQueueIntegrationTestJob(99));
+
+        foreach ([0, 1, 2, 11, 12, 3, 13] as $id) {
+            $job = $this->queue->pop();
+
+            $this->assertSame($id, unserialize(json_decode($job->getRawBody())->data->command)->i);
+            $this->assertSame($id >= 11 ? 2 : 1, $job->attempts());
+
+            $job->delete();
+        }
+
+        $this->assertNull($this->queue->pop());
+        $this->assertEquals(1, $connection->zcard("$key:delayed"));
+        $this->assertEquals(0, $connection->zcard("$key:reserved"));
+        $this->assertEquals(0, $connection->llen("$key:notify"));
     }
 
     /**

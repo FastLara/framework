@@ -1159,15 +1159,10 @@ trait EnumeratesValues
             $retrieved = enum_value(data_get($item, $key));
             $value = enum_value($value);
 
-            $strings = array_filter([$retrieved, $value], function ($value) {
-                return match (true) {
-                    is_string($value) => true,
-                    $value instanceof \Stringable => true,
-                    default => false,
-                };
-            });
+            $retrievedIsString = is_string($retrieved) || $retrieved instanceof \Stringable;
+            $valueIsString = is_string($value) || $value instanceof \Stringable;
 
-            if (count($strings) < 2 && count(array_filter([$retrieved, $value], 'is_object')) == 1) {
+            if (! ($retrievedIsString && $valueIsString) && (is_object($retrieved) !== is_object($value))) {
                 return in_array($operator, ['!=', '<>', '!==']);
             }
 

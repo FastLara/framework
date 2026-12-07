@@ -5,6 +5,7 @@ namespace Illuminate\Database\Eloquent\Concerns;
 use Illuminate\Database\Eloquent\Attributes\Initialize;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Date;
 
@@ -33,6 +34,12 @@ trait HasTimestamps
     public function initializeHasTimestamps()
     {
         if ($this->timestamps === true) {
+            if (self::class === Model::class && $this->hasCachedNullClassAttributes(
+                __FUNCTION__, [WithoutTimestamps::class.'@', Table::class.'@'],
+            )) {
+                return;
+            }
+
             if (static::resolveClassAttribute(WithoutTimestamps::class) !== null) {
                 $this->timestamps = false;
             } elseif (($table = static::resolveClassAttribute(Table::class)) && $table->timestamps !== null) {
@@ -248,6 +255,10 @@ trait HasTimestamps
      */
     public static function isIgnoringTimestamps($class = null)
     {
+        if (static::$ignoreTimestampsOn === []) {
+            return false;
+        }
+
         $class ??= static::class;
 
         return array_any(static::$ignoreTimestampsOn, fn ($ignoredClass) => $class === $ignoredClass || is_subclass_of($class, $ignoredClass));

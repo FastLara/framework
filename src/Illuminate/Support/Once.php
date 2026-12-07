@@ -71,7 +71,7 @@ class Once
 
         $this->values[$object][$hash] = [
             'value' => $value,
-            'objects' => array_map(WeakReference::create(...), $objects),
+            'objects' => $objects === [] ? [] : array_map(WeakReference::create(...), $objects),
         ];
 
         return $value;

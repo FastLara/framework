@@ -201,13 +201,13 @@ class CompiledRouteCollection extends AbstractRouteCollection
             return $this->getRoutes();
         }
 
-        $routes = (new Collection($this->routeNamesByMethod()[$method] ?? []))
-            ->mapWithKeys(function ($name) {
-                $route = $this->getByName($name);
+        $routes = [];
 
-                return [$route->getDomain().$route->uri => $route];
-            })
-            ->all();
+        foreach ($this->routeNamesByMethod()[$method] ?? [] as $name) {
+            $route = $this->getByName($name);
+
+            $routes[$route->getDomain().$route->uri] = $route;
+        }
 
         // Dynamically added routes take precedence over cached routes with the same URI...
         return $this->routes->get($method) + $routes;

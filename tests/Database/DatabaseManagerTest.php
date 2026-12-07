@@ -88,6 +88,24 @@ class DatabaseManagerTest extends TestCase
         $this->assertSame('reporting', $default);
         $this->assertSame('sqlite', $manager->getDefaultConnection());
     }
+
+    public function testCachedConnectionIsReusedUntilPurged()
+    {
+        $container = new Container;
+        $container->instance('config', new Repository([
+            'database' => [
+                'default' => 'sqlite',
+                'connections' => ['sqlite' => ['driver' => 'sqlite', 'database' => ':memory:']],
+            ],
+        ]));
+
+        $manager = new DatabaseManager($container, new ConnectionFactory($container));
+        $connection = $manager->connection();
+
+        $this->assertSame($connection, $manager->connection('sqlite'));
+        $manager->purge('sqlite');
+        $this->assertNotSame($connection, $manager->connection('sqlite'));
+    }
 }
 
 enum DatabaseManagerTestBackedConnection: string

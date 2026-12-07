@@ -111,6 +111,13 @@ class Validator implements ValidatorContract
     protected $implicitAttributeKeys;
 
     /**
+     * Parsed scalar rules scoped to this validator.
+     *
+     * @var array<string, array>
+     */
+    private array $parsedScalarRules = [];
+
+    /**
      * The callback that should be used to format the attribute.
      *
      * @var callable|null
@@ -585,6 +592,10 @@ class Validator implements ValidatorContract
      */
     protected function shouldBeExcluded($attribute)
     {
+        if ($this->excludeAttributes === [] && is_string($attribute)) {
+            return false;
+        }
+
         $prefix = '';
 
         foreach (explode('.', $attribute) as $segment) {
@@ -734,7 +745,7 @@ class Validator implements ValidatorContract
     {
         $this->currentRule = $rule;
 
-        [$rule, $parameters] = ValidationRuleParser::parse($rule);
+        [$rule, $parameters] = $this->parseRule($rule);
 
         if ($rule === '') {
             return;
@@ -1221,12 +1232,40 @@ class Validator implements ValidatorContract
         $rules = (array) $rules;
 
         foreach ($this->rules[$attribute] as $rule) {
-            [$rule, $parameters] = ValidationRuleParser::parse($rule);
+            [$rule, $parameters] = $this->parseRule($rule);
 
             if (in_array($rule, $rules)) {
                 return [$rule, $parameters];
             }
         }
+    }
+
+    /**
+     * Reuse plain ASCII rule literals without caching custom rules or callbacks.
+     */
+    private function parseRule($rule): array
+    {
+        if (! is_string($rule) || mb_internal_encoding() !== 'UTF-8') {
+            return ValidationRuleParser::parse($rule);
+        }
+
+        if (isset($this->parsedScalarRules[$rule])) {
+            [$parsed, $name, $studly] = $this->parsedScalarRules[$rule];
+
+            if (Str::studly($name) === $studly) {
+                return $parsed;
+            }
+        }
+
+        $parsed = ValidationRuleParser::parse($rule);
+
+        if (count($this->parsedScalarRules) < 256 &&
+            preg_match('/\A[a-z_]+(?::[0-9]+(?:,[0-9]+)*)?\z/', $rule)) {
+            $name = explode(':', $rule, 2)[0];
+            $this->parsedScalarRules[$rule] = [$parsed, $name, Str::studly($name)];
+        }
+
+        return $parsed;
     }
 
     /**
@@ -1319,6 +1358,8 @@ class Validator implements ValidatorContract
      */
     public function setRules(array $rules)
     {
+        $this->parsedScalarRules = [];
+
         $rules = (new Collection($rules))
             ->mapWithKeys(function ($value, $key) {
                 return [static::encodeAttributeWithPlaceholder($key) => $value];

@@ -94,6 +94,23 @@ class DatabaseEloquentBelongsToTest extends TestCase
         $this->assertSame('select * from "relation" where "relation"."id" = ? and "relation"."id" in (1, 5)', $relation->toSql());
     }
 
+    public function testEagerKeysPreserveIntegerAndMixedKeyOrdering()
+    {
+        foreach ([
+            [PHP_INT_MAX, -3, 0, 7, -3, PHP_INT_MIN, 0],
+            [2, '01', 1, '1', '2', '1a', -3, null, '01'],
+        ] as $keys) {
+            $relation = $this->getRelationWithRealQuery('string');
+            $relation->addEagerConstraints(array_map($this->newModelWithKey(...), $keys));
+
+            $expected = array_values(array_filter($keys, fn ($key) => $key !== null));
+            sort($expected);
+            $expected = array_values(array_unique($expected));
+
+            $this->assertSame(['foreign.value', ...$expected], $relation->getBindings());
+        }
+    }
+
     public function testRelationIsProperlyInitialized()
     {
         $relation = $this->getRelation();

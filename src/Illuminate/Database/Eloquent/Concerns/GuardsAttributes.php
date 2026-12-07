@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Attributes\Initialize;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Str;
 
@@ -47,6 +48,12 @@ trait GuardsAttributes
     #[Initialize]
     public function initializeGuardsAttributes()
     {
+        if (self::class === Model::class && $this->hasCachedNullClassAttributes(
+            __FUNCTION__, [Fillable::class.'@columns', Unguarded::class.'@', Guarded::class.'@columns'], ['mergeFillable'],
+        )) {
+            return;
+        }
+
         $this->mergeFillable(static::resolveClassAttribute(Fillable::class, 'columns') ?? []);
 
         $default = $this instanceof Pivot ? [] : ['*'];
@@ -302,7 +309,13 @@ trait GuardsAttributes
     protected function fillableFromArray(array $attributes)
     {
         if (count($this->getFillable()) > 0 && ! static::$unguarded) {
-            return array_intersect_key($attributes, array_flip($this->getFillable()));
+            $fillable = $this->getFillable();
+
+            if ($attributes === []) {
+                return [];
+            }
+
+            return array_intersect_key($attributes, array_flip($fillable));
         }
 
         return $attributes;

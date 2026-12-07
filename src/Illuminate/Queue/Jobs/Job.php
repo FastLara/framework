@@ -9,6 +9,10 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\ManuallyFailedException;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\InteractsWithTime;
+use Illuminate\Support\Once;
+use Illuminate\Support\Onceable;
+use ReflectionClass;
+use ReflectionFunction;
 use Throwable;
 
 abstract class Job
@@ -283,6 +287,17 @@ abstract class Job
      */
     public function payload()
     {
+        static $frameworkOnce;
+
+        $frameworkOnce ??= (new ReflectionFunction('once'))->getFileName() ===
+            dirname((new ReflectionClass(Once::class))->getFileName()).'/helpers.php';
+
+        if ($frameworkOnce && ($once = Once::instance())::class === Once::class) {
+            // The payload has a fixed identity per job. Use the existing weak
+            // cache without hashing a backtrace on every metadata access.
+            return $once->value(new Onceable('queue.job.payload', $this, fn () => json_decode($this->getRawBody(), true)));
+        }
+
         return once(fn () => json_decode($this->getRawBody(), true));
     }
 

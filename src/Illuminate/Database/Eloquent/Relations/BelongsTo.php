@@ -84,6 +84,12 @@ class BelongsTo extends Relation
         return $this->query->first() ?: $this->getDefaultFor($this->parent);
     }
 
+    /** @internal */
+    public function canUseJoinedHydration(): bool
+    {
+        return $this::class === self::class && ! $this->withDefault;
+    }
+
     /**
      * Set the base constraints on the relation query.
      *
@@ -123,6 +129,7 @@ class BelongsTo extends Relation
     protected function getEagerModelKeys(array $models)
     {
         $keys = [];
+        $integerKeys = [];
 
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
@@ -130,7 +137,29 @@ class BelongsTo extends Relation
         foreach ($models as $model) {
             if (! is_null($value = $this->getForeignKeyFrom($model))) {
                 $keys[] = $value;
+
+                if ($integerKeys !== null) {
+                    if (is_int($value)) {
+                        $integerKeys[$value] = true;
+                    } else {
+                        $integerKeys = null;
+                    }
+                }
             }
+        }
+
+        // Integer keys have a total order and an exact array-key representation.
+        // Deduplicate before sorting, especially when many parents share a key.
+        if ($integerKeys !== null) {
+            if (count($integerKeys) !== count($keys)) {
+                $keys = array_keys($integerKeys);
+            }
+
+            unset($integerKeys);
+
+            sort($keys);
+
+            return $keys;
         }
 
         sort($keys);

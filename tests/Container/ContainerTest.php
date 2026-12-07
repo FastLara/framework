@@ -61,6 +61,23 @@ class ContainerTest extends TestCase
         $this->assertNotSame($container, $container2);
     }
 
+    public function testCompiledConstructorPlanUsesCurrentContextAndParameterOverrides()
+    {
+        $container = new Container;
+        $container->bind(IContainerContractStub::class, ContainerImplementationStub::class);
+
+        $this->assertInstanceOf(ContainerImplementationStub::class, $container->make(ContainerDependentStub::class)->impl);
+        $this->assertInstanceOf(ContainerImplementationStub::class, $container->make(ContainerDependentStub::class)->impl);
+
+        $container->when(ContainerDependentStub::class)->needs(IContainerContractStub::class)
+            ->give(ContainerImplementationStubTwo::class);
+
+        $this->assertInstanceOf(ContainerImplementationStubTwo::class, $container->make(ContainerDependentStub::class)->impl);
+
+        $override = new ContainerImplementationStub;
+        $this->assertSame($override, $container->makeWith(ContainerDependentStub::class, ['impl' => $override])->impl);
+    }
+
     public function testClosureResolution()
     {
         $container = new Container;

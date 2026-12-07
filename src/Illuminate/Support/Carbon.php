@@ -4,6 +4,8 @@ namespace Illuminate\Support;
 
 use Carbon\Carbon as BaseCarbon;
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
+use Carbon\FactoryImmutable;
+use DateTimeImmutable;
 use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Dumpable;
 use Ramsey\Uuid\Uuid;
@@ -20,6 +22,18 @@ class Carbon extends BaseCarbon
     {
         BaseCarbon::setTestNow($testNow);
         BaseCarbonImmutable::setTestNow($testNow);
+    }
+
+    /**
+     * Determine whether formatting a valid UTC database date can leave Carbon's state unchanged.
+     */
+    public static function canSerializeDatabaseDates(): bool
+    {
+        return ! static::$createFromFormatFunction &&
+            FactoryImmutable::getCurrentClock() === null &&
+            ! static::hasTestNow() &&
+            static::getLastErrors() === false &&
+            DateTimeImmutable::getLastErrors() === false;
     }
 
     /**

@@ -1882,6 +1882,42 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
 
         $exists = [];
 
+        if ($strict === true) {
+            $integers = [];
+            $strings = [];
+
+            return $this->reject(function ($item, $key) use ($callback, &$integers, &$strings, &$exists) {
+                $id = $callback($item, $key);
+
+                // Separate the key types so that 1 and '1' remain strictly distinct.
+                if (is_int($id)) {
+                    if (isset($integers[$id])) {
+                        return true;
+                    }
+
+                    $integers[$id] = true;
+
+                    return null;
+                }
+
+                if (is_string($id)) {
+                    if (isset($strings[$id])) {
+                        return true;
+                    }
+
+                    $strings[$id] = true;
+
+                    return null;
+                }
+
+                if (in_array($id, $exists, true)) {
+                    return true;
+                }
+
+                $exists[] = $id;
+            });
+        }
+
         return $this->reject(function ($item, $key) use ($callback, $strict, &$exists) {
             if (in_array($id = $callback($item, $key), $exists, $strict)) {
                 return true;

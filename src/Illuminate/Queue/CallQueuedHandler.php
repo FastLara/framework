@@ -138,28 +138,42 @@ class CallQueuedHandler
 
         $lockReleased = false;
 
+        $middleware = array_merge(method_exists($command, 'middleware') ? $command->middleware() : [], $command->middleware ?? []);
+
+        $finally = function ($command) use (&$lockReleased) {
+            if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command) && ! $command->job->isReleased() && $this->uniqueJobLockShouldBeReleased($command->job, $command)) {
+                $this->ensureUniqueJobLockIsReleased($command);
+            }
+        };
+
+        $destination = function ($command) use ($job, &$lockReleased) {
+            if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
+                $this->ensureUniqueJobLockIsReleased($command);
+
+                $lockReleased = true;
+            }
+
+            if (! empty($command->debounceOwner ?? '')) {
+                (new DebounceLock($this->container->make(Cache::class)))->releaseMaxWait($command);
+            }
+
+            return $this->dispatcher->dispatchNow(
+                $command, $this->resolveHandler($job, $command)
+            );
+        };
+
+        if ($middleware === []) {
+            try {
+                return $destination($command);
+            } finally {
+                $finally($command);
+            }
+        }
+
         return (new Pipeline($this->container))->send($command)
-            ->through(array_merge(method_exists($command, 'middleware') ? $command->middleware() : [], $command->middleware ?? []))
-            ->finally(function ($command) use (&$lockReleased) {
-                if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command) && ! $command->job->isReleased() && $this->uniqueJobLockShouldBeReleased($command->job, $command)) {
-                    $this->ensureUniqueJobLockIsReleased($command);
-                }
-            })
-            ->then(function ($command) use ($job, &$lockReleased) {
-                if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
-                    $this->ensureUniqueJobLockIsReleased($command);
-
-                    $lockReleased = true;
-                }
-
-                if (! empty($command->debounceOwner ?? '')) {
-                    (new DebounceLock($this->container->make(Cache::class)))->releaseMaxWait($command);
-                }
-
-                return $this->dispatcher->dispatchNow(
-                    $command, $this->resolveHandler($job, $command)
-                );
-            });
+            ->through($middleware)
+            ->finally($finally)
+            ->then($destination);
     }
 
     /**

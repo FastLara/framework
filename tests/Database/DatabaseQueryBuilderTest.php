@@ -1828,6 +1828,18 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame([], $builder->getBindings());
     }
 
+    public function testWhereIntegerInRawDetachesFlattenedIntegerValuesFromInputReferences()
+    {
+        $id = 7;
+        $builder = $this->getBuilder();
+        $builder->from('users')->whereIntegerInRaw('id', [&$id, '8', Bar::FOO]);
+
+        $id = 99;
+
+        $this->assertSame('select * from "users" where "id" in (7, 8, 5)', $builder->toSql());
+        $this->assertSame([], $builder->getBindings());
+    }
+
     public function testOrWhereIntegerInRaw()
     {
         $builder = $this->getBuilder();
@@ -6180,6 +6192,78 @@ SQL;
         $builder->addBinding(IntegerStatus::done);
         $builder->addBinding([NonBackedStatus::done]);
         $this->assertEquals([2, 'done'], $builder->getBindings());
+    }
+
+    public function testAddBindingPreservesAssociativeMergeAndRecastsExistingEnums()
+    {
+        $value = 'original';
+        $builder = $this->getBuilder();
+        $builder->setBindings([
+            'same' => 'old',
+            9 => NonBackedStatus::done,
+            'keep' => &$value,
+            'enum' => IntegerStatus::done,
+        ]);
+
+        $builder->addBinding(['same' => 'new', 17 => IntegerStatus::done]);
+
+        $value = 'changed';
+
+        $this->assertSame(['new', 'done', 'original', 2, 2], $builder->getBindings());
+    }
+
+    public function testCustomBindingCasterStillReceivesKeysAndExistingBindings()
+    {
+        $base = $this->getBuilder();
+        $builder = new class($base->getConnection(), $base->getGrammar(), $base->getProcessor()) extends Builder
+        {
+            public array $calls = [];
+
+            public function castBinding($value, $key = null)
+            {
+                $this->calls[] = [$value, $key];
+
+                return is_int($value) ? $value + 1 : $value;
+            }
+        };
+
+        $this->assertSame(['a', 'b'], $builder->cleanBindings([
+            'first' => 'a',
+            'expression' => new Raw('DEFAULT'),
+            'second' => 'b',
+        ]));
+        $this->assertSame([['a', 'first'], ['b', 'second']], $builder->calls);
+
+        $builder->addBinding([1]);
+        $builder->addBinding([10]);
+
+        $this->assertSame([3, 11], $builder->getBindings());
+    }
+
+    public function testBulkInsertParameterCompilationPreservesExpressionsAndCustomGrammarHooks()
+    {
+        $builder = $this->getBuilder()->from('users');
+        $grammar = $builder->getGrammar();
+        $rows = array_fill(0, 10, ['id' => 1, 'name' => 'name']);
+        $rows[5]['name'] = new Raw('DEFAULT');
+        $tuples = array_fill(0, 10, '(?, ?)');
+        $tuples[5] = '(?, DEFAULT)';
+
+        $this->assertSame('insert into "users" ("id", "name") values '.implode(', ', $tuples), $grammar->compileInsert($builder, $rows));
+
+        $custom = new class($builder->getConnection()) extends Grammar
+        {
+            public function parameter($value)
+            {
+                return $value === 'special' ? 'DEFAULT' : parent::parameter($value);
+            }
+        };
+
+        $rows = array_fill(0, 10, ['id' => 1, 'name' => 'name']);
+        $rows[5]['name'] = 'special';
+
+        $this->assertSame('insert into "users" ("id", "name") values '.implode(', ', $tuples), $custom->compileInsert($builder, $rows));
+        $this->assertSame('?, ?, ?, ?, ?, DEFAULT, ?, ?, ?, ?', $custom->parameterize(array_column($rows, 'name')));
     }
 
     public function testMergeBuilders()

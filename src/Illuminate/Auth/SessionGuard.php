@@ -893,7 +893,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function getName()
     {
-        return 'login_'.$this->name.'_'.sha1(static::class);
+        return 'login_'.$this->name.'_'.$this->guardClassHash();
     }
 
     /**
@@ -903,7 +903,29 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function getRecallerName()
     {
-        return 'remember_'.$this->name.'_'.sha1(static::class);
+        return 'remember_'.$this->name.'_'.$this->guardClassHash();
+    }
+
+    /**
+     * Reuse the immutable class portion of session and remember-cookie names.
+     */
+    private function guardClassHash(): string
+    {
+        static $hashes = [];
+
+        $class = static::class;
+
+        if (isset($hashes[$class])) {
+            return $hashes[$class];
+        }
+
+        $hash = sha1($class);
+
+        if (count($hashes) < 256) {
+            $hashes[$class] = $hash;
+        }
+
+        return $hash;
     }
 
     /**

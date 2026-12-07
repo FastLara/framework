@@ -384,10 +384,15 @@ class Arr
 
             if (! is_array($item)) {
                 $result[] = $item;
+            } elseif ($depth === 1) {
+                // Append values directly instead of allocating an array_values() copy.
+                foreach ($item as $value) {
+                    $result[] = $value;
+                }
+            } elseif (static::class === self::class) {
+                self::appendFlattened($item, $depth - 1, $result);
             } else {
-                $values = $depth === 1
-                    ? array_values($item)
-                    : static::flatten($item, $depth - 1);
+                $values = static::flatten($item, $depth - 1);
 
                 foreach ($values as $value) {
                     $result[] = $value;
@@ -396,6 +401,26 @@ class Arr
         }
 
         return $result;
+    }
+
+    /**
+     * Append nested values directly to the result without intermediate arrays.
+     */
+    private static function appendFlattened(array $array, $depth, array &$result): void
+    {
+        foreach ($array as $item) {
+            $item = $item instanceof Enumerable ? $item->all() : $item;
+
+            if (! is_array($item)) {
+                $result[] = $item;
+            } elseif ($depth === 1) {
+                foreach ($item as $value) {
+                    $result[] = $value;
+                }
+            } else {
+                self::appendFlattened($item, $depth - 1, $result);
+            }
+        }
     }
 
     /**
@@ -496,6 +521,30 @@ class Arr
      */
     public static function get($array, $key, $default = null)
     {
+        if (static::class === self::class && is_array($array) && is_string($key)) {
+            if (array_key_exists($key, $array)) {
+                return $array[$key];
+            }
+
+            if (! str_contains($key, '.')) {
+                return value($default);
+            }
+
+            foreach (explode('.', $key) as $segment) {
+                if (is_array($array)) {
+                    if (! array_key_exists($segment, $array)) {
+                        return value($default);
+                    }
+                } elseif (! static::accessible($array) || ! static::exists($array, $segment)) {
+                    return value($default);
+                }
+
+                $array = $array[$segment];
+            }
+
+            return $array;
+        }
+
         if (! static::accessible($array)) {
             return value($default);
         }

@@ -254,6 +254,11 @@ class Kernel implements KernelContract
 
             [$name] = $this->parseMiddleware($middleware);
 
+            if (is_string($name) && $this->app instanceof \Illuminate\Container\Container &&
+                $this->app->skipPlainMiddlewareTermination($name)) {
+                continue;
+            }
+
             $instance = $this->app->make($name);
 
             if (method_exists($instance, 'terminate')) {
@@ -318,6 +323,10 @@ class Kernel implements KernelContract
      */
     protected function parseMiddleware($middleware)
     {
+        if (is_string($middleware) && ! str_contains($middleware, ':')) {
+            return [$middleware, []];
+        }
+
         [$name, $parameters] = array_pad(explode(':', $middleware, 2), 2, []);
 
         if (is_string($parameters)) {

@@ -28,6 +28,7 @@ use Illuminate\Support\Traits\Tappable;
 use JsonSerializable;
 use Psr\Http\Message\ResponseInterface as PsrResponseInterface;
 use ReflectionClass;
+use ReflectionFunction;
 use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -99,6 +100,11 @@ class Router implements BindingRegistrar, RegistrarContract
      * @var array
      */
     public $middlewarePriority = [];
+
+    /**
+     * Cached priority orders for fully resolved, string-only middleware stacks.
+     */
+    private array $sortedMiddlewareCache = [];
 
     /**
      * The registered route value binders.
@@ -856,42 +862,52 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function resolveMiddleware(array $middleware, array $excluded = [])
     {
-        $excluded = $excluded === []
-            ? $excluded
-            : (new Collection($excluded))
-                ->map(fn ($name) => (array) MiddlewareNameResolver::resolve($name, $this->middleware, $this->middlewareGroups))
-                ->flatten()
-                ->values()
-                ->all();
+        $excluded = $this->resolveMiddlewareNames($excluded);
+        $middleware = new Collection($this->resolveMiddlewareNames($middleware));
 
-        $middleware = (new Collection($middleware))
-            ->map(fn ($name) => (array) MiddlewareNameResolver::resolve($name, $this->middleware, $this->middlewareGroups))
-            ->flatten()
-            ->when(
-                ! empty($excluded),
-                fn ($collection) => $collection->reject(function ($name) use ($excluded) {
-                    if ($name instanceof Closure) {
-                        return false;
-                    }
+        if ($excluded !== []) {
+            $middleware = $middleware->reject(function ($name) use ($excluded) {
+                if ($name instanceof Closure) {
+                    return false;
+                }
 
-                    if (in_array($name, $excluded, true)) {
+                if (in_array($name, $excluded, true)) {
+                    return true;
+                }
+
+                if (! class_exists($name)) {
+                    return false;
+                }
+
+                $reflection = new ReflectionClass($name);
+
+                foreach ($excluded as $exclude) {
+                    if (class_exists($exclude) && $reflection->isSubclassOf($exclude)) {
                         return true;
                     }
+                }
 
-                    if (! class_exists($name)) {
-                        return false;
-                    }
-
-                    $reflection = new ReflectionClass($name);
-
-                    return (new Collection($excluded))->contains(
-                        fn ($exclude) => class_exists($exclude) && $reflection->isSubclassOf($exclude)
-                    );
-                })
-            )
-            ->values();
+                return false;
+            })->values();
+        }
 
         return $this->sortMiddleware($middleware);
+    }
+
+    /**
+     * Resolve middleware aliases and groups into a flat list.
+     */
+    private function resolveMiddlewareNames(array $names): array
+    {
+        $resolved = [];
+
+        foreach ($names as $name) {
+            foreach ((array) MiddlewareNameResolver::resolve($name, $this->middleware, $this->middlewareGroups) as $middleware) {
+                $resolved[] = $middleware;
+            }
+        }
+
+        return $resolved;
     }
 
     /**
@@ -902,7 +918,110 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     protected function sortMiddleware(Collection $middlewares)
     {
-        return (new SortedMiddleware($this->middlewarePriority, $middlewares))->all();
+        if ($this::class !== self::class || ! is_array($this->middlewarePriority)) {
+            return (new SortedMiddleware($this->middlewarePriority, $middlewares))->all();
+        }
+
+        $items = $middlewares->all();
+
+        if ($items === []) {
+            return [];
+        }
+
+        $metadata = $this->middlewareSortMetadata($items);
+
+        if ($metadata === null) {
+            return (new SortedMiddleware($this->middlewarePriority, $items))->all();
+        }
+
+        [$key, $classes] = $metadata;
+
+        if (isset($this->sortedMiddlewareCache[$key])) {
+            return $this->applyMiddlewareOrder($items, $this->sortedMiddlewareCache[$key]);
+        }
+
+        if (count($this->sortedMiddlewareCache) >= 128) {
+            return (new SortedMiddleware($this->middlewarePriority, $items))->all();
+        }
+
+        foreach ($classes as $class) {
+            if (! class_exists($class, false) && ! interface_exists($class, false)) {
+                return (new SortedMiddleware($this->middlewarePriority, $items))->all();
+            }
+        }
+
+        // Sort unique positional labels. Priority ignores parameters, and the
+        // real middleware strings are deduplicated only after applying the plan.
+        $indexed = [];
+
+        foreach ($classes as $position => $class) {
+            $indexed[] = $class.':'.$position;
+        }
+
+        $positions = [];
+
+        foreach ((new SortedMiddleware($this->middlewarePriority, $indexed))->all() as $middleware) {
+            $positions[] = (int) explode(':', $middleware, 2)[1];
+        }
+
+        $this->sortedMiddlewareCache[$key] = $positions;
+
+        return $this->applyMiddlewareOrder($items, $positions);
+    }
+
+    /**
+     * Identify a priority order using class names only, without middleware parameters.
+     */
+    private function middlewareSortMetadata(array $middlewares): ?array
+    {
+        static $frameworkHead;
+
+        $frameworkHead ??= (new ReflectionFunction('head'))->getFileName() ===
+            dirname((new ReflectionClass(Arr::class))->getFileName()).'/helpers.php';
+
+        if (! $frameworkHead) {
+            return null;
+        }
+
+        if (! array_is_list($middlewares)) {
+            return null;
+        }
+
+        $classes = [];
+
+        foreach ($middlewares as $middleware) {
+            if (! is_string($middleware)) {
+                return null;
+            }
+
+            $classes[] = explode(':', $middleware, 2)[0];
+        }
+
+        foreach ($this->middlewarePriority as $middleware) {
+            if (! is_string($middleware)) {
+                return null;
+            }
+        }
+
+        // Aliases and exclusions have already been resolved. Including the current
+        // priority map ensures edits to the public priority property cannot go stale.
+        $key = serialize([$this->middlewarePriority, $classes]);
+
+        return strlen($key) <= 4096 ? [$key, $classes] : null;
+    }
+
+    /**
+     * Apply a cached priority order to the current middleware strings.
+     */
+    private function applyMiddlewareOrder(array $middlewares, array $positions): array
+    {
+        $ordered = [];
+
+        foreach ($positions as $position) {
+            $ordered[] = $middlewares[$position];
+        }
+
+        return self::uniqueMiddleware($ordered);
     }
 
     /**

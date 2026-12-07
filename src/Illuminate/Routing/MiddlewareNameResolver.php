@@ -39,7 +39,9 @@ class MiddlewareNameResolver
         // Finally, when the middleware is simply a string mapped to a class name the
         // middleware name will get parsed into the full class name and parameters
         // which may be run using the Pipeline which accepts this string format.
-        [$name, $parameters] = array_pad(explode(':', $name, 2), 2, null);
+        $parts = explode(':', $name, 2);
+        $name = $parts[0];
+        $parameters = $parts[1] ?? null;
 
         return ($map[$name] ?? $name).(! is_null($parameters) ? ':'.$parameters : '');
     }
@@ -74,9 +76,9 @@ class MiddlewareNameResolver
                 continue;
             }
 
-            [$middleware, $parameters] = array_pad(
-                explode(':', $middleware, 2), 2, null
-            );
+            $parts = explode(':', $middleware, 2);
+            $middleware = $parts[0];
+            $parameters = $parts[1] ?? null;
 
             // If this middleware is actually a route middleware, we will extract the full
             // class name out of the middleware list now. Then we'll add the parameters

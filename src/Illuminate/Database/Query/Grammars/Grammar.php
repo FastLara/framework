@@ -10,6 +10,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\Query\JoinLateralClause;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use ReflectionMethod;
 use RuntimeException;
 
 class Grammar extends BaseGrammar
@@ -1302,11 +1303,58 @@ class Grammar extends BaseGrammar
         // We need to build a list of parameter place-holders of values that are bound
         // to the query. Each insert should have the exact same number of parameter
         // bindings so we will loop through the record and parameterize them all.
-        $parameters = (new Collection($values))
+        $parameters = count($values) >= 8 ? $this->compileUniformInsertParameters($values) : null;
+
+        $parameters ??= (new Collection($values))
             ->map(fn ($record) => '('.$this->parameterize($record).')')
             ->implode(', ');
 
         return "insert into $table ($columns) values $parameters";
+    }
+
+    /**
+     * Reuse one placeholder tuple for uniform records without SQL expressions.
+     */
+    private function compileUniformInsertParameters(array $values): ?string
+    {
+        static $standard = [];
+
+        $class = $this::class;
+
+        if (! isset($standard[$class])) {
+            $result = (new ReflectionMethod($class, 'parameterize'))->getDeclaringClass()->getName() === BaseGrammar::class &&
+                (new ReflectionMethod($class, 'parameter'))->getDeclaringClass()->getName() === BaseGrammar::class &&
+                (new ReflectionMethod($class, 'isExpression'))->getDeclaringClass()->getName() === BaseGrammar::class;
+
+            if (count($standard) < 64) {
+                $standard[$class] = $result;
+            }
+        } else {
+            $result = $standard[$class];
+        }
+
+        if (! $result) {
+            return null;
+        }
+
+        $first = array_first($values);
+        $columns = count($first);
+
+        foreach ($values as $record) {
+            if (! is_array($record) || count($record) !== $columns) {
+                return null;
+            }
+
+            foreach ($record as $value) {
+                if ($value instanceof Expression) {
+                    return null;
+                }
+            }
+        }
+
+        $row = '('.$this->parameterize($first).')';
+
+        return str_repeat($row.', ', count($values) - 1).$row;
     }
 
     /**

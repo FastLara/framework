@@ -449,6 +449,105 @@ class RouteCollectionTest extends TestCase
         $this->assertSame('with-domain', $this->routeCollection->match($request)->getName());
     }
 
+    public function testWarmedRouteIndexPreservesMatchingOrderAndParameters()
+    {
+        $routes = $this->routeCollection;
+
+        for ($i = 0; $i < 20; $i++) {
+            $routes->add((new Route('GET', "domain{$i}", fn () => null))->domain('api.test'));
+        }
+
+        $domain = $routes->add((new Route('GET', 'items/new', fn () => null))->domain('api.test'));
+        $fallback = $routes->add((new Route('GET', '{fallbackPlaceholder}', fn () => null))
+            ->where('fallbackPlaceholder', '.*')->fallback());
+
+        for ($i = 0; $i < 80; $i++) {
+            $routes->add(new Route('GET', "filler{$i}", fn () => null));
+        }
+
+        $dynamic = $routes->add(new Route('GET', 'items/{id}', fn () => null));
+        $routes->add(new Route('GET', 'items/new', fn () => null));
+        $optional = $routes->add((new Route('GET', 'orders/{id}/{tab?}', fn () => null))->whereNumber('id'));
+        $last = $routes->add(new Route('GET', 'last', fn () => null));
+
+        $routes->match(Request::create('/last'));
+        $this->assertSame($last, $routes->match(Request::create('/last')));
+        $this->assertSame($domain, $routes->match(Request::create('http://api.test/items/new')));
+        $this->assertSame($dynamic, $routes->match(Request::create('/items/new/')));
+        $this->assertSame($dynamic, $routes->match(Request::create('/items%2Fnew')));
+        $this->assertSame(['id' => 'new'], $dynamic->parameters());
+        $this->assertSame($optional, $routes->match(Request::create('/orders/42')));
+        $this->assertSame(['id' => '42'], $optional->parameters());
+        $this->assertSame($optional, $routes->match(Request::create('/orders/42/details')));
+        $this->assertSame(['id' => '42', 'tab' => 'details'], $optional->parameters());
+        $this->assertSame($fallback, $routes->match(Request::create('/orders/not-a-number')));
+        $this->assertSame($fallback, $routes->match(Request::create('/missing/path')));
+    }
+
+    public function testWarmedRouteIndexRevalidatesChangedCompiledPatternsAndAddedRoutes()
+    {
+        $routes = $this->routeCollection;
+
+        for ($i = 0; $i < 80; $i++) {
+            $routes->add(new Route('GET', "filler{$i}", fn () => null));
+        }
+
+        $changed = $routes->add(new Route('GET', 'original', fn () => null));
+        $last = $routes->add(new Route('GET', 'last', fn () => null));
+
+        $routes->match(Request::create('/last'));
+        $this->assertSame($last, $routes->match(Request::create('/last')));
+
+        $changed->compiled = (new Route('GET', 'changed', fn () => null))->toSymfonyRoute()->compile();
+
+        $this->assertSame($changed, $routes->match(Request::create('/changed')));
+
+        $compiled = (new Route('GET', 'changed-again', fn () => null))->toSymfonyRoute()->compile();
+        $changed->compiled->__unserialize($compiled->__serialize());
+
+        $this->assertSame($changed, $routes->match(Request::create('/changed-again')));
+
+        $added = $routes->add(new Route('GET', 'added', fn () => null));
+
+        $this->assertSame($added, $routes->match(Request::create('/added')));
+
+        $replacement = $routes->add(new Route('GET', 'added', fn () => null));
+
+        $this->assertSame($replacement, $routes->match(Request::create('/added')));
+    }
+
+    public function testWarmedRouteIndexDoesNotSkipCustomValidators()
+    {
+        $routes = $this->routeCollection;
+
+        for ($i = 0; $i < 80; $i++) {
+            $routes->add(new Route('GET', "filler{$i}", fn () => null));
+        }
+
+        $target = $routes->add(new Route('GET', 'target', fn () => null));
+        $routes->match(Request::create('/target'));
+        $routes->match(Request::create('/target'));
+
+        $validators = Route::$validators;
+        Route::$validators = [new class($target) implements \Illuminate\Routing\Matching\ValidatorInterface
+        {
+            public function __construct(private Route $target)
+            {
+            }
+
+            public function matches(Route $route, Request $request)
+            {
+                return $route === $this->target;
+            }
+        }];
+
+        try {
+            $this->assertSame($target, $routes->match(Request::create('/different-path')));
+        } finally {
+            Route::$validators = $validators;
+        }
+    }
+
     public function testCompiledRouteCollectionGetReturnsAllRoutesWhenMethodIsNull(): void
     {
         $this->routeCollection->add(

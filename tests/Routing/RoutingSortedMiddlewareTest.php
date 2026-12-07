@@ -2,6 +2,9 @@
 
 namespace Illuminate\Tests\Routing;
 
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Routing\Router;
 use Illuminate\Routing\SortedMiddleware;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +101,86 @@ class RoutingSortedMiddlewareTest extends TestCase
         ];
 
         $this->assertEquals($expected, (new SortedMiddleware($priority, $middleware))->all());
+    }
+
+    public function testCachedPriorityOrderReflectsCurrentAliasesGroupsPrioritiesAndExclusions()
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $router->aliasMiddleware('first', FirstStub::class);
+        $router->aliasMiddleware('second', SecondChildStub::class);
+        $router->middlewareGroup('stack', ['second', 'first']);
+        $router->middlewarePriority = [FirstContractStub::class, SecondStub::class];
+
+        $this->assertSame([FirstStub::class, SecondChildStub::class], $router->resolveMiddleware(['stack']));
+        $this->assertSame([FirstStub::class, SecondChildStub::class], $router->resolveMiddleware(['stack']));
+        $this->assertSame([FirstStub::class], $router->resolveMiddleware(['stack'], [SecondStub::class]));
+
+        $router->middlewarePriority = [SecondStub::class, FirstContractStub::class];
+
+        $this->assertSame([SecondChildStub::class, FirstStub::class], $router->resolveMiddleware(['stack']));
+
+        $router->aliasMiddleware('second', SecondStub::class);
+
+        $this->assertSame([SecondStub::class, FirstStub::class], $router->resolveMiddleware(['stack']));
+
+        $router->middlewareGroup('stack', ['first']);
+
+        $this->assertSame([FirstStub::class], $router->resolveMiddleware(['stack']));
+
+        $router->pushMiddlewareToGroup('stack', 'second');
+
+        $this->assertSame([SecondStub::class, FirstStub::class], $router->resolveMiddleware(['stack']));
+    }
+
+    public function testPriorityOrderDoesNotCacheUnloadedClassesOrMiddlewareClosures()
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $alias = __NAMESPACE__.'\DynamicPriorityMiddlewareAlias';
+        $router->middlewarePriority = [FirstContractStub::class, SecondStub::class];
+
+        $this->assertSame([SecondStub::class, $alias], $router->resolveMiddleware([SecondStub::class, $alias]));
+
+        class_alias(FirstStub::class, $alias);
+
+        $this->assertSame([$alias, SecondStub::class], $router->resolveMiddleware([SecondStub::class, $alias]));
+
+        $first = fn () => 'first';
+        $second = fn () => 'second';
+        $router->aliasMiddleware('closure', $first);
+
+        $this->assertSame([$first], $router->resolveMiddleware(['closure']));
+
+        $router->aliasMiddleware('closure', $second);
+
+        $this->assertSame([$second], $router->resolveMiddleware(['closure']));
+    }
+
+    public function testCachedPriorityOrderUsesCurrentParametersAndDeduplicatesCurrentMiddleware()
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $router->middlewarePriority = [FirstContractStub::class, SecondStub::class];
+
+        $this->assertSame([
+            FirstStub::class.':one',
+            FirstStub::class.':two',
+            SecondStub::class,
+        ], $router->resolveMiddleware([
+            SecondStub::class,
+            FirstStub::class.':one',
+            FirstStub::class.':two',
+            FirstStub::class.':one',
+        ]));
+
+        $this->assertSame([
+            FirstStub::class.':three',
+            FirstStub::class.':four',
+            SecondStub::class,
+        ], $router->resolveMiddleware([
+            SecondStub::class,
+            FirstStub::class.':three',
+            FirstStub::class.':three',
+            FirstStub::class.':four',
+        ]));
     }
 }
 

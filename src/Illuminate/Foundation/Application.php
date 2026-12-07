@@ -1061,7 +1061,21 @@ class Application extends Container implements ApplicationContract, CachesConfig
      */
     public function make($abstract, array $parameters = [])
     {
-        $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract));
+        $abstract = $this->getAlias($abstract);
+
+        // An existing singleton requires neither deferred provider registration
+        // nor contextual construction when there are no before-resolving hooks.
+        if ($this::class === self::class && $parameters === [] &&
+            isset($this->instances[$abstract]) && $this->contextual === [] &&
+            $this->globalBeforeResolvingCallbacks === [] && $this->beforeResolvingCallbacks === []) {
+            return $this->instances[$abstract];
+        }
+
+        if ($this::class === self::class && ! isset($this->deferredServices[$abstract])) {
+            return parent::resolve($abstract, $parameters);
+        }
+
+        $this->loadDeferredProviderIfNeeded($abstract);
 
         return parent::make($abstract, $parameters);
     }

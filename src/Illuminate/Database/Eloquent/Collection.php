@@ -21,6 +21,30 @@ class Collection extends BaseCollection implements QueueableCollection
     use InteractsWithDictionary;
 
     /**
+     * Convert the models to plain arrays without building an intermediate collection.
+     *
+     * @return array<TKey, mixed>
+     */
+    public function toArray()
+    {
+        if ($this::class !== self::class) {
+            return parent::toArray();
+        }
+
+        if (($items = Model::serializeScalarCollection($this->items)) !== null) {
+            return $items;
+        }
+
+        $items = [];
+
+        foreach ($this->items as $key => $value) {
+            $items[$key] = $value instanceof Arrayable ? $value->toArray() : $value;
+        }
+
+        return $items;
+    }
+
+    /**
      * Find a model in the collection by key.
      *
      * @template TFindDefault

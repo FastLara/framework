@@ -19,10 +19,36 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use WeakReference;
 
 class BusDispatcherTest extends TestCase
 {
     use VerifiesDoubles;
+
+    public function testDispatchNowDoesNotRetainCompletedCommands()
+    {
+        $dispatcher = new Dispatcher(new Container);
+
+        foreach ([[], [fn ($command, $next) => $next($command)]] as $pipes) {
+            $dispatcher->pipeThrough($pipes);
+
+            $command = new class
+            {
+                public function handle(): void
+                {
+                }
+            };
+
+            $reference = WeakReference::create($command);
+
+            $dispatcher->dispatchNow($command);
+
+            unset($command);
+            gc_collect_cycles();
+
+            $this->assertNull($reference->get());
+        }
+    }
 
     public function testCommandsThatShouldQueueIsQueued()
     {

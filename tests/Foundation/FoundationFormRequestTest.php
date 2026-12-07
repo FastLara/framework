@@ -321,6 +321,29 @@ class FoundationFormRequestTest extends TestCase
         $this->assertTrue($exception->validator->errors()->has('unexpected'));
     }
 
+    public function testUnknownFieldValidationStillInvokesCustomFieldMatching()
+    {
+        $class = new class extends FormRequest
+        {
+            public function rules()
+            {
+                return ['name' => 'required|string'];
+            }
+
+            protected function isKnownField(string $inputKey, array $allowedKeys): bool
+            {
+                return $inputKey === 'custom' || parent::isKnownField($inputKey, $allowedKeys);
+            }
+        };
+
+        FormRequest::failOnUnknownFields();
+
+        $request = $this->createRequest(['name' => 'Taylor', 'custom' => 'value'], $class::class, 'POST');
+        $request->validateResolved();
+
+        $this->assertSame(['name' => 'Taylor'], $request->validated());
+    }
+
     public function testFailOnUnknownFieldsAllowsExtraInputWhenExplicitlyDisabledOnRequest()
     {
         $request = $this->createRequest(

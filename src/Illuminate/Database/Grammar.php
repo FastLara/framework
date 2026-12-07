@@ -6,6 +6,7 @@ use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Stringable;
 use Illuminate\Support\Traits\Macroable;
+use ReflectionMethod;
 use RuntimeException;
 
 abstract class Grammar
@@ -207,7 +208,40 @@ abstract class Grammar
      */
     public function parameterize(array $values)
     {
+        if (count($values) >= 8 && $this->usesStandardParameterMethods()) {
+            foreach ($values as $value) {
+                if ($value instanceof Expression) {
+                    return implode(', ', array_map($this->parameter(...), $values));
+                }
+            }
+
+            return str_repeat('?, ', count($values) - 1).'?';
+        }
+
         return implode(', ', array_map($this->parameter(...), $values));
+    }
+
+    /**
+     * Check whether ordinary values always compile to the stock placeholder.
+     */
+    private function usesStandardParameterMethods(): bool
+    {
+        static $standard = [];
+
+        $class = $this::class;
+
+        if (isset($standard[$class])) {
+            return $standard[$class];
+        }
+
+        $result = (new ReflectionMethod($class, 'parameter'))->getDeclaringClass()->getName() === self::class &&
+            (new ReflectionMethod($class, 'isExpression'))->getDeclaringClass()->getName() === self::class;
+
+        if (count($standard) < 64) {
+            $standard[$class] = $result;
+        }
+
+        return $result;
     }
 
     /**

@@ -2,10 +2,19 @@
 
 namespace Illuminate\Routing;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use ReflectionClass;
+use ReflectionFunction;
+use ReflectionReference;
 
 class SortedMiddleware extends Collection
 {
+    /**
+     * Whether the loaded-class fast path has already been attempted.
+     */
+    private bool $loadedSortAttempted = false;
+
     /**
      * Create a new Sorted Middleware container.
      *
@@ -41,22 +50,102 @@ class SortedMiddleware extends Collection
 
             $priorityIndex = $this->priorityMapIndex($priorityMap, $middleware);
 
-            if (! is_null($priorityIndex)) {
-                // This middleware is in the priority map. If we have encountered another middleware
-                // that was also in the priority map and was at a lower priority than the current
-                // middleware, we will move this middleware to be above the previous encounter.
+            if ($priorityIndex !== null) {
                 if (isset($lastPriorityIndex) && $priorityIndex < $lastPriorityIndex) {
+                    // Loaded classes have immutable priority metadata. Insert each
+                    // out-of-order item once instead of restarting after every move.
+                    if (! $this->loadedSortAttempted) {
+                        $this->loadedSortAttempted = true;
+
+                        if (($sorted = $this->sortLoadedMiddleware($priorityMap, $middlewares)) !== null) {
+                            return $sorted;
+                        }
+                    }
+
                     return $this->sortMiddleware(
                         $priorityMap, array_values($this->moveMiddleware($middlewares, $index, $lastIndex))
                     );
                 }
 
-                // This middleware is in the priority map; but, this is the first middleware we have
-                // encountered from the map thus far. We'll save its current index plus its index
-                // from the priority map so we can compare against them on the next iterations.
                 $lastIndex = $index;
-
                 $lastPriorityIndex = $priorityIndex;
+            }
+        }
+
+        return Router::uniqueMiddleware($middlewares);
+    }
+
+    /**
+     * Sort known priorities without changing the original movement of unprioritized middleware.
+     */
+    private function sortLoadedMiddleware(array $priorityMap, array $middlewares): ?array
+    {
+        if ($this::class !== self::class || ! array_is_list($priorityMap) || ! array_is_list($middlewares)) {
+            return null;
+        }
+
+        static $frameworkHead;
+
+        $frameworkHead ??= (new ReflectionFunction('head'))->getFileName() ===
+            dirname((new ReflectionClass(Arr::class))->getFileName()).'/helpers.php';
+
+        if (! $frameworkHead) {
+            return null;
+        }
+
+        foreach ($priorityMap as $key => $priority) {
+            if (! is_string($priority) || ReflectionReference::fromArrayElement($priorityMap, $key) !== null) {
+                return null;
+            }
+        }
+
+        // Do not change the order of autoload attempts or custom priority hooks.
+        foreach ($middlewares as $middleware) {
+            if (is_string($middleware)) {
+                $class = explode(':', $middleware, 2)[0];
+
+                if (! class_exists($class, false) && ! interface_exists($class, false) &&
+                    array_search($class, $priorityMap) === false) {
+                    return null;
+                }
+            }
+        }
+
+        $priorities = [];
+
+        foreach ($middlewares as $middleware) {
+            if (is_string($middleware) && ! array_key_exists($middleware, $priorities)) {
+                $priorities[$middleware] = $this->priorityMapIndex($priorityMap, $middleware);
+            }
+        }
+
+        for ($index = 1, $count = count($middlewares); $index < $count; $index++) {
+            $middleware = $middlewares[$index];
+            $priority = is_string($middleware) ? $priorities[$middleware] : null;
+
+            if ($priority === null) {
+                continue;
+            }
+
+            $target = $index;
+
+            for ($previous = $index - 1; $previous >= 0; $previous--) {
+                $candidate = $middlewares[$previous];
+                $candidatePriority = is_string($candidate) ? $priorities[$candidate] : null;
+
+                if ($candidatePriority === null) {
+                    continue;
+                }
+
+                if ($candidatePriority <= $priority) {
+                    break;
+                }
+
+                $target = $previous;
+            }
+
+            if ($target !== $index) {
+                $middlewares = array_values($this->moveMiddleware($middlewares, $index, $target));
             }
         }
 

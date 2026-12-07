@@ -83,22 +83,18 @@ class Onceable
             return null;
         }
 
-        $uses = array_map(
-            static function (mixed $argument) {
-                if ($argument instanceof HasOnceHash) {
-                    return $argument->onceHash();
-                }
+        $uses = [];
+        $reflection = $callable instanceof Closure ? new ReflectionClosure($callable) : null;
 
-                if (is_object($argument)) {
-                    return spl_object_id($argument);
-                }
+        foreach ($reflection?->getClosureUsedVariables() ?? [] as $key => $argument) {
+            $uses[$key] = match (true) {
+                $argument instanceof HasOnceHash => $argument->onceHash(),
+                is_object($argument) => spl_object_id($argument),
+                default => $argument,
+            };
+        }
 
-                return $argument;
-            },
-            $callable instanceof Closure ? (new ReflectionClosure($callable))->getClosureUsedVariables() : [],
-        );
-
-        $class = $callable instanceof Closure ? (new ReflectionClosure($callable))->getClosureCalledClass()?->getName() : null;
+        $class = $reflection?->getClosureCalledClass()?->getName();
 
         $class ??= isset($trace[1]['class']) ? $trace[1]['class'] : null;
 

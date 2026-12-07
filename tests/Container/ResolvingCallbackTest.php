@@ -8,6 +8,60 @@ use stdClass;
 
 class ResolvingCallbackTest extends TestCase
 {
+    public function testWarmedPlainResolutionStillHonorsNewHooksAndContainerClones()
+    {
+        $container = new Container;
+        $container->make(ResolvingImplementationStub::class);
+        $container->make(ResolvingImplementationStub::class);
+
+        $clone = clone $container;
+        $calls = 0;
+        $clone->resolving(ResolvingContractStub::class, function () use (&$calls) {
+            $calls++;
+        });
+
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(0, $calls);
+
+        $clone->make(ResolvingImplementationStub::class);
+        $this->assertSame(1, $calls);
+    }
+
+    public function testWarmedPlainResolutionRechecksCallbackTypesThatBecomeAliases()
+    {
+        $container = new Container;
+        $alias = __NAMESPACE__.'\\LateResolvingContractAlias';
+        $calls = 0;
+        $container->afterResolving($alias, function () use (&$calls) {
+            $calls++;
+        });
+
+        $container->make(ResolvingImplementationStub::class);
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(0, $calls);
+
+        class_alias(ResolvingContractStub::class, $alias);
+
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(1, $calls);
+    }
+
+    public function testPlainMiddlewareTerminationResolutionIsSkippedOnlyWithoutHooks()
+    {
+        $container = new Container;
+        $this->assertTrue($container->skipPlainMiddlewareTermination(ResolvingImplementationStub::class));
+        $this->assertTrue($container->resolved(ResolvingImplementationStub::class));
+
+        $calls = 0;
+        $container->beforeResolving(ResolvingImplementationStub::class, function () use (&$calls) {
+            $calls++;
+        });
+
+        $this->assertFalse($container->skipPlainMiddlewareTermination(ResolvingImplementationStub::class));
+        $container->make(ResolvingImplementationStub::class);
+        $this->assertSame(1, $calls);
+    }
+
     public function testResolvingCallbacksAreCalledForSpecificAbstracts()
     {
         $container = new Container;

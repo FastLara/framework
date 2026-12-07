@@ -111,6 +111,18 @@ class Date extends Facade
     const DEFAULT_FACADE = DateFactory::class;
 
     /**
+     * Return the already-resolved default factory without resolving a new facade root.
+     *
+     * @internal
+     */
+    public static function getResolvedDateFactory(): ?DateFactory
+    {
+        $factory = static::$resolvedInstance['date'] ?? null;
+
+        return $factory instanceof DateFactory && $factory::class === DateFactory::class ? $factory : null;
+    }
+
+    /**
      * Get the registered name of the component.
      *
      * @return string

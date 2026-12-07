@@ -2,14 +2,18 @@
 
 namespace Illuminate\Tests\Integration\Database\MySql;
 
+use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\Attributes\RequiresDatabase;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use ReflectionProperty;
 
 #[RequiresOperatingSystem('Linux|Darwin')]
 #[RequiresPhpExtension('pdo_mysql')]
@@ -33,6 +37,62 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
     protected function destroyDatabaseMigrations()
     {
         Schema::drop(self::TABLE);
+    }
+
+    public function testManagedPreparedReadsRebindValuesAndInvalidateOnRawAccess()
+    {
+        DB::table(self::TABLE)->insert([
+            [self::FLOAT_COL => 123],
+            [self::FLOAT_COL => 456],
+        ]);
+
+        $key = 'LARAVELFAST_PREPARED_READS';
+        $environment = $_ENV[$key] ?? null;
+        $server = $_SERVER[$key] ?? null;
+        $_ENV[$key] = $_SERVER[$key] = '1';
+
+        $connection = null;
+
+        try {
+            $config = DB::connection()->getConfig();
+            $config['options'][PDO::ATTR_EMULATE_PREPARES] = false;
+            $connection = (new ConnectionFactory($this->app))->make($config);
+            $cache = new ReflectionProperty(Connection::class, 'preparedReadStatements');
+
+            $this->assertEquals(123, $connection->table(self::TABLE)->where(self::FLOAT_COL, 123)->first()->{self::FLOAT_COL});
+            $statements = $cache->getValue($connection);
+            $this->assertCount(1, $statements);
+
+            $this->assertEquals(456, $connection->table(self::TABLE)->where(self::FLOAT_COL, '456')->first()->{self::FLOAT_COL});
+            $this->assertSame($statements, $cache->getValue($connection));
+
+            $this->assertCount(2, $connection->table(self::TABLE)->whereIntegerInRaw(self::FLOAT_COL, [123, 456])->get());
+            $this->assertCount(2, $cache->getValue($connection));
+
+            $connection->select('select 1');
+            $this->assertSame([], $cache->getValue($connection));
+
+            $connection->table(self::TABLE)->where(self::FLOAT_COL, 123)->first();
+            $this->assertCount(1, $cache->getValue($connection));
+
+            $connection->getPdo();
+            $this->assertEquals(456, $connection->table(self::TABLE)->where(self::FLOAT_COL, 456)->first()->{self::FLOAT_COL});
+            $this->assertSame([], $cache->getValue($connection));
+        } finally {
+            $connection?->disconnect();
+
+            if ($environment === null) {
+                unset($_ENV[$key]);
+            } else {
+                $_ENV[$key] = $environment;
+            }
+
+            if ($server === null) {
+                unset($_SERVER[$key]);
+            } else {
+                $_SERVER[$key] = $server;
+            }
+        }
     }
 
     #[DataProvider('floatComparisonsDataProvider')]

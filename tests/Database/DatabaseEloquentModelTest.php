@@ -2,11 +2,14 @@
 
 namespace Illuminate\Tests\Database;
 
+use Carbon\CarbonImmutable;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Exception;
 use Foo\Bar\EloquentModelNamespacedStub;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Database\Eloquent\Castable;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes;
@@ -53,6 +56,7 @@ use Illuminate\Database\SQLiteConnection;
 use Illuminate\Events\Dispatcher as EventDispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Fluent;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\InteractsWithTime;
@@ -80,6 +84,427 @@ class DatabaseEloquentModelTest extends TestCase
 {
     use RestoresConnectionResolver;
     use VerifiesDoubles;
+
+    public function testDefaultDateSerializationMatchesCarbon()
+    {
+        $model = new class extends Model
+        {
+            public function serializeDate(DateTimeInterface $date)
+            {
+                return parent::serializeDate($date);
+            }
+        };
+
+        foreach ([Carbon::class, CarbonImmutable::class] as $class) {
+            foreach ([
+                ['2026-07-01 12:34:56.123456', 'UTC'],
+                ['2026-07-01 12:34:56.123456', 'America/New_York'],
+                ['2026-01-01 00:15:00.000001', 'Asia/Kathmandu'],
+                ['0000-01-01 00:00:00', 'UTC'],
+                ['0001-01-01 00:00:00', 'Asia/Tokyo'],
+                ['9999-12-31 23:59:59', 'America/New_York'],
+                ['+10000-01-01 00:00:00', 'UTC'],
+            ] as [$time, $timezone]) {
+                $date = new $class($time, $timezone);
+                $original = $date->rawFormat('Y-m-d H:i:s.u P');
+
+                $this->assertSame($date->toJSON(), $model->serializeDate($date));
+                $this->assertSame($original, $date->rawFormat('Y-m-d H:i:s.u P'));
+            }
+        }
+
+        $custom = new class('2026-07-01') extends Carbon
+        {
+            public function toJSON(): ?string
+            {
+                return 'custom';
+            }
+        };
+
+        $this->assertSame('custom', $model->serializeDate($custom));
+    }
+
+    public function testCanonicalTimestampSerializationPreservesDateFactoryAndParseErrors()
+    {
+        $model = new class extends Model
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+        };
+
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+
+        try {
+            $model->setRawAttributes(['created_at' => '2026-02-28 12:34:56']);
+            $this->assertSame('2026-02-28T12:34:56.000000Z', $model->attributesToArray()['created_at']);
+
+            $model->setRawAttributes(['created_at' => '2026-02-30 12:34:56']);
+            $this->assertSame('2026-03-02T12:34:56.000000Z', $model->attributesToArray()['created_at']);
+            $this->assertNotFalse(Carbon::getLastErrors());
+
+            $model->setRawAttributes(['created_at' => '2026-02-28 12:34:56']);
+            $this->assertSame('2026-02-28T12:34:56.000000Z', $model->attributesToArray()['created_at']);
+            $this->assertFalse(Carbon::getLastErrors());
+
+            $calls = 0;
+            Date::useCallable(function ($date) use (&$calls) {
+                $calls++;
+
+                return $date->addDay();
+            });
+            $this->assertSame('2026-03-01T12:34:56.000000Z', $model->attributesToArray()['created_at']);
+            $this->assertSame(1, $calls);
+
+            Date::useDefault();
+            Carbon::setTestNow(new Carbon('2026-01-01', 'Asia/Tokyo'));
+            $expected = Carbon::createFromFormat('Y-m-d H:i:s', '2026-02-28 12:34:56')->toJSON();
+            $this->assertSame($expected, $model->attributesToArray()['created_at']);
+
+            Carbon::setTestNow();
+            date_default_timezone_set('America/New_York');
+            $this->assertSame('2026-02-28T17:34:56.000000Z', $model->attributesToArray()['created_at']);
+        } finally {
+            Carbon::setTestNow();
+            Date::useDefault();
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testWarmedHydrationStillHonorsCustomInitializersAndEmptyFill()
+    {
+        $model = new class extends Model
+        {
+            protected $guarded = [];
+
+            public int $hiddenMerges = 0;
+
+            public function mergeHidden(array $hidden)
+            {
+                $this->hiddenMerges++;
+
+                return parent::mergeHidden($hidden);
+            }
+
+            protected function fillableFromArray(array $attributes)
+            {
+                return $attributes === [] ? ['name' => 'default'] : parent::fillableFromArray($attributes);
+            }
+        };
+
+        $class = $model::class;
+        $warmed = new $class;
+
+        $this->assertSame(1, $warmed->hiddenMerges);
+        $this->assertSame('default', $warmed->getAttribute('name'));
+
+        $hydrated = $warmed->newFromBuilder(['id' => 1, 'name' => 'database']);
+        $this->assertSame(1, $hydrated->hiddenMerges);
+        $this->assertSame('database', $hydrated->getAttribute('name'));
+    }
+
+    public function testScalarBatchHydrationPreservesIndependentModelsAndOriginalValues()
+    {
+        $model = new class extends Model
+        {
+            protected $table = 'records';
+        };
+
+        $model->setConnection('default');
+        $rows = [4 => ['id' => 1, 'name' => 'first'], 7 => (object) ['id' => 2, 'name' => 'second']];
+        $expected = array_map(fn ($row) => $model->newFromBuilder($row), $rows);
+        $actual = Model::hydrateScalarBatch($model, $rows);
+
+        $this->assertSame(array_keys($expected), array_keys($actual));
+
+        foreach ($expected as $key => $original) {
+            $this->assertSame($original->getAttributes(), $actual[$key]->getAttributes());
+            $this->assertSame($original->getRawOriginal(), $actual[$key]->getRawOriginal());
+            $this->assertSame($original->getConnectionName(), $actual[$key]->getConnectionName());
+            $this->assertSame($original->getTable(), $actual[$key]->getTable());
+            $this->assertTrue($actual[$key]->exists);
+            $this->assertFalse($actual[$key]->isDirty());
+        }
+
+        $actual[4]->name = 'changed';
+        $this->assertSame('first', $actual[4]->getRawOriginal('name'));
+        $this->assertSame('second', $actual[7]->name);
+    }
+
+    public function testScalarBatchHydrationFallsBackForCustomInitializationAndRetrievedListeners()
+    {
+        $rows = [['id' => 1], ['id' => 2]];
+        $custom = new class extends Model
+        {
+            public function __construct(array $attributes = [])
+            {
+                parent::__construct($attributes);
+            }
+        };
+        $plain = new class extends Model
+        {
+        };
+        $cast = new class extends Model
+        {
+            protected $casts = ['id' => 'string'];
+        };
+
+        $this->assertNull(Model::hydrateScalarBatch($custom, $rows));
+        $this->assertNull(Model::hydrateScalarBatch($cast, $rows));
+        $this->assertNull(Model::hydrateScalarBatch($plain, [['id' => new stdClass], ['id' => 2]]));
+
+        $dispatcher = new EventDispatcher;
+        Model::setEventDispatcher($dispatcher);
+        $dispatcher->listen('eloquent.retrieved: '.$plain::class, fn () => null);
+
+        $this->assertNull(Model::hydrateScalarBatch($plain, $rows));
+    }
+
+    public function testScalarBatchHydrationPreservesDeferredRetrievedEvents()
+    {
+        $model = new class extends Model
+        {
+        };
+        $dispatcher = new EventDispatcher;
+        Model::setEventDispatcher($dispatcher);
+        $seen = [];
+
+        $dispatcher->defer(function () use ($model, $dispatcher, &$seen) {
+            $models = Model::hydrateScalarBatch($model, [['id' => 1], ['id' => 2]]);
+            $this->assertCount(2, $models);
+
+            $dispatcher->listen('eloquent.retrieved: '.$model::class, function ($model) use (&$seen) {
+                $seen[] = $model->id;
+            });
+        });
+
+        $this->assertSame([1, 2], $seen);
+    }
+
+    public function testScalarAttributeReadsPreserveLiveCastsAndCustomHooks()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+        };
+        $model->setRawAttributes(['id' => '7', 'author_id' => '11', 'optional' => null]);
+        $model->toArray();
+
+        $this->assertSame(7, $model->id);
+        $this->assertSame('11', $model->author_id);
+        $this->assertNull($model->optional);
+
+        $model->mergeCasts(['author_id' => 'integer']);
+        $this->assertSame(11, $model->author_id);
+
+        $custom = new class extends Model
+        {
+            public function getAttributeValue($key)
+            {
+                return 'custom';
+            }
+        };
+        $custom->setRawAttributes(['name' => 'original']);
+        $custom->toArray();
+        $this->assertSame('custom', $custom->name);
+    }
+
+    public function testHydrationModeIsSelectedByConfigurationAndPreservesRetrievedEvents()
+    {
+        $previous = Container::getInstance();
+        $container = new Container;
+        $config = new Repository(['database' => ['eloquent_hydration' => 'scalar']]);
+        $container->instance('config', $config);
+        Container::setInstance($container);
+
+        try {
+            $model = new class extends Model
+            {
+                protected $table = 'records';
+            };
+            $rows = [['id' => 1], ['id' => 2]];
+            $this->assertSame(2, $model->newQuery()->hydrate($rows)->count());
+
+            $dispatcher = new EventDispatcher;
+            Model::setEventDispatcher($dispatcher);
+            $seen = [];
+            $dispatcher->listen('eloquent.retrieved: '.$model::class, function ($model) use (&$seen) {
+                $seen[] = $model->id;
+            });
+
+            $this->assertSame([1, 2], $model->newQuery()->hydrate($rows)->modelKeys());
+            $this->assertSame([1, 2], $seen);
+        } finally {
+            Container::setInstance($previous);
+        }
+    }
+
+    public function testCanonicalDateBatchPreservesCustomFactoriesAndReferencedAttributes()
+    {
+        $model = new class extends Model
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+        };
+        $fallback = new class extends Model
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+
+            protected function serializeDate(DateTimeInterface $date)
+            {
+                return parent::serializeDate($date);
+            }
+        };
+
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+        Date::getFacadeRoot();
+
+        try {
+            $attributes = ['id' => '7', 'created_at' => '2026-02-28 12:34:56', 'updated_at' => '2026-03-01 00:00:00'];
+            $model->setRawAttributes($attributes);
+            $fallback->setRawAttributes($attributes);
+            $this->assertSame($fallback->attributesToArray(), $model->attributesToArray());
+            $this->assertSame($fallback->attributesToArray(), $model->attributesToArray());
+
+            $calls = 0;
+            Date::useCallable(function ($date) use (&$calls) {
+                $calls++;
+
+                return $date->addDay();
+            });
+            $this->assertSame('2026-03-01T12:34:56.000000Z', $model->attributesToArray()['created_at']);
+            $this->assertSame(2, $calls);
+            Date::useDefault();
+
+            $first = $second = '2026-02-28 12:34:56';
+            $model->setRawAttributes(['created_at' => &$first, 'updated_at' => &$first]);
+            $fallback->setRawAttributes(['created_at' => &$second, 'updated_at' => &$second]);
+
+            $this->assertSame($fallback->attributesToArray(), $model->attributesToArray());
+            $this->assertSame($second, $first);
+        } finally {
+            Date::useDefault();
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testScalarCollectionSerializationUsesCurrentDatesAndRelations()
+    {
+        $model = new class extends Model
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+        };
+        $other = new $model;
+        $author = new $model;
+        $model->setRawAttributes(['id' => '1', 'created_at' => '2026-01-01 12:34:56']);
+        $other->setRawAttributes(['id' => '2', 'created_at' => '2026-01-01 12:34:56']);
+        $author->setRawAttributes(['id' => '3', 'created_at' => '2026-01-01 12:34:56']);
+        $model->setRelation('author', $author);
+        $other->setRelation('author', $author);
+        $collection = $model->newCollection([$model, $other]);
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+        Date::getFacadeRoot();
+
+        try {
+            $expected = [$model->toArray(), $other->toArray()];
+            $this->assertSame($expected, $collection->toArray());
+            $this->assertSame($expected, Model::serializeScalarCollection($collection->all()));
+            $this->assertSame($expected, $collection->toArray());
+
+            $author->setHidden(['created_at']);
+            $other->setRawAttributes(['id' => '2', 'created_at' => '2026-01-02 12:34:56']);
+            $this->assertSame([$model->toArray(), $other->toArray()], $collection->toArray());
+
+            Date::useCallable(fn ($date) => $date->addDay());
+            $this->assertSame([$model->toArray(), $other->toArray()], $collection->toArray());
+        } finally {
+            Date::useDefault();
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testSimpleAttributeSerializationHonorsCustomSerializationHooks()
+    {
+        $model = new class extends Model
+        {
+            protected function addCastAttributesToArray(array $attributes, array $mutatedAttributes)
+            {
+                $attributes = parent::addCastAttributesToArray($attributes, $mutatedAttributes);
+                $attributes['extra'] = true;
+
+                return $attributes;
+            }
+        };
+
+        $model->setRawAttributes(['id' => '7']);
+        $this->assertSame(['id' => 7, 'extra' => true], $model->attributesToArray());
+        $this->assertSame(['id' => 7, 'extra' => true], $model->attributesToArray());
+    }
+
+    public function testScalarSerializationUsesCurrentAttributesVisibilityCastsAndRelations()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+        };
+
+        $model->setRawAttributes(['id' => '7', 'active' => '1', 'secret' => 'value']);
+        $model->toArray();
+        $this->assertSame(['id' => 7, 'active' => '1', 'secret' => 'value'], $model->toArray());
+
+        $model->setHidden(['secret']);
+        $model->setRawAttributes(['id' => '8', 'active' => '0', 'secret' => 'changed']);
+        $this->assertSame(['id' => 8, 'active' => '0'], $model->toArray());
+
+        $author = new $model;
+        $author->setRawAttributes(['id' => '9', 'name' => 'Taylor']);
+        $author->toArray();
+        $model->setRelation('author', $author);
+        $this->assertSame([
+            'id' => 8, 'active' => '0',
+            'author' => ['id' => 9, 'name' => 'Taylor'],
+        ], $model->toArray());
+
+        $author->setHidden(['name']);
+        $this->assertSame([
+            'id' => 8, 'active' => '0',
+            'author' => ['id' => 9],
+        ], $model->toArray());
+
+        $model->unsetRelation('author');
+        $model->mergeCasts(['active' => 'boolean']);
+        $model->setRelation('self', $model);
+        $this->assertSame([
+            'id' => 8, 'active' => false,
+            'self' => ['id' => 8, 'active' => false],
+        ], $model->toArray());
+    }
+
+    public function testWarmedInitializersReadCurrentClassAttributeCache()
+    {
+        $model = new class extends Model
+        {
+            public static function setCachedHidden(array $hidden): void
+            {
+                static::$classAttributes[static::class.'@'.\Illuminate\Database\Eloquent\Attributes\Hidden::class.'@columns'] = $hidden;
+            }
+        };
+
+        $class = $model::class;
+        $this->assertSame([], (new $class)->getHidden());
+
+        try {
+            $class::setCachedHidden(['secret']);
+            $this->assertSame(['secret'], (new $class)->getHidden());
+        } finally {
+            $class::clearBootedModels();
+        }
+
+        $this->assertSame([], (new $class)->getHidden());
+    }
 
     protected function setUp(): void
     {
@@ -1114,6 +1539,88 @@ class DatabaseEloquentModelTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->fail($e->getMessage());
         }
+    }
+
+    public function testSerializationRecursionGuardClearsAfterAnException()
+    {
+        $model = new class extends Model
+        {
+            public bool $fail = true;
+
+            public function relationsToArray()
+            {
+                if ($this->fail) {
+                    throw new \RuntimeException('serialization failed');
+                }
+
+                return parent::relationsToArray();
+            }
+
+            public function recursionStack(): array
+            {
+                return static::getRecursiveCallStack($this);
+            }
+        };
+
+        $model->setRawAttributes(['id' => '7']);
+        $model->setRelation('self', $model);
+
+        try {
+            $model->toArray();
+            $this->fail('Expected serialization to fail.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('serialization failed', $exception->getMessage());
+        }
+
+        $this->assertSame([], $model->recursionStack());
+
+        $model->fail = false;
+        $this->assertSame(['id' => 7, 'self' => ['id' => 7]], $model->toArray());
+        $this->assertSame([], $model->recursionStack());
+    }
+
+    public function testSerializationStillUsesCustomRecursionAndCastHooks()
+    {
+        $model = new class extends Model
+        {
+            public int $guardCalls = 0;
+
+            protected function withoutRecursion($callback, $default = null)
+            {
+                $this->guardCalls++;
+
+                return parent::withoutRecursion($callback, $default);
+            }
+
+            public function getCasts()
+            {
+                return parent::getCasts() + ['custom' => 'integer'];
+            }
+
+            protected function castAttribute($key, $value)
+            {
+                return parent::castAttribute($key, $value) + 1;
+            }
+        };
+
+        $model->setRawAttributes(['id' => '7', 'custom' => '11']);
+
+        $this->assertTrue($model->hasCast('custom'));
+        $this->assertSame(['id' => 8, 'custom' => 12], $model->toArray());
+        $this->assertSame(1, $model->guardCalls);
+    }
+
+    public function testNumericPrimaryKeyCastRetainsArrayMergeSemantics()
+    {
+        $model = new class extends Model
+        {
+        };
+
+        $model->setKeyName(7);
+
+        $this->assertSame(['int'], $model->getCasts());
+        $this->assertTrue($model->hasCast('0'));
+        $this->assertFalse($model->hasCast('7'));
     }
 
     public function testGetQueueableRelationsWithCircularRelations()

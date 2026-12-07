@@ -137,7 +137,20 @@ class Dispatcher implements QueueingDispatcher
             };
         }
 
-        return $this->pipeline->send($command)->through($this->pipes)->then($callback);
+        if ($this::class !== self::class) {
+            return $this->pipeline->send($command)->through($this->pipes)->then($callback);
+        }
+
+        if ($this->pipes === []) {
+            return $callback($command);
+        }
+
+        try {
+            return $this->pipeline->send($command)->through($this->pipes)->then($callback);
+        } finally {
+            // Long-running workers must not keep the last command and its job alive.
+            $this->pipeline->send(null);
+        }
     }
 
     /**

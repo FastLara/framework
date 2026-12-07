@@ -1975,6 +1975,59 @@ class SupportCollectionTest extends TestCase
     }
 
     #[DataProvider('collectionClassProvider')]
+    public function testUniqueStrictPreservesTypesKeysAndCallbackCalls($collection)
+    {
+        $object = new stdClass;
+        $items = [
+            'integer' => 1,
+            'string' => '1',
+            'integer-duplicate' => 1,
+            'string-duplicate' => '1',
+            'leading-zero' => '01',
+            'positive-sign' => '+1',
+            'zero' => 0,
+            'string-zero' => '0',
+            'negative-zero' => '-0',
+            'empty' => '',
+            'null' => null,
+            'null-duplicate' => null,
+            'true' => true,
+            'false' => false,
+            'float' => 1.0,
+            'float-duplicate' => 1.0,
+            'array' => [1],
+            'array-duplicate' => [1],
+            'object' => $object,
+            'object-duplicate' => $object,
+            'other-object' => new stdClass,
+            'nan' => NAN,
+            'another-nan' => NAN,
+            'binary' => "a\0b",
+            'binary-duplicate' => "a\0b",
+        ];
+
+        $expected = [];
+        $seen = [];
+
+        foreach ($items as $key => $value) {
+            if (! in_array($value, $seen, true)) {
+                $expected[] = $key;
+                $seen[] = $value;
+            }
+        }
+
+        $calls = [];
+        $result = (new $collection($items))->uniqueStrict(function ($value, $key) use (&$calls) {
+            $calls[] = $key;
+
+            return $value;
+        })->all();
+
+        $this->assertSame(array_keys($items), $calls);
+        $this->assertSame($expected, array_keys($result));
+    }
+
+    #[DataProvider('collectionClassProvider')]
     public function testCollapse($collection)
     {
         // Normal case: a two-dimensional array with different elements

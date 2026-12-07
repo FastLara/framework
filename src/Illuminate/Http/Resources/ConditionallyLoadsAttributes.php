@@ -6,6 +6,8 @@ use Illuminate\Http\Resources\Attributes\PreserveKeys;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Stringable;
 use ReflectionClass;
+use ReflectionMethod;
+use ReflectionReference;
 
 trait ConditionallyLoadsAttributes
 {
@@ -36,9 +38,15 @@ trait ConditionallyLoadsAttributes
             }
 
             if (is_numeric($key) && $value instanceof MergeValue) {
+                if ($index === 0 && is_array($data) && count($data) >= 8 && array_is_list($data) &&
+                    ! property_exists($this, 'preserveKeys') &&
+                    ($merged = $this->mergePlainResourceList($data)) !== null) {
+                    return $merged;
+                }
+
                 return $this->mergeData(
                     $data, $index, $this->filter($value->data),
-                    array_values($value->data) === $value->data
+                    array_is_list($value->data)
                 );
             }
 
@@ -48,6 +56,60 @@ trait ConditionallyLoadsAttributes
         }
 
         return $this->removeMissingValues($data);
+    }
+
+    /**
+     * Flatten plain numeric merge blocks without recursively copying the remaining list.
+     */
+    private function mergePlainResourceList(array $data): ?array
+    {
+        $result = [];
+
+        foreach ($data as $key => $value) {
+            if (ReflectionReference::fromArrayElement($data, $key) !== null) {
+                return null;
+            }
+
+            if ($value instanceof MergeValue && $value::class === MergeValue::class &&
+                is_array($value->data) && array_is_list($value->data)) {
+                foreach ($value->data as $itemKey => $item) {
+                    if ((! is_scalar($item) && $item !== null) ||
+                        ReflectionReference::fromArrayElement($value->data, $itemKey) !== null) {
+                        return null;
+                    }
+
+                    $result[] = $item;
+                }
+            } elseif (is_scalar($value) || $value === null) {
+                $result[] = $value;
+            } else {
+                return null;
+            }
+        }
+
+        static $standard = [];
+
+        $class = static::class;
+
+        if (! isset($standard[$class])) {
+            $usesStandardMethods = true;
+
+            foreach (['filter', 'mergeData', 'removeMissingValues'] as $method) {
+                if ((new ReflectionMethod($class, $method))->getDeclaringClass()->getName() !== self::class) {
+                    $usesStandardMethods = false;
+
+                    break;
+                }
+            }
+
+            if (count($standard) < 256) {
+                $standard[$class] = $usesStandardMethods;
+            }
+        } else {
+            $usesStandardMethods = $standard[$class];
+        }
+
+        return $usesStandardMethods ? $this->removeMissingValues($result) : null;
     }
 
     /**
@@ -63,7 +125,7 @@ trait ConditionallyLoadsAttributes
     {
         if ($numericKeys) {
             return $this->removeMissingValues(array_merge(
-                array_merge(array_slice($data, 0, $index, true), $merge),
+                array_slice($data, 0, $index, true), $merge,
                 $this->filter(array_values(array_slice($data, $index + 1, null, true)))
             ));
         }

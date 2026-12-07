@@ -161,12 +161,29 @@ class ValidationRuleParser
      */
     protected function explodeWildcardRules($results, $attribute, $rules)
     {
-        $pattern = str_replace('\*', '[^\.]*', preg_quote($attribute, '/'));
+        $pattern = '/^'.str_replace('\*', '[^\.]*', preg_quote($attribute, '/')).'\z/';
 
         $data = ValidationData::initializeAndGatherData($attribute, $this->data);
 
+        $prepared = null;
+
+        if ($this::class === self::class && is_array($rules) && count($rules) === 1) {
+            $rule = array_first($rules);
+
+            if (is_string($rule) || (is_array($rule) && array_all($rule, fn ($value) => is_string($value)))) {
+                $prepared = $this->explodeExplicitRule($rule, $attribute);
+            }
+        }
+
         foreach ($data as $key => $value) {
-            if (Str::startsWith($key, $attribute) || (bool) preg_match('/^'.$pattern.'\z/', $key)) {
+            if (Str::startsWith($key, $attribute) || (bool) preg_match($pattern, $key)) {
+                if ($prepared !== null && ! isset($results[$key])) {
+                    $this->implicitAttributes[$attribute][] = $key;
+                    $results[$key] = $prepared;
+
+                    continue;
+                }
+
                 foreach ((array) $rules as $rule) {
                     if ($rule instanceof CompilableRules) {
                         $context = Arr::get($this->data, Str::beforeLast($key, '.'));
@@ -366,6 +383,24 @@ class ValidationRuleParser
                 return [$attribute => $attributeRules->passes($data)
                     ? array_filter($attributeRules->rules($data))
                     : array_filter($attributeRules->defaultRules($data)), ];
+            }
+
+            if (is_array($attributeRules)) {
+                $plain = [];
+
+                foreach ($attributeRules as $rule) {
+                    if ($rule instanceof ConditionalRules) {
+                        $plain = null;
+
+                        break;
+                    }
+
+                    $plain[] = $rule;
+                }
+
+                if ($plain !== null) {
+                    return [$attribute => $plain];
+                }
             }
 
             return [$attribute => (new Collection($attributeRules))->map(function ($rule) use ($data) {

@@ -18,16 +18,19 @@ trait ReadsClassAttributes
      */
     protected function getAttributeValue($target, string $attributeClass, ?string $property = null, $default = null)
     {
-        $reflection = new ReflectionClass($target);
+        $reflection = null;
 
-        $defaultProperties = $reflection->getDefaultProperties();
+        if (isset($target->{$property})) {
+            $reflection = new ReflectionClass($target);
+            $defaultProperties = $reflection->getDefaultProperties();
 
-        if (isset($target->{$property}) && $target->{$property} !== ($defaultProperties[$property] ?? null)) {
-            return $target->{$property};
+            if ($target->{$property} !== ($defaultProperties[$property] ?? null)) {
+                return $target->{$property};
+            }
         }
 
         if ($instance = $this->getAttributeInstance($target, $attributeClass, $attributeDeclaringClass)) {
-            if ($this->propertyOverridesAttribute($target, $reflection, $property, $attributeDeclaringClass)) {
+            if ($this->propertyOverridesAttribute($target, $reflection ?? new ReflectionClass($target), $property, $attributeDeclaringClass)) {
                 return $target->{$property};
             }
 

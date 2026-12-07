@@ -10,7 +10,11 @@ use Illuminate\Queue\Jobs\InspectedJob;
 use Illuminate\Queue\Jobs\RedisJob;
 use Illuminate\Redis\Connections\Connection;
 use Illuminate\Redis\Connections\PhpRedisClusterConnection;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Redis\Connections\PredisClusterConnection;
+use Illuminate\Redis\Connections\PredisConnection;
+use Illuminate\Redis\RedisManager;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -558,6 +562,22 @@ class RedisQueue extends Queue implements QueueContract, ClearableQueue
      */
     protected function migrate($queue)
     {
+        if ($this::class === self::class && $this->redis::class === RedisManager::class &&
+            ! is_null($this->retryAfter) && ! Carbon::hasTestNow()) {
+            $connection = $this->getConnection();
+
+            if (in_array($connection::class, [PhpRedisConnection::class, PredisConnection::class], true) &&
+                $connection->getEventDispatcher() === null && ! $connection::hasMacro('eval')) {
+                $connection->eval(
+                    LuaScripts::migrateExpiredJobsForQueue(), 4,
+                    $queue, $queue.':delayed', $queue.':reserved', $queue.':notify',
+                    $this->currentTime(), $this->migrationBatchSize
+                );
+
+                return;
+            }
+        }
+
         $this->migrateExpiredJobs($queue.':delayed', $queue);
 
         if (! is_null($this->retryAfter)) {

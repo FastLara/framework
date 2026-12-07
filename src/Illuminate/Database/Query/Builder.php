@@ -15,11 +15,15 @@ use Illuminate\Database\Concerns\ExplainsQueries;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Query\Grammars\Grammar;
+use Illuminate\Database\Query\Grammars\MySqlGrammar;
+use Illuminate\Database\Query\Processors\MySqlProcessor;
 use Illuminate\Database\Query\Processors\Processor;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Enumerable;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Illuminate\Support\Stringable;
@@ -27,6 +31,8 @@ use Illuminate\Support\Traits\ForwardsCalls;
 use Illuminate\Support\Traits\Macroable;
 use InvalidArgumentException;
 use LogicException;
+use ReflectionClass;
+use ReflectionFunction;
 use RuntimeException;
 use SortDirection;
 use Traversable;
@@ -1500,7 +1506,15 @@ class Builder implements BuilderContract
 
         $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean];
 
-        if (count($values) !== count(Arr::flatten($values, 1))) {
+        $count = count($values);
+        $flattenedCount = 0;
+
+        foreach ($values as $value) {
+            $value = $value instanceof Enumerable ? $value->all() : $value;
+            $flattenedCount += is_array($value) ? count($value) : 1;
+        }
+
+        if ($count !== $flattenedCount) {
             throw new InvalidArgumentException('Nested arrays may not be passed to whereIn method.');
         }
 
@@ -1566,10 +1580,33 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        $values = Arr::flatten($values);
+        $integers = null;
 
-        foreach ($values as &$value) {
-            $value = (int) enum_value($value);
+        if (is_array($values) && $this->usesStandardBindingCaster()) {
+            $integers = [];
+
+            foreach ($values as $value) {
+                if (is_int($value)) {
+                    $integers[] = $value;
+                } elseif (is_scalar($value) || $value === null ||
+                    ($value instanceof UnitEnum && ! $value instanceof Enumerable)) {
+                    $integers[] = (int) enum_value($value);
+                } else {
+                    $integers = null;
+
+                    break;
+                }
+            }
+        }
+
+        if ($integers !== null) {
+            $values = $integers;
+        } else {
+            $values = Arr::flatten($values);
+
+            foreach ($values as &$value) {
+                $value = (int) enum_value($value);
+            }
         }
 
         $this->wheres[] = ['type' => $type, 'column' => $column, 'values' => $values, 'boolean' => $boolean];
@@ -3647,9 +3684,49 @@ class Builder implements BuilderContract
      */
     protected function runSelect()
     {
+        if ($this::class === self::class && $this->connection::class === MySqlConnection::class &&
+            $this->connection->wantsPreparedReads() &&
+            $this->canReusePreparedRead()) {
+            return $this->connection->selectManagedRows($this->toSql(), $this->getBindings());
+        }
+
         return $this->connection->select(
             $this->toSql(), $this->getBindings(), ! $this->useWritePdo, $this->fetchUsing
         );
+    }
+
+    /**
+     * Only ordinary single-table reads with scalar predicates may share the
+     * native statement cache. Raw expressions and query hooks use select().
+     */
+    private function canReusePreparedRead(): bool
+    {
+        if ($this->grammar::class !== MySqlGrammar::class || $this->processor::class !== MySqlProcessor::class ||
+            ! $this->hasPlainSelectShape() || ! $this->connection->canSelectJoinedRows() ||
+            ! is_string($this->from) || ! preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $this->from) ||
+            ! empty($this->orders) || count($this->wheres) !== 1) {
+            return false;
+        }
+
+        $where = $this->wheres[0];
+
+        if (! is_string($where['column'] ?? null) ||
+            ! preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*\z/', $where['column']) ||
+            ($where['boolean'] ?? null) !== 'and') {
+            return false;
+        }
+
+        $bindings = $this->getBindings();
+
+        return match ($where['type'] ?? null) {
+            'Basic' => ($where['operator'] ?? null) === '=' &&
+                (is_int($where['value'] ?? null) || is_string($where['value'] ?? null)) &&
+                count($bindings) === 1 && (is_int($bindings[0]) || is_string($bindings[0])),
+            'InRaw' => isset($where['values']) && is_array($where['values']) &&
+                count($where['values']) <= 32 &&
+                array_all($where['values'], static fn ($value) => is_int($value)) && $bindings === [],
+            default => false,
+        };
     }
 
     /**
@@ -4763,10 +4840,29 @@ class Builder implements BuilderContract
         }
 
         if (is_array($value)) {
-            $this->bindings[$type] = array_values(array_map(
-                $this->castBinding(...),
-                array_merge($this->bindings[$type], $value),
-            ));
+            if (is_array($this->bindings[$type]) && $this->usesStandardBindingCaster()) {
+                $previous = $this->bindings[$type];
+
+                if (! array_is_list($previous) || ! array_is_list($value)) {
+                    $value = array_merge($previous, $value);
+                    $previous = [];
+                }
+
+                $bindings = [];
+
+                foreach ([$previous, $value] as $batch) {
+                    foreach ($batch as $binding) {
+                        $bindings[] = $binding instanceof UnitEnum ? $this->castBinding($binding) : $binding;
+                    }
+                }
+
+                $this->bindings[$type] = $bindings;
+            } else {
+                $this->bindings[$type] = array_values(array_map(
+                    $this->castBinding(...),
+                    array_merge($this->bindings[$type], $value),
+                ));
+            }
         } else {
             $this->bindings[$type][] = $this->castBinding($value);
         }
@@ -4806,6 +4902,18 @@ class Builder implements BuilderContract
      */
     public function cleanBindings(array $bindings)
     {
+        if ($this->usesStandardBindingCaster()) {
+            $clean = [];
+
+            foreach ($bindings as $binding) {
+                if (! $binding instanceof ExpressionContract) {
+                    $clean[] = $binding instanceof UnitEnum ? $this->castBinding($binding) : $binding;
+                }
+            }
+
+            return $clean;
+        }
+
         return (new Collection($bindings))
             ->reject(function ($binding) {
                 return $binding instanceof ExpressionContract;
@@ -4813,6 +4921,27 @@ class Builder implements BuilderContract
             ->map($this->castBinding(...))
             ->values()
             ->all();
+    }
+
+    /**
+     * Determine whether binding conversion has the stock, side-effect-free behavior.
+     */
+    private function usesStandardBindingCaster(): bool
+    {
+        if ($this::class !== self::class) {
+            return false;
+        }
+
+        static $standard;
+
+        if ($standard === null) {
+            $collections = dirname((new ReflectionClass(Arr::class))->getFileName());
+
+            $standard = (new ReflectionFunction('Illuminate\Support\enum_value'))->getFileName() === $collections.'/functions.php' &&
+                (new ReflectionFunction('value'))->getFileName() === $collections.'/helpers.php';
+        }
+
+        return $standard;
     }
 
     /**
@@ -4903,6 +5032,25 @@ class Builder implements BuilderContract
         $this->fetchUsing = $fetchUsing;
 
         return $this;
+    }
+
+    /** @internal */
+    public function canUseJoinedHydration(): bool
+    {
+        return $this->hasPlainSelectShape() && $this->wheres === [] && $this->getBindings() === [];
+    }
+
+    private function hasPlainSelectShape(): bool
+    {
+        return $this::class === self::class &&
+            ($this->columns === null || $this->columns === ['*']) &&
+            ! $this->distinct &&
+            $this->aggregate === null && $this->indexHint === null &&
+            $this->joins === null && $this->groups === null && $this->havings === null &&
+            $this->unions === null && $this->groupLimit === null &&
+            $this->lock === null && $this->timeout === null &&
+            $this->beforeQueryCallbacks === [] && $this->afterQueryCallbacks === [] &&
+            $this->fetchUsing === [] && ! $this->useWritePdo;
     }
 
     /**

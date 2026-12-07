@@ -55,15 +55,13 @@ class ValidationData
     {
         $keys = [];
 
-        $pattern = str_replace('\*', '[^\.]*', preg_quote($attribute, '/'));
+        $pattern = '/^'.str_replace('\*', '[^\.]*', preg_quote($attribute, '/')).'/';
 
         foreach ($data as $key => $value) {
-            if ((bool) preg_match('/^'.$pattern.'/', $key, $matches)) {
-                $keys[] = $matches[0];
+            if ((bool) preg_match($pattern, $key, $matches)) {
+                $keys[$matches[0]] = $matches[0];
             }
         }
-
-        $keys = array_unique($keys);
 
         $data = [];
 

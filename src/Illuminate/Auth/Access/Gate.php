@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
+use UnitEnum;
+use WeakMap;
 
 use function Illuminate\Support\enum_value;
 
@@ -349,6 +351,20 @@ class Gate implements GateContract
      */
     public function check($abilities, $arguments = [])
     {
+        if (is_string($abilities) || $abilities instanceof UnitEnum) {
+            return $this->inspect($abilities, $arguments)->allowed();
+        }
+
+        if (is_array($abilities)) {
+            foreach ($abilities as $ability) {
+                if (! $this->inspect($ability, $arguments)->allowed()) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         return (new Collection($abilities))->every(
             fn ($ability) => $this->inspect($ability, $arguments)->allowed()
         );
@@ -363,6 +379,20 @@ class Gate implements GateContract
      */
     public function any($abilities, $arguments = [])
     {
+        if (is_string($abilities) || $abilities instanceof UnitEnum) {
+            return $this->check($abilities, $arguments);
+        }
+
+        if (is_array($abilities)) {
+            foreach ($abilities as $ability) {
+                if ($this->check($ability, $arguments)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         return (new Collection($abilities))->contains(fn ($ability) => $this->check($ability, $arguments));
     }
 
@@ -445,11 +475,11 @@ class Gate implements GateContract
         // After calling the authorization callback, we will call the "after" callbacks
         // that are registered with the Gate, which allows a developer to do logging
         // if that is required for this application. Then we'll return the result.
-        return tap($this->callAfterCallbacks(
-            $user, $ability, $arguments, $result
-        ), function ($result) use ($user, $ability, $arguments) {
-            $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
-        });
+        $result = $this->callAfterCallbacks($user, $ability, $arguments, $result);
+
+        $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
+
+        return $result;
     }
 
     /**
@@ -488,18 +518,37 @@ class Gate implements GateContract
      */
     protected function methodAllowsGuests($class, $method)
     {
+        static $metadata = [];
+        static $count = 0;
+
+        $className = is_object($class) ? $class::class : $class;
+        $cacheable = $this::class === self::class && is_string($className) && is_string($method);
+
+        if ($cacheable && isset($metadata[$className][$method])) {
+            return $metadata[$className][$method];
+        }
+
         try {
             $reflection = new ReflectionClass($class);
 
-            $method = $reflection->getMethod($method);
+            $reflectionMethod = $reflection->getMethod($method);
         } catch (Exception) {
             return false;
         }
 
-        if ($method) {
-            $parameters = $method->getParameters();
+        if ($reflectionMethod) {
+            $parameters = $reflectionMethod->getParameters();
 
-            return isset($parameters[0]) && $this->parameterAllowsGuests($parameters[0]);
+            $parameter = $parameters[0] ?? null;
+            $allowsGuests = $parameter !== null && $this->parameterAllowsGuests($parameter);
+
+            if ($cacheable && $count < 1024 &&
+                ($parameter === null || $allowsGuests || ! $parameter->isDefaultValueAvailable())) {
+                $metadata[$className][$method] = $allowsGuests;
+                $count++;
+            }
+
+            return $allowsGuests;
         }
 
         return false;
@@ -515,9 +564,27 @@ class Gate implements GateContract
      */
     protected function callbackAllowsGuests($callback)
     {
+        static $metadata;
+
+        if ($this::class === self::class && $callback instanceof Closure) {
+            $metadata ??= new WeakMap;
+
+            if (isset($metadata[$callback])) {
+                return $metadata[$callback];
+            }
+        }
+
         $parameters = (new ReflectionFunction($callback))->getParameters();
 
-        return isset($parameters[0]) && $this->parameterAllowsGuests($parameters[0]);
+        $parameter = $parameters[0] ?? null;
+        $allowsGuests = $parameter !== null && $this->parameterAllowsGuests($parameter);
+
+        if ($this::class === self::class && $callback instanceof Closure && count($metadata) < 1024 &&
+            ($parameter === null || $allowsGuests || ! $parameter->isDefaultValueAvailable())) {
+            $metadata[$callback] = $allowsGuests;
+        }
+
+        return $allowsGuests;
     }
 
     /**
@@ -698,6 +765,15 @@ class Gate implements GateContract
      */
     protected function getPolicyFromAttribute(string $class, bool $includeParents = false): ?string
     {
+        static $metadata = [];
+        static $count = 0;
+
+        $key = (int) $includeParents;
+
+        if (array_key_exists($key, $metadata[$class] ?? [])) {
+            return $metadata[$class][$key]?->newInstance()->class;
+        }
+
         if (! class_exists($class)) {
             return null;
         }
@@ -708,9 +784,21 @@ class Gate implements GateContract
             $attributes = $reflection->getAttributes(UsePolicy::class);
 
             if ($attributes !== []) {
-                return $attributes[0]->newInstance()->class;
+                $policy = $attributes[0]->newInstance()->class;
+
+                if ($count < 1024) {
+                    $metadata[$class][$key] = $attributes[0];
+                    $count++;
+                }
+
+                return $policy;
             }
         } while ($includeParents && $reflection = $reflection->getParentClass());
+
+        if ($count < 1024) {
+            $metadata[$class][$key] = null;
+            $count++;
+        }
 
         return null;
     }
@@ -727,6 +815,10 @@ class Gate implements GateContract
             return Arr::wrap(call_user_func($this->guessPolicyNamesUsingCallback, $class));
         }
 
+        if (is_string($class) && $this->usesStandardClassBasename()) {
+            return $this->guessPolicyFromCandidates($class);
+        }
+
         $classDirname = str_replace('/', '\\', dirname(str_replace('\\', '/', $class)));
 
         $classDirnameSegments = explode('\\', $classDirname);
@@ -741,6 +833,53 @@ class Gate implements GateContract
         })->reverse()->values()->first(function ($class) {
             return class_exists($class);
         }) ?: [$classDirname.'\\Policies\\'.class_basename($class).'Policy']);
+    }
+
+    /**
+     * Cache immutable candidate names, resolving class existence on every check.
+     */
+    private function guessPolicyFromCandidates(string $class): array
+    {
+        static $metadata = [];
+
+        if (isset($metadata[$class])) {
+            [$candidates, $fallback] = $metadata[$class];
+        } else {
+            $directory = str_replace('/', '\\', dirname(str_replace('\\', '/', $class)));
+            $segments = explode('\\', $directory);
+            $basename = class_basename($class).'Policy';
+            $fallback = $directory.'\\Policies\\'.$basename;
+            $candidates = [];
+
+            if (str_contains($directory, '\\Models\\')) {
+                $candidates[] = str_replace('\\Models\\', '\\Models\\Policies\\', $directory).'\\'.$basename;
+                $candidates[] = str_replace('\\Models\\', '\\Policies\\', $directory).'\\'.$basename;
+            }
+
+            for ($index = count($segments); $index > 0; $index--) {
+                $candidates[] = implode('\\', array_slice($segments, 0, $index)).'\\Policies\\'.$basename;
+            }
+
+            if (count($metadata) < 1024 && class_exists($class, false)) {
+                $metadata[$class] = [$candidates, $fallback];
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            if (class_exists($candidate)) {
+                return [$candidate];
+            }
+        }
+
+        return [$fallback];
+    }
+
+    private function usesStandardClassBasename(): bool
+    {
+        static $standard;
+
+        return $standard ??= (new ReflectionFunction('class_basename'))->getFileName() ===
+            dirname(__DIR__, 2).'/Support/helpers.php';
     }
 
     /**

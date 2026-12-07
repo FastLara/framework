@@ -50,6 +50,62 @@ trait PreventsCircularRecursion
     }
 
     /**
+     * Guard the fixed model serialization call site without inspecting the call stack.
+     */
+    private function arrayWithRecursionGuard()
+    {
+        $cache = static::getRecursionCache();
+
+        if (! $cache instanceof WeakMap) {
+            return $this->withoutRecursion(
+                fn () => array_merge($this->attributesToArray(), $this->relationsToArray()),
+                fn () => $this->attributesToArray(),
+            );
+        }
+
+        $key = '@toArray';
+        $stack = $cache[$this] ?? [];
+
+        if (array_key_exists($key, $stack)) {
+            $value = $stack[$key];
+
+            if (is_callable($value)) {
+                $value = $value();
+
+                if (static::$recursionCache !== $cache) {
+                    return static::setRecursiveCallValue($this, $key, $value);
+                }
+
+                $stack = $cache[$this] ?? [];
+                $stack[$key] = $value;
+                $cache[$this] = $stack;
+            }
+
+            return $value;
+        }
+
+        $stack[$key] = fn () => $this->attributesToArray();
+        $cache[$this] = $stack;
+
+        try {
+            return array_merge($this->attributesToArray(), $this->relationsToArray());
+        } finally {
+            if (static::$recursionCache !== $cache) {
+                static::clearRecursiveCallValue($this, $key);
+            } else {
+                $stack = $cache[$this] ?? [];
+                unset($stack[$key]);
+
+                if ($stack) {
+                    $cache[$this] = $stack;
+                } elseif (isset($cache[$this])) {
+                    unset($cache[$this]);
+                }
+            }
+        }
+    }
+
+    /**
      * Remove an entry from the recursion cache for an object.
      *
      * @param  object  $object
@@ -57,7 +113,15 @@ trait PreventsCircularRecursion
      */
     protected static function clearRecursiveCallValue($object, string $hash)
     {
-        if ($stack = Arr::except(static::getRecursiveCallStack($object), $hash)) {
+        $stack = static::getRecursiveCallStack($object);
+
+        if (array_key_exists($hash, $stack)) {
+            unset($stack[$hash]);
+        } else {
+            $stack = Arr::except($stack, $hash);
+        }
+
+        if ($stack) {
             static::getRecursionCache()->offsetSet($object, $stack);
         } elseif (static::getRecursionCache()->offsetExists($object)) {
             static::getRecursionCache()->offsetUnset($object);
@@ -97,10 +161,11 @@ trait PreventsCircularRecursion
      */
     protected static function setRecursiveCallValue($object, string $hash, $value)
     {
-        static::getRecursionCache()->offsetSet(
-            $object,
-            tap(static::getRecursiveCallStack($object), fn (&$stack) => $stack[$hash] = $value),
-        );
+        $cache = static::getRecursionCache();
+        $stack = static::getRecursiveCallStack($object);
+        $stack[$hash] = $value;
+
+        $cache->offsetSet($object, $stack);
 
         return static::getRecursiveCallStack($object)[$hash];
     }

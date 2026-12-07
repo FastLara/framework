@@ -19,6 +19,7 @@ use Illuminate\Routing\Redirector;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidatesWhenResolvedTrait;
 use ReflectionClass;
+use ReflectionMethod;
 
 class FormRequest extends Request implements ValidatesWhenResolved
 {
@@ -238,8 +239,15 @@ class FormRequest extends Request implements ValidatesWhenResolved
 
         $input = Arr::except($input, ['_token', '_method']);
 
+        $lookup = (new ReflectionMethod($this, 'isKnownField'))->getDeclaringClass()->getName() === self::class
+            ? $this->knownFieldLookup($allowedKeys) : null;
+
         foreach ($this->dotInputKeys($input) as $inputKey) {
-            if (! $this->isKnownField($inputKey, $allowedKeys)) {
+            $known = $lookup === null
+                ? $this->isKnownField($inputKey, $allowedKeys)
+                : $this->matchesKnownField($inputKey, $lookup);
+
+            if (! $known) {
                 $inputKey = str_replace('\.', '.', $inputKey);
 
                 $validator->errors()->add($inputKey, trans('validation.prohibited', [
@@ -247,6 +255,47 @@ class FormRequest extends Request implements ValidatesWhenResolved
                 ]));
             }
         }
+    }
+
+    /**
+     * Index exact field names and compile wildcard patterns once for this input.
+     */
+    private function knownFieldLookup(array $allowedKeys): array
+    {
+        $exact = [];
+        $patterns = [];
+
+        foreach ($allowedKeys as $key) {
+            if (! is_string($key)) {
+                continue;
+            }
+
+            $exact[$key] = true;
+
+            if (str_contains($key, '*')) {
+                $patterns[] = '/^'.str_replace('\*', '(?:[^.\\\\]|\\\\.)+', preg_quote($key, '/')).'$/';
+            }
+        }
+
+        return [$exact, $patterns];
+    }
+
+    private function matchesKnownField(string $inputKey, array $lookup): bool
+    {
+        [$exact, $patterns] = $lookup;
+
+        if (isset($exact[$inputKey]) ||
+            (str_ends_with($inputKey, '_confirmation') && isset($exact[substr($inputKey, 0, -13)]))) {
+            return true;
+        }
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $inputKey)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -424,11 +473,34 @@ class FormRequest extends Request implements ValidatesWhenResolved
      */
     protected function nearestClassWithAttribute(array $attributes, array $properties = [])
     {
+        static $classes = [];
+        static $count = 0;
+
+        $class = static::class;
+        $key = match (true) {
+            $attributes === [StopOnFirstFailure::class] && $properties === ['stopOnFirstFailure'] => 0,
+            $attributes === [RedirectTo::class, RedirectToRoute::class] && $properties === ['redirect', 'redirectRoute', 'redirectAction'] => 1,
+            $attributes === [ErrorBag::class] && $properties === ['errorBag'] => 2,
+            $attributes === [FailOnUnknownFields::class] && $properties === [] => 3,
+            default => null,
+        };
+
+        if ($key !== null && array_key_exists($key, $classes[$class] ?? [])) {
+            $name = $classes[$class][$key];
+
+            return $name === null ? null : new ReflectionClass($name);
+        }
+
         $reflection = new ReflectionClass($this);
 
         do {
             foreach ($attributes as $attribute) {
                 if ($reflection->getAttributes($attribute) !== []) {
+                    if ($key !== null && $count < 1024) {
+                        $classes[$class][$key] = $reflection->name;
+                        $count++;
+                    }
+
                     return $reflection;
                 }
             }
@@ -436,10 +508,20 @@ class FormRequest extends Request implements ValidatesWhenResolved
             foreach ($properties as $property) {
                 if ($reflection->hasProperty($property) &&
                     $reflection->getProperty($property)->class === $reflection->name) {
+                    if ($key !== null && $count < 1024) {
+                        $classes[$class][$key] = null;
+                        $count++;
+                    }
+
                     return null;
                 }
             }
         } while (($reflection = $reflection->getParentClass()) && $reflection->name !== self::class);
+
+        if ($key !== null && $count < 1024) {
+            $classes[$class][$key] = null;
+            $count++;
+        }
 
         return null;
     }

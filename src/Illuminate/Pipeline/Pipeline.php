@@ -207,7 +207,9 @@ class Pipeline implements PipelineContract
                         // execute the pipe function giving in the parameters that are required.
                         $pipe = $this->getContainer()->make($name);
 
-                        $parameters = array_merge([$passable, $stack], $parameters);
+                        $parameters = $parameters === []
+                            ? [$passable, $stack]
+                            : array_merge([$passable, $stack], $parameters);
                     } else {
                         // If the pipe is already an object we'll just make a callable and pass it to
                         // the pipe as-is. There is no need to do any extra parsing and formatting
@@ -235,6 +237,10 @@ class Pipeline implements PipelineContract
      */
     protected function parsePipeString($pipe)
     {
+        if (is_string($pipe) && ! str_contains($pipe, ':')) {
+            return [$pipe, []];
+        }
+
         [$name, $parameters] = array_pad(explode(':', $pipe, 2), 2, null);
 
         if (! is_null($parameters)) {

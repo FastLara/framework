@@ -32,6 +32,22 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('barbar', $_SERVER['__event.test']);
     }
 
+    public function testListenersAreSnapshottedBeforeDispatchAndCanBeChangedForTheNextDispatch()
+    {
+        $dispatcher = new Dispatcher;
+
+        $dispatcher->listen('event', function ($value) use ($dispatcher) {
+            $dispatcher->forget('event');
+            $dispatcher->listen('event', fn ($value) => 'new-'.$value);
+
+            return 'first-'.$value;
+        });
+        $dispatcher->listen('event', fn ($value) => 'second-'.$value);
+
+        $this->assertSame(['first-value', 'second-value'], $dispatcher->dispatch('event', ['named' => 'value']));
+        $this->assertSame(['new-value'], $dispatcher->dispatch('event', ['named' => 'value']));
+    }
+
     public function testDeferEventExecution()
     {
         unset($_SERVER['__event.test']);

@@ -5,6 +5,7 @@ namespace Illuminate\Database\Eloquent\Concerns;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Initialize;
 use Illuminate\Database\Eloquent\Attributes\Visible;
+use Illuminate\Database\Eloquent\Model;
 
 trait HidesAttributes
 {
@@ -30,6 +31,12 @@ trait HidesAttributes
     #[Initialize]
     public function initializeHidesAttributes()
     {
+        if (self::class === Model::class && $this->hasCachedNullClassAttributes(
+            __FUNCTION__, [Hidden::class.'@columns', Visible::class.'@columns'], ['mergeHidden', 'mergeVisible'],
+        )) {
+            return;
+        }
+
         $this->mergeHidden(static::resolveClassAttribute(Hidden::class, 'columns') ?? []);
         $this->mergeVisible(static::resolveClassAttribute(Visible::class, 'columns') ?? []);
     }

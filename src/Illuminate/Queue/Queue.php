@@ -264,6 +264,10 @@ abstract class Queue
             return;
         }
 
+        if (is_scalar($backoff)) {
+            return (string) $backoff;
+        }
+
         return Collection::wrap($backoff)
             ->map(fn ($backoff) => $backoff instanceof DateTimeInterface ? $this->secondsUntil($backoff) : $backoff)
             ->implode(',');

@@ -61,7 +61,8 @@ class Util
 
         $name = $type->getName();
 
-        if (! is_null($class = $parameter->getDeclaringClass())) {
+        if (($name === 'self' || $name === 'parent') &&
+            ! is_null($class = $parameter->getDeclaringClass())) {
             if ($name === 'self') {
                 return $class->getName();
             }

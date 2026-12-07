@@ -12,6 +12,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use WeakReference;
 
 include_once 'Fixtures/Enums.php';
 
@@ -30,6 +31,60 @@ class AuthAccessGateTest extends TestCase
 
         $this->assertTrue($gate->check('foo'));
         $this->assertFalse($gate->check('bar'));
+    }
+
+    public function testWarmedPolicyChecksStillResolveCurrentUserAndPolicy()
+    {
+        $gate = $this->getBasicGate();
+        $model = new AccessGateTestDummy;
+        $gate->policy(AccessGateTestDummy::class, AccessGateTestPolicyWithAllPermissions::class);
+
+        $this->assertTrue($gate->allows('update', $model));
+        $this->assertTrue($gate->allows('update', $model));
+        $this->assertFalse($gate->forUser(null)->allows('update', $model));
+
+        $gate->policy(AccessGateTestDummy::class, AccessGateTestPolicyWithNoPermissions::class);
+        $this->assertFalse($gate->allows('update', $model));
+    }
+
+    public function testGuestCallbackMetadataDoesNotRetainClosures()
+    {
+        $gate = new Gate(new Container, fn () => null);
+        $callback = static fn (?stdClass $user) => true;
+        $reference = WeakReference::create($callback);
+
+        $gate->define('guest', $callback);
+        $this->assertTrue($gate->allows('guest'));
+        $this->assertTrue($gate->allows('guest'));
+
+        unset($gate, $callback);
+        gc_collect_cycles();
+
+        $this->assertNull($reference->get());
+    }
+
+    public function testGuestMetadataDoesNotCacheNonNullConstructedDefaults()
+    {
+        AccessGateTestGuestDefaultValue::$constructions = 0;
+
+        $gate = new Gate(new Container, fn () => null);
+        $gate->define('guest', static fn ($user = new AccessGateTestGuestDefaultValue) => true);
+
+        $this->assertFalse($gate->allows('guest'));
+        $this->assertFalse($gate->allows('guest'));
+        $this->assertSame(2, AccessGateTestGuestDefaultValue::$constructions);
+    }
+
+    public function testPolicyCandidatesAreCheckedAgainAfterAClassBecomesAvailable()
+    {
+        $gate = $this->getBasicGate();
+        $policyClass = __NAMESPACE__.'\\Policies\\AccessGateTestLatePolicyModelPolicy';
+
+        $this->assertNull($gate->getPolicyFor(AccessGateTestLatePolicyModel::class));
+
+        class_alias(AccessGateTestPolicyWithAllPermissions::class, $policyClass);
+
+        $this->assertInstanceOf(AccessGateTestPolicyWithAllPermissions::class, $gate->getPolicyFor(AccessGateTestLatePolicyModel::class));
     }
 
     public function testBeforeCanTakeAnArrayCallbackAsObject()
@@ -1334,6 +1389,20 @@ class AccessGateTestDummy implements AccessGateTestDummyInterface
 class AccessGateTestSubDummy extends AccessGateTestDummy
 {
     //
+}
+
+class AccessGateTestLatePolicyModel
+{
+}
+
+class AccessGateTestGuestDefaultValue
+{
+    public static int $constructions = 0;
+
+    public function __construct()
+    {
+        static::$constructions++;
+    }
 }
 
 class AccessGateTestPolicy

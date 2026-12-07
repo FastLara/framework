@@ -20,6 +20,29 @@ class DatabaseEloquentCollectionTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testArrayConversionPreservesKeysAndCustomMapping()
+    {
+        $model = new class extends Model
+        {
+        };
+        $model->setRawAttributes(['id' => '7']);
+
+        $this->assertSame(['named' => ['id' => 7], 9 => ['id' => 7]], (new Collection([
+            'named' => $model,
+            9 => $model,
+        ]))->toArray());
+
+        $custom = new class([$model]) extends Collection
+        {
+            public function map(callable $callback)
+            {
+                return parent::map($callback)->map(fn ($value) => ['custom' => $value]);
+            }
+        };
+
+        $this->assertSame([['custom' => ['id' => 7]]], $custom->toArray());
+    }
+
     /**
      * Setup the database schema.
      *

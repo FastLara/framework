@@ -181,6 +181,24 @@ class Dispatcher implements DispatcherContract
     }
 
     /**
+     * Determine whether an ordinary named, non-broadcast event has no work.
+     *
+     * @internal
+     */
+    public function canSkipUnobservedEvent(string $event): bool
+    {
+        return $this::class === self::class && ! $this->deferringEvents &&
+            ! class_exists($event, false) && ! $this->hasListeners($event);
+    }
+
+    /** @internal */
+    public function canReuseUnobservedStatement(): bool
+    {
+        return $this::class === self::class && ! $this->deferringEvents &&
+            ! $this->hasListeners(\Illuminate\Database\Events\StatementPrepared::class);
+    }
+
+    /**
      * Determine if the given event has any wildcard listeners.
      *
      * @param  string  $eventName
@@ -326,8 +344,31 @@ class Dispatcher implements DispatcherContract
 
         $responses = [];
 
-        foreach ($this->getListeners($event) as $listener) {
-            $response = $listener($event, $payload);
+        // Ordinary and interface listeners can be invoked directly. Keep the
+        // prepared-listener path for wildcard listeners and custom dispatchers.
+        $direct = $this::class === self::class && is_string($event) &&
+            $this->wildcards === [];
+
+        $listeners = $direct ? ($this->listeners[$event] ?? []) : $this->getListeners($event);
+
+        if ($direct && class_exists($event, false)) {
+            foreach (class_implements($event) as $interface) {
+                if (isset($this->listeners[$interface])) {
+                    $listeners = array_merge($listeners, $this->listeners[$interface]);
+                }
+            }
+        }
+
+        foreach ($listeners as $listener) {
+            if ($direct) {
+                if (is_string($listener) || (is_array($listener) && isset($listener[0]) && is_string($listener[0]))) {
+                    $listener = $this->createClassCallable($listener);
+                }
+
+                $response = $listener(...array_values($payload));
+            } else {
+                $response = $listener($event, $payload);
+            }
 
             // If a response is returned from the listener and event halting is enabled
             // we will just return this response, and not call the rest of the event
@@ -529,15 +570,28 @@ class Dispatcher implements DispatcherContract
      */
     protected function createClassCallable($listener)
     {
-        [$class, $method] = is_array($listener)
-            ? $listener
-            : $this->parseClassCallable($listener);
+        static $signatures = [];
 
-        if (! method_exists($class, $method)) {
-            $method = '__invoke';
+        if ($this::class === self::class && is_string($listener) && isset($signatures[$listener])) {
+            [$class, $method, $queued] = $signatures[$listener];
+        } else {
+            [$class, $method] = is_array($listener)
+                ? $listener
+                : $this->parseClassCallable($listener);
+
+            if (! method_exists($class, $method)) {
+                $method = '__invoke';
+            }
+
+            $queued = $this->handlerShouldBeQueued($class);
+
+            if ($this::class === self::class && is_string($listener) &&
+                is_string($class) && class_exists($class, false) && count($signatures) < 1024) {
+                $signatures[$listener] = [$class, $method, $queued];
+            }
         }
 
-        if ($this->handlerShouldBeQueued($class)) {
+        if ($queued) {
             return $this->createQueuedHandlerCallable($class, $method);
         }
 
@@ -571,9 +625,7 @@ class Dispatcher implements DispatcherContract
     protected function handlerShouldBeQueued($class)
     {
         try {
-            return (new ReflectionClass($class))->implementsInterface(
-                ShouldQueue::class
-            );
+            return is_a($class, ShouldQueue::class, true);
         } catch (Exception) {
             return false;
         }

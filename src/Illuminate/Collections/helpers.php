@@ -79,6 +79,12 @@ if (! function_exists('data_get')) {
             return $target;
         }
 
+        // Simple array keys do not need dot notation or wildcard processing.
+        if (is_array($target) && (is_int($key) ||
+            (is_string($key) && strpbrk($key, '.*{\\') === false))) {
+            return array_key_exists($key, $target) ? $target[$key] : value($default);
+        }
+
         $key = is_array($key) ? $key : explode('.', $key);
 
         foreach ($key as $i => $segment) {
@@ -113,7 +119,13 @@ if (! function_exists('data_get')) {
                 default => $segment,
             };
 
-            if (Arr::accessible($target) && Arr::exists($target, $segment)) {
+            if (is_array($target) && (is_string($segment) || is_int($segment))) {
+                if (! array_key_exists($segment, $target)) {
+                    return value($default);
+                }
+
+                $target = $target[$segment];
+            } elseif (Arr::accessible($target) && Arr::exists($target, $segment)) {
                 $target = $target[$segment];
             } elseif (is_object($target) && isset($target->{$segment})) {
                 $target = $target->{$segment};

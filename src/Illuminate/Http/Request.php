@@ -79,6 +79,21 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     {
         static::enableHttpMethodParameterOverride();
 
+        if (static::class === self::class && static::$requestFactory === null) {
+            $request = parent::createFromGlobals();
+
+            if ($request->files->all() !== []) {
+                return static::createFromBase($request);
+            }
+
+            if ($request->isJson()) {
+                $request->request->replace($request->json()->all());
+                $request->setJson($request->request);
+            }
+
+            return $request;
+        }
+
         return static::createFromBase(SymfonyRequest::createFromGlobals());
     }
 
@@ -234,8 +249,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function is(...$patterns)
     {
-        return (new Collection($patterns))
-            ->contains(fn ($pattern) => Str::is($pattern, $this->decodedPath()));
+        foreach ($patterns as $pattern) {
+            if (Str::is($pattern, $this->decodedPath())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -257,8 +277,13 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
      */
     public function fullUrlIs(...$patterns)
     {
-        return (new Collection($patterns))
-            ->contains(fn ($pattern) => Str::is($pattern, $this->fullUrl()));
+        foreach ($patterns as $pattern) {
+            if (Str::is($pattern, $this->fullUrl())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

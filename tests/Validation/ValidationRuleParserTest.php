@@ -10,6 +10,18 @@ use PHPUnit\Framework\TestCase;
 
 class ValidationRuleParserTest extends TestCase
 {
+    public function testPlainWildcardRulesRemainIndependentWhenExplicitRulesOverlap()
+    {
+        $parser = new ValidationRuleParser(['items' => [['name' => 'one'], ['name' => 'two']]]);
+        $result = $parser->explode([
+            'items.0.name' => ['min:2'],
+            'items.*.name' => 'required|string',
+        ]);
+
+        $this->assertSame(['min:2', 'required', 'string'], $result->rules['items.0.name']);
+        $this->assertSame(['required', 'string'], $result->rules['items.1.name']);
+    }
+
     /**
      * Test that parameterized rules are prepared without being stringified.
      */

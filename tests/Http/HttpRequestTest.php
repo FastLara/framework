@@ -24,6 +24,42 @@ class HttpRequestTest extends TestCase
 {
     use TestsInteractsWithDataContract;
 
+    public function testCapturePreservesGlobalRequestDataAndCustomFactories()
+    {
+        $globals = [$_GET, $_POST, $_COOKIE, $_FILES, $_SERVER];
+
+        try {
+            $_GET = ['page' => '2'];
+            $_POST = ['name' => 'Taylor'];
+            $_COOKIE = ['theme' => 'dark'];
+            $_FILES = [];
+            $_SERVER = ['REQUEST_METHOD' => 'POST', 'HTTP_HOST' => 'localhost', 'HTTP_ACCEPT' => 'application/json'];
+
+            $expected = Request::createFromBase(SymfonyRequest::createFromGlobals());
+            $actual = Request::capture();
+
+            $this->assertEquals($expected, $actual);
+
+            $_FILES = ['attachment' => [
+                'name' => '',
+                'type' => '',
+                'tmp_name' => '',
+                'error' => UPLOAD_ERR_NO_FILE,
+                'size' => 0,
+            ]];
+
+            $this->assertEquals(Request::createFromBase(SymfonyRequest::createFromGlobals()), Request::capture());
+
+            $_FILES = [];
+            SymfonyRequest::setFactory(fn (...$arguments) => new SymfonyRequest(...$arguments));
+
+            $this->assertEquals($expected, Request::capture());
+        } finally {
+            SymfonyRequest::setFactory(null);
+            [$_GET, $_POST, $_COOKIE, $_FILES, $_SERVER] = $globals;
+        }
+    }
+
     public function testInstanceMethod()
     {
         $request = Request::create('');
