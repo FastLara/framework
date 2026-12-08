@@ -1,8 +1,9 @@
 {
-    "name": "laravel/framework",
-    "description": "The Laravel Framework.",
+    "name": "fastlara/framework",
+    "description": "The performance-focused distribution of the Laravel framework.",
     "license": "MIT",
     "keywords": [
+        "fastlara",
         "framework",
         "laravel"
     ],
@@ -12,10 +13,10 @@
             "email": "taylor@laravel.com"
         }
     ],
-    "homepage": "https://laravel.com",
+    "homepage": "https://github.com/FastLara/framework",
     "support": {
-        "issues": "https://github.com/laravel/framework/issues",
-        "source": "https://github.com/laravel/framework"
+        "issues": "https://github.com/FastLara/framework/issues",
+        "source": "https://github.com/FastLara/framework"
     },
     "require": {
         "php": "^8.3",
@@ -37,7 +38,7 @@
         "guzzlehttp/psr7": "^2.9 || ^3.0",
         "guzzlehttp/uri-template": "^1.0 || ^2.0",
         "laravel/prompts": "^0.3.25",
-        "laravel/serializable-closure": "^2.0.10",
+        "fastlara/serializable-closure": "^2.2",
         "league/commonmark": "^2.8.1",
         "league/flysystem": "^3.25.1",
         "league/flysystem-local": "^3.25.1",
@@ -99,6 +100,7 @@
         "web-token/jwt-library": "^4.1"
     },
     "replace": {
+        "laravel/framework": "self.version",
         "illuminate/auth": "self.version",
         "illuminate/broadcasting": "self.version",
         "illuminate/bus": "self.version",

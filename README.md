@@ -28,7 +28,6 @@
 </p>
 
 <p align="center">
-  <img alt="Developer preview" src="https://img.shields.io/badge/status-developer_preview-FF2D20">
   <img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white">
   <img alt="Laravel 13" src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
@@ -36,11 +35,11 @@
 
 ## What is FastLara?
 
-FastLara is an independent performance-focused distribution of Laravel, built to accelerate existing applications while retaining the Laravel API, Composer package names and `Illuminate` namespaces.
+FastLara is an independent performance-focused distribution of Laravel, built to accelerate existing applications while retaining the Laravel API, ecosystem dependency compatibility and `Illuminate` namespaces.
 
 FastLara releases will follow the corresponding Laravel version numbers one-to-one.
 
-This repository contains the core `laravel/framework` package. Visit the [FastLara project](https://github.com/FastLara/fastlara) for the complete distribution.
+This repository contains `fastlara/framework`, which replaces the corresponding `laravel/framework` package. See the [FastLara starter application](https://github.com/FastLara/laravel) for new projects.
 
 Keep your controllers, models, middleware and business logic. FastLara reduces repeated work, database round trips, allocations and worker overhead.
 
@@ -82,7 +81,7 @@ Create a FastLara application with Composer:
 composer create-project fastlara/laravel my-app
 ```
 
-FastLara is currently in developer preview. The command will be available after publication on Packagist.
+The command will be available after publication on Packagist.
 
 ### Existing Laravel 13 applications
 
@@ -92,6 +91,8 @@ After publication, existing Laravel 13 applications will be able to install the 
 composer remove laravel/framework --no-update
 composer require fastlara/framework --with-all-dependencies
 ```
+
+If your frontend build explicitly scans Laravel's vendor directory, update that source path from `vendor/laravel/framework` to `vendor/fastlara/framework`.
 
 Other packages:
 
@@ -123,9 +124,9 @@ Rebuild cached configuration and restart long-running workers after changing set
 
 ## Compatibility
 
-FastLara retains the original public API and ecosystem package identities. Compatibility and request isolation are core requirements, and optimizations use conservative eligibility checks for custom behavior.
+FastLara retains the original public API, namespaces and compatible Composer dependency requirements. Compatibility and request isolation are core requirements, and optimizations use conservative eligibility checks for custom behavior.
 
-The upstream test suites and additional regression tests are retained. FastLara is in developer preview; full compatibility and production readiness are not yet established.
+The upstream test suites and additional regression tests are retained.
 
 ## License
 
