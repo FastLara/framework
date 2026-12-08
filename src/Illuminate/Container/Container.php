@@ -1069,7 +1069,7 @@ class Container implements ArrayAccess, ContainerContract
         static $stockClasses = [];
 
         $stockClasses[$abstract] ??= (new ReflectionClass($abstract))->getFileName() ===
-            dirname(__DIR__).'/'.str_replace('\\', '/', substr($abstract, strlen('Illuminate\\'))).'.php';
+            realpath(dirname(__DIR__).'/'.str_replace('\\', '/', substr($abstract, strlen('Illuminate\\'))).'.php');
 
         if (! $stockClasses[$abstract]) {
             return false;

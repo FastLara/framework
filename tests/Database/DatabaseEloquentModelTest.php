@@ -145,7 +145,8 @@ class DatabaseEloquentModelTest extends TestCase
 
             $model->setRawAttributes(['created_at' => '2026-02-28 12:34:56']);
             $this->assertSame('2026-02-28T12:34:56.000000Z', $model->attributesToArray()['created_at']);
-            $this->assertFalse(Carbon::getLastErrors());
+            $errors = Carbon::getLastErrors();
+            $this->assertTrue($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
 
             $calls = 0;
             Date::useCallable(function ($date) use (&$calls) {

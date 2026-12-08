@@ -32,7 +32,8 @@ class Carbon extends BaseCarbon
         return ! static::$createFromFormatFunction &&
             FactoryImmutable::getCurrentClock() === null &&
             ! static::hasTestNow() &&
-            static::getLastErrors() === false &&
+            (($errors = static::getLastErrors()) === false ||
+                (is_array($errors) && $errors['warning_count'] === 0 && $errors['error_count'] === 0)) &&
             DateTimeImmutable::getLastErrors() === false;
     }
 

@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   release:
+    if: github.repository == 'laravel/framework'
     runs-on: ubuntu-26.04
     # Waits on in-flight splits, then clones and tags 37 component repos.
     timeout-minutes: 30

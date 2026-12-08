@@ -600,7 +600,7 @@ trait HasAttributes
         static $standardEnumValue;
 
         $standardEnumValue ??= (new ReflectionFunction('Illuminate\Support\enum_value'))->getFileName() ===
-            dirname(__DIR__, 3).'/Collections/functions.php';
+            realpath(dirname(__DIR__, 3).'/Collections/functions.php');
 
         if (! $standardEnumValue) {
             return false;
