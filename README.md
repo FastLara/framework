@@ -89,6 +89,7 @@ FastLara is currently in developer preview. The command will be available after 
 After publication, existing Laravel 13 applications will be able to install the compatible framework distribution:
 
 ```bash
+composer remove laravel/framework --no-update
 composer require fastlara/framework --with-all-dependencies
 ```
 
