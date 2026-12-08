@@ -50,7 +50,8 @@ class AuthAccessGateTest extends TestCase
     public function testGuestCallbackMetadataDoesNotRetainClosures()
     {
         $gate = new Gate(new Container, fn () => null);
-        $callback = static fn (?stdClass $user) => true;
+        $allowed = new stdClass;
+        $callback = static fn (?stdClass $user) => $allowed instanceof stdClass;
         $reference = WeakReference::create($callback);
 
         $gate->define('guest', $callback);
