@@ -81,11 +81,9 @@ Create a FastLara application with Composer:
 composer create-project fastlara/laravel my-app
 ```
 
-The command will be available after publication on Packagist.
-
 ### Existing Laravel 13 applications
 
-After publication, existing Laravel 13 applications will be able to install the compatible framework distribution:
+Existing Laravel 13 applications can install the compatible framework distribution:
 
 ```bash
 composer remove laravel/framework --no-update
