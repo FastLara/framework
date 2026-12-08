@@ -1022,18 +1022,43 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public static function hydrateScalarBatch(self $instance, array $items): ?array
     {
+        return self::hydrateScalarRows($instance, $items);
+    }
+
+    /** @internal */
+    public static function hydrateScalarJoinedBatch(self $instance, array $items, array $columns, int $offset): ?array
+    {
+        return self::hydrateScalarRows($instance, $items, $columns, $offset);
+    }
+
+    private static function hydrateScalarRows(self $instance, array $items, ?array $columns = null, int $offset = 0): ?array
+    {
         if (count($items) < 2 || ! self::canUseScalarBatchHydration($instance)) {
             return null;
         }
+
+        $length = $columns === null ? 0 : count($columns);
 
         foreach ($items as $item) {
             if (! is_array($item) && ! $item instanceof \stdClass) {
                 return null;
             }
 
-            foreach ($item as $value) {
-                if ($value !== null && ! is_scalar($value)) {
+            if ($columns === null) {
+                foreach ($item as $value) {
+                    if ($value !== null && ! is_scalar($value)) {
+                        return null;
+                    }
+                }
+            } else {
+                if (! is_array($item) || ! array_is_list($item) || count($item) < $offset + $length) {
                     return null;
+                }
+
+                for ($index = $offset; $index < $offset + $length; $index++) {
+                    if ($item[$index] !== null && ! is_scalar($item[$index])) {
+                        return null;
+                    }
                 }
             }
         }
@@ -1055,7 +1080,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         foreach ($items as $key => $item) {
             $model = clone $template;
-            $model->attributes = (array) $item;
+            $model->attributes = $columns === null
+                ? (array) $item
+                : array_combine($columns, array_slice($item, $offset, $length));
             $model->original = $model->attributes;
 
             if (! $skipRetrieved) {

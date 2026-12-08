@@ -168,9 +168,24 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
      */
     public function getUrlRange($start, $end)
     {
-        return Collection::range($start, $end)
-            ->mapWithKeys(fn ($page) => [$page => $this->url($page)])
-            ->all();
+        $urls = [];
+
+        if (is_int($start) && is_int($end) && $this->canBuildPlainPageUrls()) {
+            $prefix = $this->path.(str_contains($this->path, '?') ? '&' : '?').'page=';
+            $fragment = $this->buildFragment();
+
+            foreach (range($start, $end) as $page) {
+                $urls[$page] = $prefix.max(1, $page).$fragment;
+            }
+
+            return $urls;
+        }
+
+        foreach (range($start, $end) as $page) {
+            $urls[$page] = $this->url($page);
+        }
+
+        return $urls;
     }
 
     /**
@@ -183,6 +198,10 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
     {
         if ($page <= 0) {
             $page = 1;
+        }
+
+        if (is_int($page) && $this->canBuildPlainPageUrls()) {
+            return $this->path.(str_contains($this->path, '?') ? '&' : '?').'page='.$page.$this->buildFragment();
         }
 
         // If we have any extra query string key / value pairs that need to be added
@@ -198,6 +217,13 @@ abstract class AbstractPaginator implements CanBeEscapedWhenCastToString, Htmlab
                         .(str_contains($this->path(), '?') ? '&' : '?')
                         .Arr::query($parameters)
                         .$this->buildFragment();
+    }
+
+    private function canBuildPlainPageUrls(): bool
+    {
+        return ($this::class === LengthAwarePaginator::class || $this::class === Paginator::class) &&
+            $this->query === [] && $this->pageName === 'page' && is_string($this->path) &&
+            ($this->fragment === null || is_string($this->fragment));
     }
 
     /**

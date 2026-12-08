@@ -5,9 +5,13 @@ namespace Illuminate\Database\Query\Grammars;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Concerns\CompilesJsonPaths;
 use Illuminate\Database\Grammar as BaseGrammar;
+use Illuminate\Database\MariaDbConnection;
+use Illuminate\Database\MySqlConnection;
+use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\Query\JoinLateralClause;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use ReflectionMethod;
@@ -59,6 +63,12 @@ class Grammar extends BaseGrammar
      */
     public function compileSelect(Builder $query)
     {
+        $plan = $this->compilePlainSelect($query);
+
+        if ($plan !== null) {
+            return $plan;
+        }
+
         if (($query->unions || $query->havings) && $query->aggregate) {
             return $this->compileUnionAggregate($query);
         }
@@ -97,6 +107,79 @@ class Grammar extends BaseGrammar
         $query->columns = $original;
 
         return $sql;
+    }
+
+    /**
+     * Compile the common Eloquent read shape without component dispatch or
+     * intermediate collections. Everything is read from the current builder;
+     * neither SQL literals nor bindings are retained between queries.
+     */
+    private function compilePlainSelect(Builder $query): ?string
+    {
+        if ($query::class !== Builder::class ||
+            ! in_array($this::class, [MySqlGrammar::class, MariaDbGrammar::class, SQLiteGrammar::class, PostgresGrammar::class], true) ||
+            ! in_array($this->connection::class, [MySqlConnection::class, MariaDbConnection::class, SQLiteConnection::class, PostgresConnection::class], true) ||
+            ($query->columns !== null && $query->columns !== ['*'] &&
+                array_any($query->columns, static fn ($column) => ! is_string($column))) ||
+            ! is_string($query->from) || $query->distinct ||
+            ($query->aggregate !== null && $query->aggregate !== ['function' => 'count', 'columns' => ['*']]) ||
+            $query->indexHint !== null || $query->joins !== null || $query->groups !== null ||
+            $query->havings !== null || $query->unions !== null || $query->groupLimit !== null ||
+            $query->lock !== null) {
+            return null;
+        }
+
+        if ($query->aggregate !== null) {
+            $sql = $this->compileAggregate($query, $query->aggregate);
+        } else {
+            $sql = 'select '.($query->columns === null || $query->columns === ['*']
+                ? '*' : $this->columnize($query->columns));
+        }
+
+        $sql .= ' from '.$this->wrapTable($query->from);
+
+        if ($query->wheres) {
+            $clauses = [];
+
+            foreach ($query->wheres as $where) {
+                if (($where['boolean'] ?? null) !== 'and' || ! is_string($where['column'] ?? null) ||
+                    ! in_array($where['type'], ['Basic', 'Null', 'NotNull', 'In', 'NotIn', 'InRaw', 'NotInRaw'], true)) {
+                    return null;
+                }
+
+                // Raw expressions can inspect the builder's temporary columns
+                // during compilation, so leave them to the general compiler.
+                if (($where['value'] ?? null) instanceof Expression ||
+                    (isset($where['values']) && (count($where['values']) > 64 ||
+                        array_any($where['values'], static fn ($value) => $value instanceof Expression)))) {
+                    return null;
+                }
+
+                $clauses[] = $this->{"where{$where['type']}"}($query, $where);
+            }
+
+            $sql .= ' where '.implode(' and ', $clauses);
+        }
+
+        if ($query->orders) {
+            foreach ($query->orders as $order) {
+                if (isset($order['sql']) || isset($order['type']) || ! is_string($order['column'] ?? null)) {
+                    return null;
+                }
+            }
+
+            $sql .= ' '.$this->compileOrders($query, $query->orders);
+        }
+
+        if ($query->limit !== null) {
+            $sql .= ' '.$this->compileLimit($query, $query->limit);
+        }
+
+        if ($query->offset !== null) {
+            $sql .= ' '.$this->compileOffset($query, $query->offset);
+        }
+
+        return trim($sql);
     }
 
     /**

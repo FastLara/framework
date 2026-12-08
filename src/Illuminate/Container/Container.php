@@ -1009,12 +1009,77 @@ class Container implements ArrayAccess, ContainerContract
      */
     public function skipPlainMiddlewareTermination(string $abstract): bool
     {
-        if (! $this->canResolvePlainClass($abstract) ||
+        if ((! $this->canResolvePlainClass($abstract) && ! $this->canSkipStockMiddlewareConstruction($abstract)) ||
             method_exists($abstract, 'terminate') || method_exists($abstract, '__destruct')) {
             return false;
         }
 
         $this->markPlainClassResolved($abstract);
+
+        return true;
+    }
+
+    /**
+     * Stock middleware with assignment-only constructors can be skipped when
+     * every dependency is already available without invoking resolution hooks.
+     */
+    private function canSkipStockMiddlewareConstruction(string $abstract): bool
+    {
+        $dependencies = match ($abstract) {
+            \Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance::class => [
+                \Illuminate\Contracts\Foundation\Application::class,
+            ],
+            \Illuminate\Routing\Middleware\SubstituteBindings::class => [
+                \Illuminate\Contracts\Routing\Registrar::class,
+            ],
+            \Illuminate\Http\Middleware\HandleCors::class => [
+                \Illuminate\Contracts\Container\Container::class,
+                \Fruitcake\Cors\CorsService::class,
+            ],
+            \Illuminate\Auth\Middleware\Authenticate::class => [
+                \Illuminate\Contracts\Auth\Factory::class,
+            ],
+            \Illuminate\Auth\Middleware\Authorize::class => [
+                \Illuminate\Contracts\Auth\Access\Gate::class,
+            ],
+            \Illuminate\Routing\Middleware\ThrottleRequests::class => [
+                \Illuminate\Cache\RateLimiter::class,
+            ],
+            \Illuminate\Routing\Middleware\ThrottleRequestsWithRedis::class => [
+                \Illuminate\Cache\RateLimiter::class,
+                \Illuminate\Contracts\Redis\Factory::class,
+            ],
+            \Illuminate\View\Middleware\ShareErrorsFromSession::class => [
+                \Illuminate\Contracts\View\Factory::class,
+            ],
+            \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class => [
+                \Illuminate\Contracts\Cookie\QueueingFactory::class,
+            ],
+            \Illuminate\Cookie\Middleware\EncryptCookies::class => [
+                \Illuminate\Contracts\Encryption\Encrypter::class,
+            ],
+            default => null,
+        };
+
+        if ($dependencies === null || ! class_exists($abstract, false) ||
+            ! $this->canResolveUnboundClass($abstract) || $this->plainClassHasResolutionHooks($abstract)) {
+            return false;
+        }
+
+        static $stockClasses = [];
+
+        $stockClasses[$abstract] ??= (new ReflectionClass($abstract))->getFileName() ===
+            dirname(__DIR__).'/'.str_replace('\\', '/', substr($abstract, strlen('Illuminate\\'))).'.php';
+
+        if (! $stockClasses[$abstract]) {
+            return false;
+        }
+
+        foreach ($dependencies as $dependency) {
+            if (! $this->getResolvedInstanceWithoutHooks($dependency) instanceof $dependency) {
+                return false;
+            }
+        }
 
         return true;
     }
@@ -1048,6 +1113,15 @@ class Container implements ArrayAccess, ContainerContract
         }
 
         return $plain && ! $this->plainClassHasResolutionHooks($abstract);
+    }
+
+    private function canResolveUnboundClass(string $abstract): bool
+    {
+        return ($this::class === self::class || $this::class === \Illuminate\Foundation\Application::class) &&
+            ! isset($this->aliases[$abstract]) && ! isset($this->bindings[$abstract]) &&
+            ! isset($this->instances[$abstract]) && empty($this->extenders[$abstract]) &&
+            $this->contextual === [] &&
+            ($this::class !== \Illuminate\Foundation\Application::class || ! $this->isDeferredService($abstract));
     }
 
     private function markPlainClassResolved(string $abstract): void

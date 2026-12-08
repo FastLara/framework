@@ -69,6 +69,24 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
             $this->assertCount(2, $connection->table(self::TABLE)->whereIntegerInRaw(self::FLOAT_COL, [123, 456])->get());
             $this->assertCount(2, $cache->getValue($connection));
 
+            for ($i = 0; $i < 14; $i++) {
+                $connection->table(self::TABLE)->whereIntegerInRaw(self::FLOAT_COL, [$i])->get();
+            }
+
+            $this->assertCount(16, $cache->getValue($connection));
+            $connection->enableQueryLog();
+
+            $query = $connection->table(self::TABLE)->whereIntegerInRaw(self::FLOAT_COL, [456, 789]);
+            $this->assertEquals([456], $query->get()->pluck(self::FLOAT_COL)->all());
+            $statements = $cache->getValue($connection);
+            $this->assertEquals([123], $connection->table(self::TABLE)
+                ->whereIntegerInRaw(self::FLOAT_COL, [123, 789])->get()->pluck(self::FLOAT_COL)->all());
+            $this->assertSame($statements, $cache->getValue($connection));
+            $this->assertSame($query->toSql(), $connection->getQueryLog()[0]['query']);
+            $this->assertSame([], $connection->getQueryLog()[0]['bindings']);
+
+            $connection->disableQueryLog();
+
             $connection->select('select 1');
             $this->assertSame([], $cache->getValue($connection));
 

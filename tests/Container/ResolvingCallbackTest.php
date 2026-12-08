@@ -62,6 +62,25 @@ class ResolvingCallbackTest extends TestCase
         $this->assertSame(1, $calls);
     }
 
+    public function testStockMiddlewareTerminationRequiresAnExistingDependencyAndNoHooks()
+    {
+        $container = new Container;
+        $middleware = \Illuminate\Routing\Middleware\SubstituteBindings::class;
+        $registrar = \Illuminate\Contracts\Routing\Registrar::class;
+
+        class_exists($middleware);
+        $this->assertFalse($container->skipPlainMiddlewareTermination($middleware));
+
+        $router = new \Illuminate\Routing\Router(new \Illuminate\Events\Dispatcher, $container);
+        $container->instance($registrar, $router);
+
+        $this->assertTrue($container->skipPlainMiddlewareTermination($middleware));
+        $this->assertTrue($container->resolved($middleware));
+
+        $container->beforeResolving($registrar, fn () => null);
+        $this->assertFalse($container->skipPlainMiddlewareTermination($middleware));
+    }
+
     public function testResolvingCallbacksAreCalledForSpecificAbstracts()
     {
         $container = new Container;

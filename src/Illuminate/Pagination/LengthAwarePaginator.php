@@ -112,6 +112,10 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
      */
     public function linkCollection()
     {
+        if ($this::class === self::class) {
+            return new Collection($this->linksToArray());
+        }
+
         return (new Collection($this->elements()))->flatMap(function ($item) {
             if (! is_array($item)) {
                 return [['url' => null, 'label' => '...', 'active' => false]];
@@ -136,6 +140,47 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
             'page' => $this->hasMorePages() ? $this->currentPage() + 1 : null,
             'active' => false,
         ]);
+    }
+
+    /**
+     * Build JSON link metadata directly without intermediate collections.
+     */
+    private function linksToArray(): array
+    {
+        $links = [];
+
+        foreach ($this->elements() as $item) {
+            if (! is_array($item)) {
+                $links[] = ['url' => null, 'label' => '...', 'active' => false];
+
+                continue;
+            }
+
+            foreach ($item as $page => $url) {
+                $links[] = [
+                    'url' => $url,
+                    'label' => (string) $page,
+                    'page' => $page,
+                    'active' => $this->currentPage() === $page,
+                ];
+            }
+        }
+
+        array_unshift($links, [
+            'url' => $this->previousPageUrl(),
+            'label' => function_exists('__') ? __('pagination.previous') : 'Previous',
+            'page' => $this->currentPage() > 1 ? $this->currentPage() - 1 : null,
+            'active' => false,
+        ]);
+
+        $links[] = [
+            'url' => $this->nextPageUrl(),
+            'label' => function_exists('__') ? __('pagination.next') : 'Next',
+            'page' => $this->hasMorePages() ? $this->currentPage() + 1 : null,
+            'active' => false,
+        ];
+
+        return $links;
     }
 
     /**
@@ -212,7 +257,7 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
             'from' => $this->firstItem(),
             'last_page' => $this->lastPage(),
             'last_page_url' => $this->url($this->lastPage()),
-            'links' => $this->linkCollection()->toArray(),
+            'links' => $this::class === self::class ? $this->linksToArray() : $this->linkCollection()->toArray(),
             'next_page_url' => $this->nextPageUrl(),
             'path' => $this->path(),
             'per_page' => $this->perPage(),

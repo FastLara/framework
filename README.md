@@ -1,48 +1,133 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400"></a></p>
-
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/actions/workflows/tests.yml/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-<a href="https://insights.linuxfoundation.org/project/laravel-framework"><img src="https://insights.linuxfoundation.org/api/badge/health-score?project=laravel-framework" alt="Health score"></a>
+  <img alt="FastLara" src="resources/branding/logo-banner.png" width="500">
 </p>
 
-## About Laravel
+<p align="center"><strong>Same Laravel. More performance.</strong></p>
 
-> **Note:** This repository contains the core code of the Laravel framework. If you want to build an application using Laravel, visit the main [Laravel repository](https://github.com/laravel/laravel).
+<p align="center">
+  A performance-focused distribution of Laravel. Run your existing applications faster with less overhead.
+</p>
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable, creative experience to be truly fulfilling. Laravel attempts to take the pain out of development by easing common tasks used in the majority of web projects, such as:
+<p align="center"><strong>Fully sponsored by</strong></p>
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+<p align="center">
+  <a href="https://layeron.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="resources/branding/layeron-dark.png">
+      <img alt="Layeron" src="resources/branding/layeron-light.png" width="160">
+    </picture>
+  </a>
+</p>
 
-Laravel is accessible, yet powerful, providing tools needed for large, robust applications. A superb combination of simplicity, elegance, and innovation gives you a complete toolset required to build any application with which you are tasked.
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#compatibility">Compatibility</a>
+</p>
 
-## Learning Laravel
+<p align="center">
+  <img alt="Developer preview" src="https://img.shields.io/badge/status-developer_preview-FF2D20">
+  <img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white">
+  <img alt="Laravel 13" src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
+</p>
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## What is FastLara?
 
-If you're not in the mood to read, [Laracasts](https://laracasts.com) contains thousands of video tutorials covering a range of topics including Laravel, modern PHP, unit testing, JavaScript, and more. Boost the skill level of yourself and your entire team by digging into our comprehensive video library.
+FastLara is an independent performance-focused distribution of Laravel, built to accelerate existing applications while retaining the Laravel API, Composer package names and `Illuminate` namespaces.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+FastLara releases will follow the corresponding Laravel version numbers one-to-one.
 
-## Contributing
+This repository contains the core `laravel/framework` package. Visit the [FastLara project](https://github.com/FastLara/fastlara) for the complete distribution.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Keep your controllers, models, middleware and business logic. FastLara reduces repeated work, database round trips, allocations and worker overhead.
 
-## Code of Conduct
+## Features
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- **Eloquent:** accelerated model hydration, attribute access, serialization, dirty tracking and eager loading.
+- **Automatic relationship hydration:** eligible `belongsTo` relationships and pagination counts can be loaded in a single SQL query.
+- **Database:** faster SQL compilation, binding preparation, bulk operations and optional native prepared statement reuse.
+- **HTTP:** indexed route matching, faster middleware ordering and request initialization.
+- **Container and events:** reduced reflection and dependency resolution overhead.
+- **Validation and API resources:** faster wildcard validation and conditional resource processing.
+- **Queues:** faster payload processing and job dispatch.
+- **Octane:** reduced worker lifecycle overhead and an optional direct FrankenPHP runtime.
+- **Serializable Closure:** bounded closure templates to reduce repeated deserialization work and memory retention.
 
-## Security Vulnerabilities
+## Benchmarks
 
-Please review [our security policy](https://github.com/laravel/framework/security/policy) on how to report security vulnerabilities.
+**8.3× higher peak HTTP throughput** in the Chirper development benchmark.
+
+| HTTP throughput | Peak successful RPS |
+| --- | ---: |
+| Original Laravel (historical baseline) | 137 |
+| FastLara | **1,141.6** |
+
+| Framework operation | Speedup |
+| --- | ---: |
+| Route matching (10,000 routes) | 61.3× |
+| Eloquent scalar hydration | 7.6× |
+| Model serialization | 3.7× |
+| Dirty tracking | 3.1× |
+
+The unchanged Chirper workload uses Eloquent, MySQL and compressed JSON. FastLara was tested with one logical CPU, four FrankenPHP workers, PHP 8.5.13, a 64 MiB tracing JIT buffer and 500 requests per worker. The peak is a ten-second overload window with dropped iterations, not sustainable throughput. Internal measurements are isolated benchmarks; historical runtime settings may differ.
+
+## Installation
+
+Create a FastLara application with Composer:
+
+```bash
+composer create-project fastlara/laravel my-app
+```
+
+FastLara is currently in developer preview. The command will be available after publication on Packagist.
+
+### Existing Laravel 13 applications
+
+After publication, existing Laravel 13 applications will be able to install the compatible framework distribution:
+
+```bash
+composer require fastlara/framework --with-all-dependencies
+```
+
+Other packages:
+
+- [Framework](https://github.com/FastLara/framework)
+- [Octane](https://github.com/FastLara/octane)
+- [Serializable Closure](https://github.com/FastLara/serializable-closure)
+
+## Configuration
+
+General framework optimizations are available by default. Enable the experimental fast paths through environment variables:
+
+```dotenv
+FASTLARA_HYDRATION=scalar
+FASTLARA_PREPARED_READS=1
+FASTLARA_OCTANE_DIRECT=1
+```
+
+| Setting | Description |
+| --- | --- |
+| `FASTLARA_HYDRATION=scalar` | Automatically accelerates eligible Eloquent model and relationship hydration. Results remain full Eloquent models. |
+| `FASTLARA_PREPARED_READS=1` | Reuses up to 16 native prepared statements per eligible MySQL connection, with fresh execution and bindings on every read. |
+| `FASTLARA_OCTANE_DIRECT=1` | Runs FrankenPHP directly without the resident Artisan supervisor when supported. |
+
+Scalar hydration learns supported relationships automatically, without per-model or per-relation configuration. Unsupported operations use Laravel's ordinary execution path.
+
+Object hydration is the default and can be explicitly selected with `FASTLARA_HYDRATION=object`. Prepared reads and direct mode are disabled by default. The narrower `FASTLARA_JOIN_STATEMENTS=1` option enables prepared statement reuse only for eligible scalar JOIN reads.
+
+Rebuild cached configuration and restart long-running workers after changing settings.
+
+## Compatibility
+
+FastLara retains the original public API and ecosystem package identities. Compatibility and request isolation are core requirements, and optimizations use conservative eligibility checks for custom behavior.
+
+The upstream test suites and additional regression tests are retained. FastLara is in developer preview; full compatibility and production readiness are not yet established.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](LICENSE.md).
+The underlying packages are available under the MIT license: [Framework](https://github.com/FastLara/framework/blob/13.x/LICENSE.md), [Octane](https://github.com/FastLara/octane/blob/2.x/LICENSE.md) and [Serializable Closure](https://github.com/FastLara/serializable-closure/blob/fastlara-2.x/LICENSE.md).
+
+FastLara builds on the work of Taylor Otwell and the Laravel contributor community. It is an independent project and is not affiliated with or endorsed by Laravel.

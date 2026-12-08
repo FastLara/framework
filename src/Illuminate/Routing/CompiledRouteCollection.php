@@ -129,11 +129,20 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function match(Request $request)
     {
-        $matcher = new CompiledUrlMatcher(
-            $this->compiled, (new RequestContext)->fromRequest(
-                $trimmedRequest = $this->requestWithoutTrailingSlash($request)
-            )
-        );
+        $trimmedRequest = $this->requestWithoutTrailingSlash($request);
+        $context = new RequestContext;
+
+        // matchRequest() initializes its own context from the request. A
+        // standard request does not need the same initialization twice.
+        if ($trimmedRequest::class !== Request::class ||
+            $trimmedRequest->server::class !== \Symfony\Component\HttpFoundation\ServerBag::class ||
+            $trimmedRequest->headers::class !== \Symfony\Component\HttpFoundation\HeaderBag::class ||
+            $trimmedRequest->request::class !== \Symfony\Component\HttpFoundation\InputBag::class ||
+            $trimmedRequest->query::class !== \Symfony\Component\HttpFoundation\InputBag::class) {
+            $context->fromRequest($trimmedRequest);
+        }
+
+        $matcher = new CompiledUrlMatcher($this->compiled, $context);
 
         $route = null;
 

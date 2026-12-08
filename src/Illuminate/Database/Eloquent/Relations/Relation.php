@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Database\Query\Expression;
-use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Traits\ForwardsCalls;
 use Illuminate\Support\Traits\Macroable;
 
@@ -363,9 +362,45 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, $key = null)
     {
-        return (new BaseCollection($models))->map(function ($value) use ($key) {
-            return $key ? $value->getAttribute($key) : $value->getKey();
-        })->values()->unique(null, true)->sort()->all();
+        $values = [];
+        foreach ($models as $model) {
+            $values[] = $key ? $model->getAttribute($key) : $model->getKey();
+        }
+
+        $keys = [];
+        $integers = [];
+        $strings = [];
+        $other = [];
+
+        // Deduplicate query keys within this batch, without sharing model instances.
+        // Keep the original positions and strict equality used by the collection.
+        foreach ($values as $position => $value) {
+            if (is_int($value)) {
+                if (isset($integers[$value])) {
+                    continue;
+                }
+
+                $integers[$value] = true;
+            } elseif (is_string($value)) {
+                if (isset($strings[$value])) {
+                    continue;
+                }
+
+                $strings[$value] = true;
+            } else {
+                if (in_array($value, $other, true)) {
+                    continue;
+                }
+
+                $other[] = $value;
+            }
+
+            $keys[$position] = $value;
+        }
+
+        asort($keys);
+
+        return $keys;
     }
 
     /**

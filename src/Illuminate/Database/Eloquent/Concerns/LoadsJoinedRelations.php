@@ -202,14 +202,28 @@ trait LoadsJoinedRelations
             return null;
         }
 
-        [$parents, $children] = $rows;
+        [$parents, $children, $parentColumns, $relatedColumns, $foreignIndex, $relatedOffset] = $rows;
 
         if ($parents === []) {
             return [];
         }
 
-        $models = $model->hydrate($parents)->all();
-        $relatedModels = $relatedBuilder->hydrate(array_values($children));
+        $parentBuilder = $model->relationResolver($model::class, 'hydrate') === null
+            ? $model->newQuery()
+            : null;
+
+        if ($parentBuilder !== null && $parentBuilder::class === Builder::class) {
+            $models = $parentBuilder->hydrateJoinedRows($parents, $parentColumns, 0)->all();
+        } else {
+            $attributes = array_map(
+                static fn ($row) => array_combine($parentColumns, array_slice($row, 0, count($parentColumns))),
+                $parents,
+            );
+
+            $models = ($parentBuilder ?? $model)->hydrate($attributes)->all();
+        }
+
+        $relatedModels = $relatedBuilder->hydrateJoinedRows(array_values($children), $relatedColumns, $relatedOffset);
 
         // The positional result has already validated integer keys and
         // uniqueness. For stock models, attach the shared related instances
@@ -222,7 +236,7 @@ trait LoadsJoinedRelations
             $dictionary = array_combine(array_keys($children), $relatedModels->all());
 
             foreach ($models as $index => $hydrated) {
-                $id = $parents[$index][$foreignKey];
+                $id = $parents[$index][$foreignIndex];
                 $hydrated->setRelation($name, $id === null ? null : ($dictionary[$id] ?? null));
             }
 
@@ -230,6 +244,32 @@ trait LoadsJoinedRelations
         }
 
         return $relation->match($relation->initRelation($models, $name), $relatedModels, $name);
+    }
+
+    /**
+     * Materialize each projected row only when its model is created.
+     */
+    private function hydrateJoinedRows(array $rows, array $columns, int $offset): Collection
+    {
+        $instance = $this->newModelInstance();
+        $multiple = count($rows) > 1;
+
+        if ($multiple && $this->usesScalarHydration() &&
+            ($models = Model::hydrateScalarJoinedBatch($instance, $rows, $columns, $offset)) !== null) {
+            return $instance->newCollection($models);
+        }
+
+        $length = count($columns);
+
+        return $instance->newCollection(array_map(function ($row) use ($instance, $multiple, $columns, $offset, $length) {
+            $model = $instance->newFromBuilder(array_combine($columns, array_slice($row, $offset, $length)));
+
+            if ($multiple) {
+                $model->preventsLazyLoading = Model::preventsLazyLoading();
+            }
+
+            return $model;
+        }, $rows));
     }
 
     /**
@@ -379,10 +419,10 @@ trait LoadsJoinedRelations
             return null;
         }
 
-        $parents = [];
         $childRows = [];
         $seen = [];
-        $childLength = count($relatedColumns);
+        $keyIndex = array_search($key, $parentColumns, true);
+        $foreignIndex = array_search($foreignKey, $parentColumns, true);
         $ownerIndex = $marker + 1 + array_search($ownerKey, $relatedColumns, true);
 
         foreach ($rows as $row) {
@@ -390,30 +430,21 @@ trait LoadsJoinedRelations
                 return null;
             }
 
-            $parent = array_combine($parentColumns, array_slice($row, 0, $marker));
-            $id = $parent[$key];
+            $id = $row[$keyIndex];
             $childId = $row[$ownerIndex];
 
             if (! is_int($id) || isset($seen[$id]) ||
-                ($parent[$foreignKey] !== null && ! is_int($parent[$foreignKey])) ||
+                ($row[$foreignIndex] !== null && ! is_int($row[$foreignIndex])) ||
                 ($childId !== null && ! is_int($childId))) {
                 return null;
             }
 
             $seen[$id] = true;
-            $parents[] = $parent;
-
             if ($childId !== null) {
                 $childRows[$childId] = $row;
             }
         }
 
-        $children = [];
-
-        foreach ($childRows as $id => $row) {
-            $children[$id] = array_combine($relatedColumns, array_slice($row, $marker + 1, $childLength));
-        }
-
-        return [$parents, $children];
+        return [$rows, $childRows, $parentColumns, $relatedColumns, $foreignIndex, $marker + 1];
     }
 }

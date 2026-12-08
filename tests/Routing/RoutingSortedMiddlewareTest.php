@@ -155,6 +155,21 @@ class RoutingSortedMiddlewareTest extends TestCase
         $this->assertSame([$second], $router->resolveMiddleware(['closure']));
     }
 
+    public function testResolvedMiddlewarePlanDoesNotRetainConfigurationReferences()
+    {
+        $router = new Router(new Dispatcher, new Container);
+        $first = FirstStub::class;
+        $router->middlewareGroup('stack', [&$first, SecondStub::class]);
+        $router->middlewarePriority = [FirstContractStub::class, SecondStub::class];
+
+        $this->assertSame([FirstStub::class, SecondStub::class], $router->resolveMiddleware(['stack']));
+        $this->assertSame([FirstStub::class, SecondStub::class], $router->resolveMiddleware(['stack']));
+
+        $first = SecondChildStub::class;
+
+        $this->assertSame([SecondChildStub::class, SecondStub::class], $router->resolveMiddleware(['stack']));
+    }
+
     public function testCachedPriorityOrderUsesCurrentParametersAndDeduplicatesCurrentMiddleware()
     {
         $router = new Router(new Dispatcher, new Container);

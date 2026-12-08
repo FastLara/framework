@@ -68,6 +68,19 @@ class DatabaseEloquentJoinedHydrationTest extends TestCase
             $this->assertSame(3, $empty->total());
             $this->assertSame([], $empty->items());
 
+            $connection->table('joined_authors')->insert(['id' => 11, 'name' => 'second author', 'title' => 'related']);
+            $connection->table('joined_posts')->where('id', 3)->update(['author_id' => 11]);
+            $config->set('database.eloquent_hydration', 'object');
+            $expected = JoinedHydrationPost::with('author')->orderBy('id')->get();
+            $config->set('database.eloquent_hydration', 'scalar');
+            $connection->flushQueryLog();
+            $actual = JoinedHydrationPost::with('author')->orderBy('id')->get();
+            $this->assertCount(1, $connection->getQueryLog());
+            $this->assertSame($expected->toJson(), $actual->toJson());
+            $this->assertSame($actual[0]->author, $actual[1]->author);
+            $this->assertNotSame($actual[0]->author, $actual[2]->author);
+            $this->assertSame($expected[2]->author->getRawOriginal(), $actual[2]->author->getRawOriginal());
+
             $connection->flushQueryLog();
             $query->where('id', 1)->get();
             $this->assertCount(2, $connection->getQueryLog());

@@ -37,6 +37,11 @@ class Route
     use Conditionable, CreatesRegularExpressionRouteConstraints, FiltersControllerMiddleware, Macroable, ResolvesRouteDependencies;
 
     /**
+     * Named controller methods with no middleware attributes of a given type.
+     */
+    private static array $controllerAttributeAbsences = [];
+
+    /**
      * The URI pattern the route responds to.
      *
      * @var string
@@ -1178,6 +1183,12 @@ class Route
      */
     protected function attributeProvidedControllerMiddleware(string $class, string $method)
     {
+        $key = $class.'@'.$method.':middleware';
+
+        if (isset(self::$controllerAttributeAbsences[$key])) {
+            return [];
+        }
+
         try {
             $reflectionClass = new ReflectionClass($class);
             $reflectionMethod = $reflectionClass->getMethod($method);
@@ -1186,10 +1197,13 @@ class Route
         }
 
         $attributes = new Collection;
+        $canCacheAbsence = true;
 
         $current = $reflectionClass;
 
         while ($current) {
+            $canCacheAbsence = $canCacheAbsence && $current->getAttributes() === [];
+
             $classAttributes = array_reverse($current->getAttributes(
                 MiddlewareAttribute::class, ReflectionAttribute::IS_INSTANCEOF
             ));
@@ -1201,9 +1215,18 @@ class Route
             $current = $current->getParentClass();
         }
 
-        return $attributes->merge(
-            $reflectionMethod->getAttributes(MiddlewareAttribute::class, ReflectionAttribute::IS_INSTANCEOF)
-        )->map(function (ReflectionAttribute $attribute) use ($method) {
+        $methodAttributes = $reflectionMethod->getAttributes(MiddlewareAttribute::class, ReflectionAttribute::IS_INSTANCEOF);
+
+        if ($attributes->isEmpty() && $methodAttributes === []) {
+            if ($canCacheAbsence && $reflectionMethod->getAttributes() === [] &&
+                count(self::$controllerAttributeAbsences) < 512) {
+                self::$controllerAttributeAbsences[$key] = true;
+            }
+
+            return [];
+        }
+
+        return $attributes->merge($methodAttributes)->map(function (ReflectionAttribute $attribute) use ($method) {
             $instance = $attribute->newInstance();
 
             return static::methodExcludedByOptions(
@@ -1243,6 +1266,12 @@ class Route
      */
     protected function attributeProvidedControllerMiddlewareExclusions(string $class, string $method): array
     {
+        $key = $class.'@'.$method.':excluded';
+
+        if (isset(self::$controllerAttributeAbsences[$key])) {
+            return [];
+        }
+
         try {
             $reflectionClass = new ReflectionClass($class);
             $reflectionMethod = $reflectionClass->getMethod($method);
@@ -1251,10 +1280,13 @@ class Route
         }
 
         $attributes = new Collection;
+        $canCacheAbsence = true;
 
         $current = $reflectionClass;
 
         while ($current) {
+            $canCacheAbsence = $canCacheAbsence && $current->getAttributes() === [];
+
             $classAttributes = array_reverse($current->getAttributes(
                 WithoutMiddleware::class, ReflectionAttribute::IS_INSTANCEOF
             ));
@@ -1266,9 +1298,18 @@ class Route
             $current = $current->getParentClass();
         }
 
-        return $attributes->merge(
-            $reflectionMethod->getAttributes(WithoutMiddleware::class, ReflectionAttribute::IS_INSTANCEOF)
-        )->map(function (ReflectionAttribute $attribute) use ($method) {
+        $methodAttributes = $reflectionMethod->getAttributes(WithoutMiddleware::class, ReflectionAttribute::IS_INSTANCEOF);
+
+        if ($attributes->isEmpty() && $methodAttributes === []) {
+            if ($canCacheAbsence && $reflectionMethod->getAttributes() === [] &&
+                count(self::$controllerAttributeAbsences) < 512) {
+                self::$controllerAttributeAbsences[$key] = true;
+            }
+
+            return [];
+        }
+
+        return $attributes->merge($methodAttributes)->map(function (ReflectionAttribute $attribute) use ($method) {
             $instance = $attribute->newInstance();
 
             return static::methodExcludedByOptions(

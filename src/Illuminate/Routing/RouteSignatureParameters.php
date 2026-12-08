@@ -10,6 +10,11 @@ use ReflectionMethod;
 class RouteSignatureParameters
 {
     /**
+     * Verified controller methods that have no declared parameters.
+     */
+    private static array $emptyControllerSignatures = [];
+
+    /**
      * Extract the route action's signature parameters.
      *
      * @param  array  $action
@@ -49,12 +54,28 @@ class RouteSignatureParameters
      */
     protected static function fromClassMethodString($uses)
     {
+        if (static::class === self::class && isset(self::$emptyControllerSignatures[$uses])) {
+            return [];
+        }
+
         [$class, $method] = Str::parseCallback($uses);
 
         if (! method_exists($class, $method) && Reflector::isCallable($class, $method)) {
             return [];
         }
 
-        return (new ReflectionMethod($class, $method))->getParameters();
+        $parameters = (new ReflectionMethod($class, $method))->getParameters();
+
+        if (static::class === self::class && $parameters === [] && count(self::$emptyControllerSignatures) < 256) {
+            self::$emptyControllerSignatures[$uses] = true;
+        }
+
+        return $parameters;
+    }
+
+    /** @internal */
+    public static function hasEmptyControllerSignature(string $class, string $method): bool
+    {
+        return isset(self::$emptyControllerSignatures[$class.'@'.$method]);
     }
 }

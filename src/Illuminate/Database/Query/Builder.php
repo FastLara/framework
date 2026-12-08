@@ -3687,7 +3687,12 @@ class Builder implements BuilderContract
         if ($this::class === self::class && $this->connection::class === MySqlConnection::class &&
             $this->connection->wantsPreparedReads() &&
             $this->canReusePreparedRead()) {
-            return $this->connection->selectManagedRows($this->toSql(), $this->getBindings());
+            $where = $this->wheres[0];
+
+            return $this->connection->selectManagedRows(
+                $this->toSql(), $this->getBindings(),
+                $where['type'] === 'InRaw' ? $where['values'] : [],
+            );
         }
 
         return $this->connection->select(

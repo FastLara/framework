@@ -165,6 +165,15 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
         if (! isset($line)) {
             [$namespace, $group, $item] = $this->parseKey($key);
 
+            if ($this::class === self::class && $replace === [] && is_string($item) &&
+                (! $fallback || ($locale && ! $this->determineLocalesUsing))) {
+                $groupLines = $this->loaded[$namespace][$group][$locale] ?? null;
+
+                if (is_array($groupLines) && is_string($groupLines[$item] ?? null)) {
+                    return $groupLines[$item];
+                }
+            }
+
             // Here we will get the locale that should be used for the language line. If one
             // was not passed, we will use the default locales which was given to us when
             // the translator was instantiated. Then, we can load the lines and return.
@@ -492,6 +501,20 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
      */
     protected function localeArray($locale)
     {
+        $locale = $locale ?: $this->locale;
+
+        if (! $this->determineLocalesUsing &&
+            (is_string($locale) || $locale === null) &&
+            (is_string($this->fallback) || $this->fallback === null)) {
+            if (! $locale) {
+                return $this->fallback ? [$this->fallback] : [];
+            }
+
+            return $this->fallback && $this->fallback !== $locale
+                ? [$locale, $this->fallback]
+                : [$locale];
+        }
+
         $locales = array_filter([$locale ?: $this->locale, $this->fallback]);
 
         $determined = call_user_func($this->determineLocalesUsing ?: fn () => $locales, $locales);

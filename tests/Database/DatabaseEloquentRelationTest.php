@@ -13,9 +13,52 @@ use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Carbon;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 class DatabaseEloquentRelationTest extends TestCase
 {
+    public function testEagerKeysDeduplicateStrictlyWithoutChangingModelIdentity()
+    {
+        $relation = $this->newHasOne($this->newConnection(), new EloquentNoTouchingModelStub, new EloquentNoTouchingModelStub);
+        $models = [];
+        $values = [2, '2', null, 2, '02', '2', 1, null, false, 1.0, false];
+        $calls = [];
+
+        foreach ($values as $index => $value) {
+            $model = new class extends Model
+            {
+                public $value;
+                public $onRead;
+
+                public function getKey()
+                {
+                    ($this->onRead)();
+
+                    return $this->value;
+                }
+            };
+            $model->value = $value;
+            $model->onRead = function () use (&$calls, $index) {
+                $calls[] = $index;
+            };
+            $models[$index * 2] = $model;
+        }
+
+        $getKeys = new ReflectionMethod(Relation::class, 'getKeys');
+        $expected = (new \Illuminate\Support\Collection($values))->unique(null, true)->sort()->all();
+
+        $this->assertSame($expected, $getKeys->invoke($relation, $models));
+        $this->assertSame(array_keys($values), $calls);
+        $this->assertNotSame($models[0], $models[6]);
+
+        $models[0]->value = 42;
+        $values[0] = 42;
+        $this->assertSame(
+            (new \Illuminate\Support\Collection($values))->unique(null, true)->sort()->all(),
+            $getKeys->invoke($relation, $models)
+        );
+    }
+
     public function testSetRelationFail()
     {
         $parent = new EloquentRelationResetModelStub;

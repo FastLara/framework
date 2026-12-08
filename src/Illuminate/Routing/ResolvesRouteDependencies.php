@@ -23,6 +23,11 @@ trait ResolvesRouteDependencies
      */
     protected function resolveClassMethodDependencies(array $parameters, $instance, $method)
     {
+        if (static::class === ControllerDispatcher::class && is_object($instance) && is_string($method) &&
+            RouteSignatureParameters::hasEmptyControllerSignature($instance::class, $method)) {
+            return $parameters;
+        }
+
         if (! method_exists($instance, $method)) {
             return $parameters;
         }

@@ -485,10 +485,10 @@ class Connection implements ConnectionInterface
     }
 
     /** @internal */
-    public function selectManagedRows(string $query, array $bindings): array
+    public function selectManagedRows(string $query, array $bindings, array $integerInValues = []): array
     {
         return $this->runManagedRead($query, $bindings, true, true,
-            static fn (PDOStatement $statement) => $statement->fetchAll()) ?? [];
+            static fn (PDOStatement $statement) => $statement->fetchAll(), $integerInValues) ?? [];
     }
 
     /** @internal */
@@ -503,7 +503,7 @@ class Connection implements ConnectionInterface
         return $this->reusePreparedJoins && ! $this->preparedPdoExposed;
     }
 
-    private function runManagedRead($query, array $bindings, bool $useReadPdo, bool $reusePrepared, Closure $fetch): ?array
+    private function runManagedRead($query, array $bindings, bool $useReadPdo, bool $reusePrepared, Closure $fetch, array $integerInValues = []): ?array
     {
         $previous = $this->readingManagedRows;
         $this->readingManagedRows = $reusePrepared && ! $previous && array_is_list($bindings) &&
@@ -515,7 +515,7 @@ class Connection implements ConnectionInterface
             ($this->events === null || $this->events->canReuseUnobservedStatement());
 
         try {
-            return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetch) {
+            return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetch, $integerInValues) {
                 if ($this->pretending()) {
                     return null;
                 }
@@ -530,6 +530,22 @@ class Connection implements ConnectionInterface
 
                 if ($cached) {
                     $statement = $this->preparedReadStatements[$query] ?? null;
+
+                    // Keep the inexpensive literal statement path for small
+                    // working sets. Only normalize integer lists when another
+                    // literal would evict a cached statement.
+                    if ($statement === null && $integerInValues !== [] &&
+                        count($this->preparedReadStatements) >= 16) {
+                        $literal = ' in ('.implode(', ', $integerInValues).')';
+                        $parameters = ' in ('.implode(', ', array_fill(0, count($integerInValues), 'cast(? as signed)')).')';
+                        $preparedSql = str_replace($literal, $parameters, $query, $replacements);
+
+                        if ($replacements === 1) {
+                            $query = $preparedSql;
+                            $bindings = array_values($integerInValues);
+                            $statement = $this->preparedReadStatements[$query] ?? null;
+                        }
+                    }
 
                     if ($statement === null) {
                         $statement = $this->prepared($pdo->prepare($query));

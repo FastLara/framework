@@ -16,6 +16,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
+use Symfony\Component\HttpFoundation\ServerBag;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 /**
@@ -105,6 +106,32 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     public function instance()
     {
         return $this;
+    }
+
+    /**
+     * A root-mounted front controller has no base URL when its script
+     * name is not the opening segment of an ordinary request URI.
+     */
+    protected function prepareBaseUrl(): string
+    {
+        if (static::class === self::class && $this->server::class === ServerBag::class &&
+            ! $this->server->has('IIS_WasUrlRewritten')) {
+            $filename = $this->server->get('SCRIPT_FILENAME', '');
+            $script = $this->server->get('SCRIPT_NAME', '');
+
+            if (is_string($filename) && is_string($script) &&
+                strrpos($script, '/') === 0 && strlen($script) > 1 &&
+                basename($filename) === substr($script, 1)) {
+                $uri = $this->getRequestUri();
+
+                if (str_starts_with($uri, '/') && ! str_contains($uri, '%') &&
+                    stripos($uri, $script) !== 0) {
+                    return '';
+                }
+            }
+        }
+
+        return parent::prepareBaseUrl();
     }
 
     /**

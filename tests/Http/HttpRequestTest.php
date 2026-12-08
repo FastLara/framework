@@ -24,6 +24,26 @@ class HttpRequestTest extends TestCase
 {
     use TestsInteractsWithDataContract;
 
+    public function testRootMountedBaseUrlMatchesSymfonyRequest()
+    {
+        foreach (['/', '/api/chirps', '/api/chirps?page=2', '/index.php', '/index.php/api',
+            '/INDEX.PHP/api', '/%69ndex.php/api', '//example.org/path', '/api/%E2%82%AC'] as $uri) {
+            $server = [
+                'SCRIPT_FILENAME' => '/var/www/public/index.php',
+                'SCRIPT_NAME' => '/index.php',
+                'PHP_SELF' => '/index.php',
+                'REQUEST_URI' => $uri,
+                'REQUEST_METHOD' => 'GET',
+            ];
+
+            $expected = new SymfonyRequest(server: $server);
+            $actual = new Request(server: $server);
+
+            $this->assertSame($expected->getBaseUrl(), $actual->getBaseUrl(), $uri);
+            $this->assertSame($expected->getPathInfo(), $actual->getPathInfo(), $uri);
+        }
+    }
+
     public function testCapturePreservesGlobalRequestDataAndCustomFactories()
     {
         $globals = [$_GET, $_POST, $_COOKIE, $_FILES, $_SERVER];

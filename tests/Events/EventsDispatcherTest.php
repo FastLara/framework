@@ -48,6 +48,37 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['new-value'], $dispatcher->dispatch('event', ['named' => 'value']));
     }
 
+    public function testCompiledObjectEventsReflectNewListenersAndDeferral()
+    {
+        $dispatcher = new Dispatcher;
+        $event = new AnotherEvent;
+
+        $this->assertSame([], $dispatcher->dispatch($event));
+        $this->assertSame([], $dispatcher->dispatch($event));
+
+        $dispatcher->listen(SomeEventInterface::class, fn () => 'interface');
+        $dispatcher->listen(AnotherEvent::class, fn () => 'class');
+
+        $this->assertSame(['class', 'interface'], $dispatcher->dispatch($event));
+        $this->assertSame(['class', 'interface'], $dispatcher->dispatch($event));
+
+        $dispatcher->forget(AnotherEvent::class);
+        $this->assertSame(['interface'], $dispatcher->dispatch($event));
+        $dispatcher->forget(SomeEventInterface::class);
+        $this->assertSame([], $dispatcher->dispatch($event));
+
+        $received = [];
+        $dispatcher->defer(function () use ($dispatcher, $event, &$received) {
+            $this->assertNull($dispatcher->dispatch($event));
+            $dispatcher->listen(AnotherEvent::class, function ($event) use (&$received) {
+                $received[] = $event;
+            });
+            $this->assertSame([], $received);
+        });
+
+        $this->assertSame([$event], $received);
+    }
+
     public function testDeferEventExecution()
     {
         unset($_SERVER['__event.test']);

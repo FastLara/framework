@@ -16,6 +16,68 @@ use Throwable;
 class Pipeline extends BasePipeline
 {
     /**
+     * Compile string middleware into slices with their arguments already parsed.
+     *
+     * @return \Closure
+     */
+    protected function carry()
+    {
+        $carry = parent::carry();
+
+        // Subclasses may customize parsing, resolution, or the middleware method.
+        if (static::class !== self::class) {
+            return $carry;
+        }
+
+        return function ($stack, $pipe) use ($carry) {
+            if (! is_string($pipe)) {
+                return $carry($stack, $pipe);
+            }
+
+            if (! str_contains($pipe, ':')) {
+                return function ($passable) use ($stack, $pipe) {
+                    try {
+                        if (is_callable($pipe)) {
+                            return $pipe($passable, $stack);
+                        }
+
+                        $middleware = $this->getContainer()->make($pipe);
+
+                        $carry = method_exists($middleware, $this->method)
+                            ? $middleware->{$this->method}($passable, $stack)
+                            : $middleware($passable, $stack);
+
+                        return $this->handleCarry($carry);
+                    } catch (Throwable $e) {
+                        return $this->handleException($passable, $e);
+                    }
+                };
+            }
+
+            [$name, $parameters] = $this->parsePipeString($pipe);
+
+            return function ($passable) use ($stack, $pipe, $name, $parameters) {
+                try {
+                    // Callable strings and container bindings are resolved at execution time.
+                    if (is_callable($pipe)) {
+                        return $pipe($passable, $stack);
+                    }
+
+                    $middleware = $this->getContainer()->make($name);
+
+                    $carry = method_exists($middleware, $this->method)
+                        ? $middleware->{$this->method}($passable, $stack, ...$parameters)
+                        : $middleware($passable, $stack, ...$parameters);
+
+                    return $this->handleCarry($carry);
+                } catch (Throwable $e) {
+                    return $this->handleException($passable, $e);
+                }
+            };
+        };
+    }
+
+    /**
      * Handles the value returned from each pipe before passing it to the next.
      *
      * @param  mixed  $carry

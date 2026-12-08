@@ -107,6 +107,11 @@ class Router implements BindingRegistrar, RegistrarContract
     private array $sortedMiddlewareCache = [];
 
     /**
+     * The most recently resolved string-only middleware stack and its configuration.
+     */
+    private ?array $resolvedMiddlewarePlan = null;
+
+    /**
      * The registered route value binders.
      *
      * @var array
@@ -862,6 +867,15 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function resolveMiddleware(array $middleware, array $excluded = [])
     {
+        $plan = $this->resolvedMiddlewarePlan;
+
+        if ($this::class === self::class && $excluded === [] && $plan !== null &&
+            $plan['input'] === $middleware && $plan['aliases'] === $this->middleware &&
+            $plan['groups'] === $this->middlewareGroups && $plan['priority'] === $this->middlewarePriority) {
+            return $plan['result'];
+        }
+
+        $input = $middleware;
         $excluded = $this->resolveMiddlewareNames($excluded);
         $middleware = new Collection($this->resolveMiddlewareNames($middleware));
 
@@ -891,7 +905,57 @@ class Router implements BindingRegistrar, RegistrarContract
             })->values();
         }
 
-        return $this->sortMiddleware($middleware);
+        $result = $this->sortMiddleware($middleware);
+
+        if ($this::class === self::class && $excluded === []) {
+            $this->rememberResolvedMiddleware($input, $middleware->all(), $result);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Retain a stack only when its resolution cannot invoke application code.
+     */
+    private function rememberResolvedMiddleware(array $input, array $resolved, array $result): void
+    {
+        if ($resolved === [] || ! array_all($input, static fn ($value) => is_string($value)) ||
+            ! is_array($this->middlewarePriority) ||
+            ! array_all($this->middleware, static fn ($value) => is_string($value))) {
+            return;
+        }
+
+        $metadata = $this->middlewareSortMetadata($resolved);
+
+        if ($metadata === null) {
+            return;
+        }
+
+        foreach ($metadata[1] as $class) {
+            if (! class_exists($class, false) && ! interface_exists($class, false)) {
+                return;
+            }
+        }
+
+        $groups = [];
+        $copy = static fn ($value) => $value;
+
+        foreach ($this->middlewareGroups as $name => $group) {
+            if (! is_array($group) || ! array_all($group, static fn ($value) => is_string($value))) {
+                return;
+            }
+
+            $groups[$name] = array_map($copy, $group);
+        }
+
+        // Copy values rather than retaining references to mutable configuration.
+        $this->resolvedMiddlewarePlan = [
+            'input' => array_map($copy, $input),
+            'aliases' => array_map($copy, $this->middleware),
+            'groups' => $groups,
+            'priority' => array_map($copy, $this->middlewarePriority),
+            'result' => $result,
+        ];
     }
 
     /**
