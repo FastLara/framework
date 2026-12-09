@@ -13,6 +13,7 @@ use DateTimeInterface;
 use Illuminate\Contracts\Database\Eloquent\Castable;
 use Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Database\ConnectionResolver;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Attributes\Appends;
 use Illuminate\Database\Eloquent\Attributes\DateFormat;
@@ -306,13 +307,75 @@ trait HasAttributes
      * Serialize plain scalar attributes directly, without building cast or
      * accessor lists. Check the live model and date context on every call.
      */
+    /**
+     * Determine whether every cast in the map is a supported scalar or canonical datetime cast.
+     */
+    private static function hasSupportedScalarCasts(array $casts): bool
+    {
+        foreach ($casts as $key => $type) {
+            if (! is_string($key) || is_numeric($key) || ! is_string($type) || ! match ($type) {
+                'int', 'integer', 'real', 'float', 'double', 'string', 'bool', 'boolean', 'datetime', 'immutable_datetime' => true,
+                default => false,
+            }) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether any cached mutator name matches an attribute present in the array.
+     */
+    private static function hasMutatedAttributeIn(array $mutators, array $attributes): bool
+    {
+        foreach ($mutators as $mutator) {
+            if (array_key_exists($mutator, $attributes)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether an attribute key matches any cached mutator name on the class.
+     */
+    private static function isCachedMutatedAttribute(string $class, array $mutators, string $key): bool
+    {
+        static $lookup = [];
+
+        $map = $lookup[$class] ?? null;
+
+        if ($map === null || $map[0] !== $mutators) {
+            $normalized = [];
+
+            foreach ($mutators as $mutator) {
+                $normalized[strtolower(str_replace(['_', '-', ' '], '', $mutator))] = true;
+            }
+
+            $map = [$mutators, $normalized];
+
+            if (count($lookup) < 256 || isset($lookup[$class])) {
+                $lookup[$class] = $map;
+            }
+        }
+
+        return isset($map[1][strtolower(str_replace(['_', '-', ' '], '', $key))]);
+    }
+
     private function trySerializeScalarAttributes(?array &$batch = null): ?array
     {
-        if ($this->casts !== [] || $this->appends !== [] ||
+        if ($this->appends !== [] ||
             $this->classCastCache !== [] || $this->attributeCastCache !== [] ||
-            (static::$mutatorCache[static::class] ?? null) !== [] ||
             ($batch === null && ! $this->usesStandardScalarSerialization())) {
             return null;
+        }
+
+        $class = static::class;
+
+        if (! isset(static::$mutatorCache[$class])) {
+            static::cacheMutatedAttributes($this);
         }
 
         $attributes = $this->attributes;
@@ -325,12 +388,78 @@ trait HasAttributes
             $attributes = array_diff_key($attributes, array_flip($this->hidden));
         }
 
+        if (($mutators = static::$mutatorCache[$class]) !== [] &&
+            self::hasMutatedAttributeIn($mutators, $attributes)) {
+            return null;
+        }
+
+        $defaultPrimitiveCasts = $batch !== null
+            ? $batch['defaultPrimitiveCasts']
+            : static::$primitiveCastTypes === self::$primitiveCastTypes;
+
+        $scalarCasts = [];
+        $dateCasts = [];
+
+        if ($this->casts !== []) {
+            $plan = $batch['castPlans'][$class] ?? null;
+
+            if ($plan !== null && $plan[0] === $this->casts) {
+                if ($plan[1] === false) {
+                    return null;
+                }
+
+                [, $scalarCasts, $dateCasts] = $plan;
+            } else {
+                $valid = true;
+
+                foreach ($this->casts as $castKey => $castType) {
+                    if (! is_string($castKey) || is_numeric($castKey) || ! is_string($castType)) {
+                        $valid = false;
+
+                        break;
+                    }
+
+                    if ((isset(static::$castTypeCache[$castType]) && static::$castTypeCache[$castType] !== $castType) ||
+                        (! $defaultPrimitiveCasts && ! in_array($castType, static::$primitiveCastTypes, true))) {
+                        $valid = false;
+
+                        break;
+                    }
+
+                    if ($castType === 'datetime' || $castType === 'immutable_datetime') {
+                        $dateCasts[] = $castKey;
+                    } elseif ($castType === 'int' || $castType === 'integer') {
+                        $scalarCasts[$castKey] = 'i';
+                    } elseif ($castType === 'bool' || $castType === 'boolean') {
+                        $scalarCasts[$castKey] = 'b';
+                    } elseif ($castType === 'string') {
+                        $scalarCasts[$castKey] = 's';
+                    } elseif ($castType === 'real' || $castType === 'float' || $castType === 'double') {
+                        $scalarCasts[$castKey] = 'f';
+                    } else {
+                        $valid = false;
+
+                        break;
+                    }
+                }
+
+                if ($batch !== null && count($batch['castPlans']) < 256) {
+                    $batch['castPlans'][$class] = $valid
+                        ? [$this->casts, $scalarCasts, $dateCasts]
+                        : [$this->casts, false, []];
+                }
+
+                if (! $valid) {
+                    return null;
+                }
+            }
+        }
+
         if ($batch === null) {
             $dates = $this->getDates();
         } elseif (! $this->timestamps) {
             $dates = [];
         } else {
-            $class = static::class;
             $dates = $batch['dateColumns'][$class] ?? null;
 
             if ($dates === null) {
@@ -342,8 +471,57 @@ trait HasAttributes
             }
         }
 
+        if ($dateCasts !== []) {
+            foreach ($dateCasts as $castKey) {
+                if (isset($attributes[$castKey]) && ! in_array($castKey, $dates, true)) {
+                    $dates[] = $castKey;
+                }
+            }
+        }
+
         if ($dates !== [] && ($attributes = $this->serializeCanonicalDateBatch($attributes, $dates, $batch)) === null) {
             return null;
+        }
+
+        foreach ($scalarCasts as $castKey => $kind) {
+            if (! array_key_exists($castKey, $attributes) || $attributes[$castKey] === null) {
+                continue;
+            }
+
+            $value = $attributes[$castKey];
+
+            if ($kind === 'i') {
+                if (! is_scalar($value)) {
+                    return null;
+                }
+
+                $attributes[$castKey] = (int) $value;
+            } elseif ($kind === 'b') {
+                if (! is_scalar($value)) {
+                    return null;
+                }
+
+                $attributes[$castKey] = (bool) $value;
+            } elseif ($kind === 's') {
+                if (! is_scalar($value)) {
+                    return null;
+                }
+
+                $attributes[$castKey] = (string) $value;
+            } else {
+                if (is_float($value) || is_int($value)) {
+                    $attributes[$castKey] = (float) $value;
+                } elseif (is_string($value)) {
+                    $attributes[$castKey] = match ($value) {
+                        'Infinity' => INF,
+                        '-Infinity' => -INF,
+                        'NaN' => NAN,
+                        default => (float) $value,
+                    };
+                } else {
+                    return null;
+                }
+            }
         }
 
         if (! $this->incrementing) {
@@ -351,24 +529,21 @@ trait HasAttributes
         }
 
         $key = $this->primaryKey;
-        $type = $this->keyType;
 
         if (! is_string($key) || is_numeric($key)) {
             return null;
         }
 
-        if (! array_key_exists($key, $attributes)) {
+        if (array_key_exists($key, $this->casts) || ! array_key_exists($key, $attributes) || $attributes[$key] === null) {
             return $attributes;
         }
 
-        if ($batch !== null && ReflectionReference::fromArrayElement($attributes, $key) !== null) {
-            return null;
-        }
+        $type = $this->keyType;
 
         if (($type !== 'int' && $type !== 'integer') ||
             (! is_int($attributes[$key]) && ! is_string($attributes[$key])) ||
-            (static::$castTypeCache[$type] ?? null) !== $type ||
-            ! in_array($type, static::$primitiveCastTypes, true)) {
+            (isset(static::$castTypeCache[$type]) && static::$castTypeCache[$type] !== $type) ||
+            (! $defaultPrimitiveCasts && ! in_array($type, static::$primitiveCastTypes, true))) {
             return null;
         }
 
@@ -451,7 +626,7 @@ trait HasAttributes
 
         $result = true;
 
-        foreach (['getMutatedAttributes', 'addMutatedAttributesToArray', 'addCastAttributesToArray', 'getArrayableAppends', 'getAppends'] as $method) {
+        foreach (['getMutatedAttributes', 'cacheMutatedAttributes', 'addMutatedAttributesToArray', 'addCastAttributesToArray', 'getArrayableAppends', 'getAppends'] as $method) {
             if ((new ReflectionMethod($class, $method))->getDeclaringClass()->getName() !== self::class) {
                 $result = false;
 
@@ -549,8 +724,8 @@ trait HasAttributes
             return $attributes;
         }
 
-        if ($batch !== null && ! $this->dateFormat && is_string($this->connection)) {
-            $formatKey = static::class."\0".$this->connection;
+        if ($batch !== null && ! $this->dateFormat && ($this->connection === null || is_string($this->connection))) {
+            $formatKey = static::class."\0".($this->connection ?? '');
             $canonicalFormat = $batch['formats'][$formatKey] ?? null;
 
             if ($canonicalFormat === null) {
@@ -592,8 +767,11 @@ trait HasAttributes
             return $this->dateFormat === 'Y-m-d H:i:s';
         }
 
-        if (! is_string($this->connection) || ! $this->connection ||
-            ! static::$resolver instanceof DatabaseManager || static::$resolver::class !== DatabaseManager::class) {
+        $resolver = static::$resolver;
+
+        if (($this->connection !== null && (! is_string($this->connection) || $this->connection === '')) ||
+            ! is_object($resolver) ||
+            ($resolver::class !== DatabaseManager::class && $resolver::class !== ConnectionResolver::class)) {
             return false;
         }
 
@@ -606,7 +784,15 @@ trait HasAttributes
             return false;
         }
 
-        $connection = static::$resolver->getConnections()[$this->connection] ?? null;
+        $connectionName = $this->connection ?? $resolver->getDefaultConnection();
+
+        if (! is_string($connectionName) || $connectionName === '') {
+            return false;
+        }
+
+        $connection = $resolver::class === DatabaseManager::class
+            ? ($resolver->getConnections()[$connectionName] ?? null)
+            : ($resolver->hasConnection($connectionName) ? $resolver->connection($connectionName) : null);
 
         if (! is_object($connection) || ! in_array($connection::class, [
             MySqlConnection::class, MariaDbConnection::class, PostgresConnection::class, SQLiteConnection::class,
@@ -833,7 +1019,7 @@ trait HasAttributes
 
         foreach ([
             'getCasts', 'getIncrementing', 'getKeyName', 'getKeyType',
-            'getCastType', 'castAttribute', 'hasCast', 'isEncryptedCastable',
+            'getCastType', 'castAttribute', 'fromFloat', 'hasCast', 'isEncryptedCastable',
             'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
             'isClassSerializable', 'isClassCastable', 'isEnumCastable', 'parseCasterClass',
         ] as $method) {
@@ -985,24 +1171,79 @@ trait HasAttributes
             return;
         }
 
-        if ($this->casts === [] && self::class === Model::class && is_string($key) && ! is_numeric($key) &&
+        if (self::class === Model::class && is_string($key) && ! is_numeric($key) &&
             $this->classCastCache === [] && $this->attributeCastCache === [] &&
-            (static::$mutatorCache[static::class] ?? null) === [] &&
             array_key_exists($key, $this->attributes) && self::supportsScalarBatchHydration(static::class)) {
-            $value = $this->attributes[$key];
+            if (! isset(static::$mutatorCache[static::class])) {
+                static::cacheMutatedAttributes($this);
+            }
 
-            if ($this->incrementing && $key === $this->primaryKey) {
-                $type = $this->keyType;
+            $mutators = static::$mutatorCache[static::class];
 
-                if (($type === 'int' || $type === 'integer') &&
-                    (static::$castTypeCache[$type] ?? null) === $type &&
-                    in_array($type, static::$primitiveCastTypes, true) &&
-                    ($value === null || is_int($value) || is_string($value))) {
-                    return $value === null ? null : (int) $value;
+            if ($mutators === [] ||
+                ($mutators === ['use_factory']
+                    ? (($key[0] !== 'u' && $key[0] !== 'U') || strtolower(str_replace(['_', '-', ' '], '', $key)) !== 'usefactory')
+                    : ! self::isCachedMutatedAttribute(static::class, $mutators, $key))) {
+                $value = $this->attributes[$key];
+                $defaultPrimitiveCasts = static::$primitiveCastTypes === self::$primitiveCastTypes;
+
+                if (isset($this->casts[$key])) {
+                    $castType = $this->casts[$key];
+
+                    if (is_string($castType) &&
+                        (! isset(static::$castTypeCache[$castType]) || static::$castTypeCache[$castType] === $castType)) {
+                        if ($value === null) {
+                            if ($defaultPrimitiveCasts
+                                ? match ($castType) {
+                                    'int', 'integer', 'real', 'float', 'double', 'string', 'bool', 'boolean',
+                                    'datetime', 'immutable_datetime', 'date', 'immutable_date' => true,
+                                    default => false,
+                                }
+                                : in_array($castType, static::$primitiveCastTypes, true)) {
+                                return null;
+                            }
+                        } elseif ($castType === 'int' || $castType === 'integer') {
+                            if (is_scalar($value) && ($defaultPrimitiveCasts || in_array($castType, static::$primitiveCastTypes, true))) {
+                                return (int) $value;
+                            }
+                        } elseif ($castType === 'bool' || $castType === 'boolean') {
+                            if (is_scalar($value) && ($defaultPrimitiveCasts || in_array($castType, static::$primitiveCastTypes, true))) {
+                                return (bool) $value;
+                            }
+                        } elseif ($castType === 'string') {
+                            if (is_scalar($value) && ($defaultPrimitiveCasts || in_array($castType, static::$primitiveCastTypes, true))) {
+                                return (string) $value;
+                            }
+                        } elseif ($castType === 'real' || $castType === 'float' || $castType === 'double') {
+                            if ($defaultPrimitiveCasts || in_array($castType, static::$primitiveCastTypes, true)) {
+                                if (is_float($value) || is_int($value)) {
+                                    return (float) $value;
+                                }
+
+                                if (is_string($value)) {
+                                    return match ($value) {
+                                        'Infinity' => INF,
+                                        '-Infinity' => -INF,
+                                        'NaN' => NAN,
+                                        default => (float) $value,
+                                    };
+                                }
+                            }
+                        }
+                    }
+                } elseif ($this->incrementing && $key === $this->primaryKey) {
+                    $type = $this->keyType;
+
+                    if (($type === 'int' || $type === 'integer') &&
+                        (! isset(static::$castTypeCache[$type]) || static::$castTypeCache[$type] === $type) &&
+                        ($defaultPrimitiveCasts || in_array($type, static::$primitiveCastTypes, true)) &&
+                        ($value === null || is_int($value) || is_string($value))) {
+                        return $value === null ? null : (int) $value;
+                    }
+                } elseif ($value === null || ! $this->timestamps ||
+                    ($key != static::CREATED_AT && $key != static::UPDATED_AT)) {
+                    return $value;
                 }
-            } elseif ($value === null || ! $this->timestamps ||
-                ($key != static::CREATED_AT && $key != static::UPDATED_AT)) {
-                return $value;
             }
         }
 

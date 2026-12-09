@@ -1065,7 +1065,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $template = $instance->newInstance([], true);
 
-        if ($template->casts !== [] || $template->dispatchesEvents !== [] ||
+        if (! self::hasSupportedScalarCasts($template->casts) || $template->dispatchesEvents !== [] ||
             $template->classCastCache !== [] || $template->attributeCastCache !== [] ||
             $template->relations !== []) {
             return null;
@@ -1099,7 +1099,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /** @internal */
     public static function canUseScalarBatchHydration(self $instance): bool
     {
-        return $instance->casts === [] && $instance->dispatchesEvents === [] &&
+        return self::hasSupportedScalarCasts($instance->casts) && $instance->dispatchesEvents === [] &&
             self::canInitializeScalarModel($instance::class);
     }
 
@@ -1107,11 +1107,20 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     public static function canInitializeScalarModel(string $class): bool
     {
         if (! self::supportsScalarBatchHydration($class) ||
-            ! isset(static::$booted[$class], static::$traitInitializers[$class]) ||
-            array_diff(static::$traitInitializers[$class], [
-                'initializeHasAttributes', 'initializeHasRelationships', 'initializeHasTimestamps',
-                'initializeHidesAttributes', 'initializeGuardsAttributes',
-            ]) !== []) {
+            ! isset(static::$booted[$class], static::$traitInitializers[$class])) {
+            return false;
+        }
+
+        $allowedInitializers = [
+            'initializeHasAttributes', 'initializeHasRelationships', 'initializeHasTimestamps',
+            'initializeHidesAttributes', 'initializeGuardsAttributes',
+        ];
+
+        if (isset(class_uses_recursive($class)[SoftDeletes::class])) {
+            $allowedInitializers[] = 'initializeSoftDeletes';
+        }
+
+        if (array_diff(static::$traitInitializers[$class], $allowedInitializers) !== []) {
             return false;
         }
 
@@ -1122,12 +1131,13 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Only direct model subclasses with stock lifecycle methods and no custom
-     * initialization attributes or traits can share an initialization template.
+     * Direct model subclasses with stock lifecycle methods, supported scalar casts,
+     * and non-mutating/known traits (e.g. HasFactory, SoftDeletes) can share a template.
      */
     private static function supportsScalarBatchHydration(string $class): bool
     {
         static $supported = [];
+        static $softDeletesFile = null;
 
         if (isset($supported[$class])) {
             return $supported[$class];
@@ -1135,18 +1145,64 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $reflection = new ReflectionClass($class);
         $parent = $reflection->getParentClass();
+        $defaultCasts = $reflection->getDefaultProperties()['casts'] ?? [];
         $result = $parent !== false && $parent->getName() === self::class &&
-            $reflection->getTraits() === [] && $reflection->getAttributes() === [] &&
-            ($reflection->getDefaultProperties()['casts'] ?? []) === [];
+            $reflection->getAttributes() === [] &&
+            is_array($defaultCasts) && self::hasSupportedScalarCasts($defaultCasts);
+
+        $usesSoftDeletes = false;
+
+        if ($result && $reflection->getTraits() !== []) {
+            $traits = class_uses_recursive($class);
+            $parentTraits = class_uses_recursive(self::class);
+            $subclassTraits = array_diff($traits, $parentTraits);
+
+            foreach ($subclassTraits as $trait) {
+                if ($trait === \Illuminate\Database\Eloquent\Factories\HasFactory::class) {
+                    continue;
+                }
+
+                if ($trait === SoftDeletes::class) {
+                    $usesSoftDeletes = true;
+                    $softDeletesFile ??= (new ReflectionClass(SoftDeletes::class))->getFileName();
+
+                    continue;
+                }
+
+                $traitReflection = new ReflectionClass($trait);
+                $traitBase = class_basename($trait);
+
+                foreach ($traitReflection->getMethods() as $method) {
+                    if ($method->name === 'boot'.$traitBase || $method->name === 'initialize'.$traitBase) {
+                        $result = false;
+
+                        break 2;
+                    }
+                }
+            }
+        }
 
         if ($result) {
             foreach ($reflection->getMethods() as $method) {
-                if ($method->getDeclaringClass()->getName() === $class &&
-                    ($parent->hasMethod($method->name) || str_starts_with($method->name, '__') ||
-                        $method->getAttributes() !== [])) {
-                    $result = false;
+                if ($method->getDeclaringClass()->getName() === $class) {
+                    if ($usesSoftDeletes && in_array($method->name, ['performDeleteOnModel', 'forceDelete', 'forceDestroy'], true) &&
+                        $method->getFileName() === $softDeletesFile && $method->getAttributes() === []) {
+                        continue;
+                    }
 
-                    break;
+                    if ($usesSoftDeletes && in_array($method->name, ['initializeSoftDeletes', 'getDeletedAtColumn'], true) &&
+                        $method->getFileName() !== $softDeletesFile) {
+                        $result = false;
+
+                        break;
+                    }
+
+                    if ($parent->hasMethod($method->name) || str_starts_with($method->name, '__') ||
+                        $method->getAttributes() !== []) {
+                        $result = false;
+
+                        break;
+                    }
                 }
             }
         }
@@ -2455,8 +2511,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return null;
         }
 
-        $batch = ['dates' => [], 'formats' => [], 'classes' => [], 'dateColumns' => []];
+        $batch = [
+            'dates' => [],
+            'formats' => [],
+            'classes' => [],
+            'dateColumns' => [],
+            'castPlans' => [],
+            'defaultPrimitiveCasts' => static::$primitiveCastTypes === self::$primitiveCastTypes,
+        ];
         $leaves = [];
+        $snakeNames = [];
         $result = [];
 
         foreach ($items as $key => $model) {
@@ -2465,44 +2529,62 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 return null;
             }
 
-            $relations = [];
+            if ($model->relations === []) {
+                $result[$key] = array_merge($attributes, []);
 
-            foreach ($model->getArrayableRelations() as $name => $relation) {
+                continue;
+            }
+
+            $relations = [];
+            $arrayableRelations = ($model->visible === [] && $model->hidden === [])
+                ? $model->relations
+                : $model->getArrayableRelations();
+
+            foreach ($arrayableRelations as $name => $relation) {
                 if ($relation === null) {
                     $value = null;
-                } elseif ($relation instanceof self && $relation->canUseBatchSerialization($batch) &&
-                    $relation->relations === []) {
-                    $value = $relation->serializeBatchLeaf($batch, $leaves);
+                } elseif ($relation instanceof self) {
+                    $leafId = spl_object_id($relation);
 
-                    if ($value === null) {
+                    if (isset($leaves[$leafId])) {
+                        $value = $leaves[$leafId];
+                    } elseif ($relation->canUseBatchSerialization($batch) && $relation->relations === []) {
+                        $value = $relation->serializeBatchLeaf($batch, $leaves, $leafId);
+
+                        if ($value === null) {
+                            return null;
+                        }
+                    } else {
                         return null;
                     }
                 } else {
                     return null;
                 }
 
-                $relations[$model::$snakeAttributes ? Str::snake($name) : $name] = $value;
+                $relations[$model::$snakeAttributes ? ($snakeNames[$name] ??= Str::snake($name)) : $name] = $value;
             }
 
-            $result[$key] = array_merge($attributes, $relations);
+            $result[$key] = $relations === [] ? array_merge($attributes, []) : array_merge($attributes, $relations);
         }
 
         return $result;
     }
 
     /**
-     * Reuse a shared leaf only within this serialization call and only while
-     * its live serialization inputs are identical.
+     * Reuse a shared leaf only within this serialization call while its
+     * attributes contain no external PHP references.
      */
-    private function serializeBatchLeaf(array &$batch, array &$leaves): ?array
+    private function serializeBatchLeaf(array &$batch, array &$leaves, int $id): ?array
     {
-        if ($this->casts !== [] || $this->appends !== [] ||
-            $this->classCastCache !== [] || $this->attributeCastCache !== [] ||
-            (static::$mutatorCache[static::class] ?? null) !== []) {
+        $value = $this->trySerializeScalarAttributes($batch);
+
+        if ($value === null) {
             return null;
         }
 
-        $cacheable = $this->visible === [] && $this->hidden === [];
+        $value = array_merge($value, []);
+
+        $cacheable = count($leaves) < 128;
 
         if ($cacheable) {
             foreach ($this->attributes as $key => $attribute) {
@@ -2516,25 +2598,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         if ($cacheable) {
-            $id = spl_object_id($this);
-            $state = [static::class, $this->attributes, $this->timestamps, $this->dateFormat,
-                $this->connection, $this->incrementing, $this->primaryKey, $this->keyType];
-
-            if (isset($leaves[$id]) && $leaves[$id][0] === $state) {
-                return $leaves[$id][1];
-            }
-        }
-
-        $value = $this->trySerializeScalarAttributes($batch);
-
-        if ($value === null) {
-            return null;
-        }
-
-        $value = array_merge($value, []);
-
-        if ($cacheable && (count($leaves) < 128 || isset($leaves[$id]))) {
-            $leaves[$id] = [$state, $value];
+            $leaves[$id] = $value;
         }
 
         return $value;
