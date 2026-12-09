@@ -18,8 +18,11 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Query\Grammars\Grammar;
 use Illuminate\Database\Query\Grammars\MySqlGrammar;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Database\Query\Processors\MySqlProcessor;
 use Illuminate\Database\Query\Processors\Processor;
+use Illuminate\Database\Query\Processors\SQLiteProcessor;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -3684,14 +3687,13 @@ class Builder implements BuilderContract
      */
     protected function runSelect()
     {
-        if ($this::class === self::class && $this->connection::class === MySqlConnection::class &&
+        if ($this::class === self::class &&
+            ($this->connection::class === MySqlConnection::class || $this->connection::class === SQLiteConnection::class) &&
             $this->connection->wantsPreparedReads() &&
-            $this->canReusePreparedRead()) {
-            $where = $this->wheres[0];
-
+            ($prepared = $this->preparedReadMetadata()) !== null) {
             return $this->connection->selectManagedRows(
-                $this->toSql(), $this->getBindings(),
-                $where['type'] === 'InRaw' ? $where['values'] : [],
+                $this->toSql(), $this->bindings['where'],
+                $prepared[0], $prepared[1],
             );
         }
 
@@ -3701,37 +3703,126 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Only ordinary single-table reads with scalar predicates may share the
-     * native statement cache. Raw expressions and query hooks use select().
+     * Only ordinary single-table reads with validated AND predicates and plain
+     * ORDER BY columns may share the native statement cache.
+     *
+     * @return array{0: array<int, int>, 1: int}|null
      */
-    private function canReusePreparedRead(): bool
+    private function preparedReadMetadata(): ?array
     {
-        if ($this->grammar::class !== MySqlGrammar::class || $this->processor::class !== MySqlProcessor::class ||
-            ! $this->hasPlainSelectShape() || ! $this->connection->canSelectJoinedRows() ||
-            ! is_string($this->from) || ! preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $this->from) ||
-            ! empty($this->orders) || count($this->wheres) !== 1) {
-            return false;
-        }
+        static $validTables = [];
+        static $validColumns = [];
 
-        $where = $this->wheres[0];
-
-        if (! is_string($where['column'] ?? null) ||
-            ! preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*\z/', $where['column']) ||
-            ($where['boolean'] ?? null) !== 'and') {
-            return false;
-        }
-
-        $bindings = $this->getBindings();
-
-        return match ($where['type'] ?? null) {
-            'Basic' => ($where['operator'] ?? null) === '=' &&
-                (is_int($where['value'] ?? null) || is_string($where['value'] ?? null)) &&
-                count($bindings) === 1 && (is_int($bindings[0]) || is_string($bindings[0])),
-            'InRaw' => isset($where['values']) && is_array($where['values']) &&
-                count($where['values']) <= 32 &&
-                array_all($where['values'], static fn ($value) => is_int($value)) && $bindings === [],
+        $validGrammar = match ($this->connection::class) {
+            MySqlConnection::class => $this->grammar::class === MySqlGrammar::class && $this->processor::class === MySqlProcessor::class,
+            SQLiteConnection::class => $this->grammar::class === SQLiteGrammar::class && $this->processor::class === SQLiteProcessor::class,
             default => false,
         };
+
+        if (! $validGrammar || ! $this->hasPlainSelectShape() || ! $this->connection->canSelectJoinedRows() ||
+            ! is_string($this->from) ||
+            ($this->limit !== null && (! is_int($this->limit) || $this->limit < 0)) ||
+            ($this->offset !== null && (! is_int($this->offset) || $this->offset < 0)) ||
+            $this->wheres === [] || count($this->wheres) > 16) {
+            return null;
+        }
+
+        if (! ($validTables[$this->from] ??= (preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $this->from) === 1))) {
+            if (count($validTables) > 512) {
+                $validTables = [];
+            }
+
+            return null;
+        }
+
+        if (count($validTables) > 512) {
+            $validTables = [$this->from => true];
+        }
+
+        if ($this->bindings['select'] !== [] || $this->bindings['from'] !== [] ||
+            $this->bindings['join'] !== [] || $this->bindings['groupBy'] !== [] ||
+            $this->bindings['having'] !== [] || $this->bindings['order'] !== [] ||
+            $this->bindings['union'] !== [] || $this->bindings['unionOrder'] !== []) {
+            return null;
+        }
+
+        if (! empty($this->orders)) {
+            if (! is_array($this->orders) || count($this->orders) > 8) {
+                return null;
+            }
+
+            foreach ($this->orders as $order) {
+                $column = $order['column'] ?? null;
+
+                if (isset($order['type']) || ! is_string($column) ||
+                    ! ($validColumns[$column] ??= (preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*\z/', $column) === 1)) ||
+                    ! in_array(strtolower((string) ($order['direction'] ?? '')), ['asc', 'desc'], true)) {
+                    if (count($validColumns) > 512) {
+                        $validColumns = [];
+                    }
+
+                    return null;
+                }
+            }
+        }
+
+        $expectedBindings = 0;
+        $inRawValues = [];
+        $inRawOffset = 0;
+        $hasInRaw = false;
+
+        foreach ($this->wheres as $where) {
+            $column = $where['column'] ?? null;
+
+            if (($where['boolean'] ?? null) !== 'and' || ! is_string($column) ||
+                ! ($validColumns[$column] ??= (preg_match('/\A(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*\z/', $column) === 1))) {
+                if (count($validColumns) > 512) {
+                    $validColumns = [];
+                }
+
+                return null;
+            }
+
+            $type = $where['type'] ?? null;
+
+            if ($type === 'Basic') {
+                if (! in_array($where['operator'] ?? null, ['=', '>', '<', '>=', '<=', '!=', '<>'], true) ||
+                    (! is_int($where['value'] ?? null) && ! is_string($where['value'] ?? null))) {
+                    return null;
+                }
+
+                $expectedBindings++;
+            } elseif ($type === 'Null' || $type === 'NotNull') {
+                continue;
+            } elseif ($type === 'InRaw') {
+                if ($hasInRaw || ! isset($where['values']) || ! is_array($where['values']) ||
+                    count($where['values']) > 32 ||
+                    ! array_all($where['values'], static fn ($value) => is_int($value))) {
+                    return null;
+                }
+
+                if ($where['values'] !== []) {
+                    $inRawValues = $where['values'];
+                    $inRawOffset = $expectedBindings;
+                    $hasInRaw = true;
+                }
+            } else {
+                return null;
+            }
+        }
+
+        if (count($validColumns) > 512) {
+            $validColumns = [];
+        }
+
+        $bindings = $this->bindings['where'];
+
+        if (count($bindings) !== $expectedBindings || ! array_is_list($bindings) ||
+            ! array_all($bindings, static fn ($value) => is_int($value) || is_string($value))) {
+            return null;
+        }
+
+        return [$inRawValues, $inRawOffset];
     }
 
     /**
