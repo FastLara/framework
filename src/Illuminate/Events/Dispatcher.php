@@ -310,17 +310,34 @@ class Dispatcher implements DispatcherContract
         // When the given "event" is actually an object, we will assume it is an event
         // object, and use the class as the event name and this event itself as the
         // payload to the handler, which makes object-based events quite simple.
-        if ($this::class === self::class && is_object($event)) {
-            $isEventObject = true;
-            $parsedEvent = $event::class;
+        if ($this::class === self::class) {
+            if (is_object($event)) {
+                $isEventObject = true;
+                $parsedEvent = $event::class;
 
-            if (! $this->deferringEvents && $this->wildcards === [] &&
-                ($this->directListenerPlans[$parsedEvent] ?? null) === [] &&
-                ! $event instanceof ShouldBroadcast && ! $event instanceof ShouldDispatchAfterCommit) {
-                return $halt ? null : [];
+                if (! $this->deferringEvents && $this->wildcards === [] &&
+                    ($this->directListenerPlans[$parsedEvent] ?? null) === [] &&
+                    ! $event instanceof ShouldBroadcast && ! $event instanceof ShouldDispatchAfterCommit) {
+                    return $halt ? null : [];
+                }
+
+                $parsedPayload = [$event];
+            } elseif (is_string($event)) {
+                if (! $this->deferringEvents && $this->wildcards === [] &&
+                    (($this->directListenerPlans[$event] ?? null) === [] || (! isset($this->listeners[$event]) && ! class_exists($event, false))) &&
+                    ($payload === [] || (! ($payload instanceof ShouldBroadcast) && (! is_array($payload) || ! ($payload[0] ?? null) instanceof ShouldBroadcast)))) {
+                    return $halt ? null : [];
+                }
+
+                $isEventObject = false;
+                $parsedEvent = $event;
+                $parsedPayload = is_array($payload) ? $payload : Arr::wrap($payload);
+            } else {
+                [$isEventObject, $parsedEvent, $parsedPayload] = [
+                    false,
+                    ...$this->parseEventAndPayload($event, $payload),
+                ];
             }
-
-            $parsedPayload = [$event];
         } else {
             [$isEventObject, $parsedEvent, $parsedPayload] = [
                 is_object($event),
@@ -375,13 +392,17 @@ class Dispatcher implements DispatcherContract
             ? ($this->directListenerPlans[$event] ?? $this->compileDirectListeners($event))
             : $this->getListeners($event);
 
+        $directArgs = $direct
+            ? (array_is_list($payload) ? $payload : array_values($payload))
+            : null;
+
         foreach ($listeners as $listener) {
             if ($direct) {
                 if (is_string($listener) || (is_array($listener) && isset($listener[0]) && is_string($listener[0]))) {
                     $listener = $this->createClassCallable($listener);
                 }
 
-                $response = $listener(...array_values($payload));
+                $response = $listener(...$directArgs);
             } else {
                 $response = $listener($event, $payload);
             }
@@ -612,8 +633,16 @@ class Dispatcher implements DispatcherContract
     {
         static $signatures = [];
 
-        if ($this::class === self::class && is_string($listener) && isset($signatures[$listener])) {
-            [$class, $method, $queued] = $signatures[$listener];
+        $signatureKey = $this::class === self::class
+            ? (is_string($listener)
+                ? $listener
+                : (is_array($listener) && count($listener) === 2 && is_string($listener[0]) && is_string($listener[1])
+                    ? $listener[0].'@'.$listener[1]
+                    : null))
+            : null;
+
+        if ($signatureKey !== null && isset($signatures[$signatureKey])) {
+            [$class, $method, $queued] = $signatures[$signatureKey];
         } else {
             [$class, $method] = is_array($listener)
                 ? $listener
@@ -625,9 +654,8 @@ class Dispatcher implements DispatcherContract
 
             $queued = $this->handlerShouldBeQueued($class);
 
-            if ($this::class === self::class && is_string($listener) &&
-                is_string($class) && class_exists($class, false) && count($signatures) < 1024) {
-                $signatures[$listener] = [$class, $method, $queued];
+            if ($signatureKey !== null && is_string($class) && class_exists($class, false) && count($signatures) < 1024) {
+                $signatures[$signatureKey] = [$class, $method, $queued];
             }
         }
 
