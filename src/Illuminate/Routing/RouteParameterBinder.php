@@ -86,11 +86,12 @@ class RouteParameterBinder
             return [];
         }
 
+        $parameterKeys = array_flip($parameterNames);
         $parameters = [];
 
-        foreach ($parameterNames as $name) {
-            if (isset($matches[$name]) && is_string($matches[$name]) && $matches[$name] !== '') {
-                $parameters[$name] = $matches[$name];
+        foreach ($matches as $name => $value) {
+            if (isset($parameterKeys[$name]) && is_string($value) && $value !== '') {
+                $parameters[$name] = $value;
             }
         }
 

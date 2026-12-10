@@ -394,7 +394,8 @@ class Route
     {
         $this->compileRoute();
 
-        if ($this::class === self::class && $this->compiled->getVariables() === [] && $this->defaults === []) {
+        if ($this::class === self::class && $request::class === Request::class &&
+            $this->compiled->getVariables() === [] && $this->defaults === []) {
             $this->parameters = $this->originalParameters = [];
 
             return $this;

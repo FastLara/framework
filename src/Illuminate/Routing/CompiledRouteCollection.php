@@ -134,37 +134,23 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function match(Request $request)
     {
-        $standardRequest = $this::class === self::class &&
-            $request::class === Request::class &&
-            $request->server::class === \Symfony\Component\HttpFoundation\ServerBag::class &&
-            $request->headers::class === \Symfony\Component\HttpFoundation\HeaderBag::class &&
-            $request->request::class === \Symfony\Component\HttpFoundation\InputBag::class &&
-            $request->query::class === \Symfony\Component\HttpFoundation\InputBag::class;
+        // Preserve Symfony's request duplication and normalization semantics.
+        $trimmedRequest = $this->requestWithoutTrailingSlash($request);
+        $standardRequest = $trimmedRequest::class === Request::class &&
+            $trimmedRequest->server::class === \Symfony\Component\HttpFoundation\ServerBag::class &&
+            $trimmedRequest->headers::class === \Symfony\Component\HttpFoundation\HeaderBag::class &&
+            $trimmedRequest->request::class === \Symfony\Component\HttpFoundation\InputBag::class &&
+            $trimmedRequest->query::class === \Symfony\Component\HttpFoundation\InputBag::class;
 
-        $trimmedRequest = null;
-
-        if ($standardRequest) {
-            $rawUri = $request->server->get('REQUEST_URI');
-
-            if (is_string($rawUri) && $rawUri !== '') {
-                $queryPos = strpos($rawUri, '?');
-                $path = $queryPos === false ? $rawUri : substr($rawUri, 0, $queryPos);
-
-                if ($path === '/' || (! str_ends_with($path, '/') && $request->getBaseUrl() === '')) {
-                    $trimmedRequest = $request;
-                }
-            }
-        }
-
-        if ($trimmedRequest === null) {
-            $trimmedRequest = $this->requestWithoutTrailingSlash($request);
-        }
-
-        if ($standardRequest) {
+        if ($this::class === self::class && $standardRequest && ($this->compiled[4] ?? null) === null) {
             $matcher = $this->matcher ??= new CompiledUrlMatcher($this->compiled, new RequestContext);
         } else {
             $context = new RequestContext;
-            $context->fromRequest($trimmedRequest);
+
+            if (! $standardRequest) {
+                $context->fromRequest($trimmedRequest);
+            }
+
             $matcher = new CompiledUrlMatcher($this->compiled, $context);
         }
 
@@ -175,7 +161,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
                 $route = $this->getByName($result['_route']);
             }
         } catch (ResourceNotFoundException|MethodNotAllowedException) {
-            if ($this->routes->count() > 0) {
+            if ($this::class !== self::class || $this->routes->count() > 0) {
                 try {
                     return $this->routes->match($request);
                 } catch (NotFoundHttpException) {
@@ -184,7 +170,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
             }
         }
 
-        if ($route && $route->isFallback && $this->routes->count() > 0) {
+        if ($route && $route->isFallback && ($this::class !== self::class || $this->routes->count() > 0)) {
             try {
                 $dynamicRoute = $this->routes->match($request);
 
