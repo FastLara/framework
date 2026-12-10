@@ -631,10 +631,7 @@ class Container implements ArrayAccess, ContainerContract
 
         $isBound = $this->bound($abstract);
 
-        // Unsetting a missing key would still copy the aliases of a cloned container.
-        if (! is_array($this->aliases) || array_key_exists($abstract ?? '', $this->aliases)) {
-            unset($this->aliases[$abstract]);
-        }
+        unset($this->aliases[$abstract]);
 
         // We'll check to determine if this type has been bound before, and if it has
         // we will fire the rebound callbacks registered with the container and it
@@ -2012,13 +2009,7 @@ class Container implements ArrayAccess, ContainerContract
      */
     protected function dropStaleInstances($abstract)
     {
-        if (! is_array($this->instances) || array_key_exists($abstract ?? '', $this->instances)) {
-            unset($this->instances[$abstract]);
-        }
-
-        if (! is_array($this->aliases) || array_key_exists($abstract ?? '', $this->aliases)) {
-            unset($this->aliases[$abstract]);
-        }
+        unset($this->instances[$abstract], $this->aliases[$abstract]);
     }
 
     /**
@@ -2029,9 +2020,7 @@ class Container implements ArrayAccess, ContainerContract
      */
     public function forgetInstance($abstract)
     {
-        if (! is_array($this->instances) || array_key_exists($abstract ?? '', $this->instances)) {
-            unset($this->instances[$abstract]);
-        }
+        unset($this->instances[$abstract]);
     }
 
     /**
