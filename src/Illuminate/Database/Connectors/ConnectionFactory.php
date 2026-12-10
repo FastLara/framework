@@ -36,7 +36,13 @@ class ConnectionFactory
     }
 
     /** @internal */
-    public function canUseManagedReadStatements(string $driver = 'mysql'): bool
+    public function canUseManagedReadStatements(): bool
+    {
+        return $this->canUseManagedReadStatementsForDriver('mysql');
+    }
+
+    /** @internal */
+    public function canUseManagedReadStatementsForDriver(string $driver): bool
     {
         return $this::class === self::class && ! $this->container->bound('db.connector.'.$driver) &&
             Connection::getResolver($driver) === null;

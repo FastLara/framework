@@ -285,7 +285,7 @@ class Connection implements ConnectionInterface
             if ($this->reusePreparedJoins && $pdo instanceof Closure) {
                 $factory = (new \ReflectionFunction($pdo))->getClosureThis();
                 $this->preparedPdoExposed = ! $factory instanceof ConnectionFactory ||
-                    $factory::class !== ConnectionFactory::class || ! $factory->canUseManagedReadStatements($driver);
+                    $factory::class !== ConnectionFactory::class || ! $factory->canUseManagedReadStatementsForDriver($driver);
             }
         }
 
@@ -493,7 +493,13 @@ class Connection implements ConnectionInterface
     }
 
     /** @internal */
-    public function selectManagedRows(string $query, array $bindings, array $integerInValues = [], int $integerInOffset = 0): array
+    public function selectManagedRows(string $query, array $bindings, array $integerInValues = []): array
+    {
+        return $this->selectManagedRowsWithIntegerOffset($query, $bindings, $integerInValues, 0);
+    }
+
+    /** @internal */
+    public function selectManagedRowsWithIntegerOffset(string $query, array $bindings, array $integerInValues, int $integerInOffset): array
     {
         return $this->runManagedRead($query, $bindings, true, true,
             static fn (PDOStatement $statement) => $statement->fetchAll(), $integerInValues, $integerInOffset) ?? [];
@@ -850,6 +856,18 @@ class Connection implements ConnectionInterface
     }
 
     /**
+     * Keep managed read caching enabled for writes on stock connections.
+     */
+    private function getPdoForWriteStatement()
+    {
+        if ($this::class === MySqlConnection::class || $this::class === SQLiteConnection::class) {
+            return $this->getPdoForSelect(false);
+        }
+
+        return $this->getPdo();
+    }
+
+    /**
      * Run an insert statement against the database.
      *
      * @param  string  $query
@@ -899,7 +917,7 @@ class Connection implements ConnectionInterface
                 return true;
             }
 
-            $statement = $this->getPdoForSelect(false)->prepare($query);
+            $statement = $this->getPdoForWriteStatement()->prepare($query);
 
             $this->bindValues($statement, $this->prepareBindings($bindings));
 
@@ -926,7 +944,7 @@ class Connection implements ConnectionInterface
             // For update or delete statements, we want to get the number of rows affected
             // by the statement and return that back to the developer. We'll first need
             // to execute the statement and then we'll use PDO to fetch the affected.
-            $statement = $this->getPdoForSelect(false)->prepare($query);
+            $statement = $this->getPdoForWriteStatement()->prepare($query);
 
             $this->bindValues($statement, $this->prepareBindings($bindings));
 
@@ -1726,7 +1744,7 @@ class Connection implements ConnectionInterface
                 $driver = $this::class === MySqlConnection::class ? 'mysql' : 'sqlite';
 
                 if (! $factory instanceof ConnectionFactory || $factory::class !== ConnectionFactory::class ||
-                    ! $factory->canUseManagedReadStatements($driver)) {
+                    ! $factory->canUseManagedReadStatementsForDriver($driver)) {
                     $this->disablePreparedReadCache();
                 }
             }

@@ -19,6 +19,7 @@ use Illuminate\Database\Query\Grammars\Grammar;
 use Illuminate\Database\Query\Processors\Processor;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Builder;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Testing\Fakes\EventFake;
 use JMac\Testing\Double;
@@ -173,6 +174,32 @@ class DatabaseConnectionTest extends TestCase
         $this->assertSame('foo', $log[0]['query']);
         $this->assertEquals(['bar'], $log[0]['bindings']);
         $this->assertIsNumeric($log[0]['time']);
+    }
+
+    public function testWritesDoNotInvokeCustomSelectPdoHook()
+    {
+        $connection = new class(new PDO('sqlite::memory:')) extends SQLiteConnection
+        {
+            public int $selectCalls = 0;
+
+            protected function getPdoForSelect($useReadPdo = true)
+            {
+                $this->selectCalls++;
+
+                return parent::getPdoForSelect($useReadPdo);
+            }
+
+            public function selectManagedRows(string $query, array $bindings, array $integerInValues = []): array
+            {
+                return parent::selectManagedRows($query, $bindings, $integerInValues);
+            }
+        };
+
+        $this->assertTrue($connection->statement('create table items (id integer)'));
+        $this->assertSame(1, $connection->affectingStatement('insert into items values (1)'));
+        $this->assertSame(0, $connection->selectCalls);
+        $this->assertSame(1, $connection->selectOne('select id from items')->id);
+        $this->assertSame(1, $connection->selectCalls);
     }
 
     public function testAffectingStatementProperlyCallsPDO()

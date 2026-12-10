@@ -3691,7 +3691,7 @@ class Builder implements BuilderContract
             ($this->connection::class === MySqlConnection::class || $this->connection::class === SQLiteConnection::class) &&
             $this->connection->wantsPreparedReads() &&
             ($prepared = $this->preparedReadMetadata()) !== null) {
-            return $this->connection->selectManagedRows(
+            return $this->connection->selectManagedRowsWithIntegerOffset(
                 $this->toSql(), $this->bindings['where'],
                 $prepared[0], $prepared[1],
             );
