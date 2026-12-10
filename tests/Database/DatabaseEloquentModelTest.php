@@ -466,6 +466,29 @@ class DatabaseEloquentModelTest extends TestCase
         }
     }
 
+    public function testWarmedModelsWithStaticScalarCastsRetainIndependentState()
+    {
+        $model = new class extends Model
+        {
+            protected $attributes = ['count' => '2'];
+
+            protected $casts = ['count' => 'integer', 'active' => 'boolean'];
+        };
+
+        $first = new $model;
+        $second = new $model;
+
+        $this->assertSame(2, $first->count);
+        $this->assertSame(['count' => '2'], $first->getRawOriginal());
+        $first->mergeCasts(['count' => 'string']);
+        $first->count = 5;
+
+        $this->assertSame('5', $first->count);
+        $this->assertSame(2, $second->count);
+        $this->assertSame('integer', $second->getCasts()['count']);
+        $this->assertFalse($second->isDirty());
+    }
+
     public function testScalarBatchHydrationAndSerializationSupportHasFactorySoftDeletesAndScalarCasts()
     {
         $timezone = date_default_timezone_get();

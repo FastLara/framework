@@ -382,7 +382,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if ($plain) {
             $defaults = (new ReflectionClass($class))->getDefaultProperties();
 
-            foreach (['casts', 'appends', 'touches', 'hidden', 'visible', 'fillable',
+            // Supported scalar cast declarations already have the normalized
+            // representation of initializeHasAttributes.
+            foreach (['appends', 'touches', 'hidden', 'visible', 'fillable',
                 'classCastCache', 'attributeCastCache'] as $property) {
                 if (($defaults[$property] ?? null) !== []) {
                     $plain = false;
