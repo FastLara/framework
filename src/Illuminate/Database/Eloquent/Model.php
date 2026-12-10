@@ -382,7 +382,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if ($plain) {
             $defaults = (new ReflectionClass($class))->getDefaultProperties();
 
-            foreach (['casts', 'appends', 'touches', 'hidden', 'visible', 'fillable',
+            // Supported scalar cast declarations already have the normalized
+            // representation of initializeHasAttributes.
+            foreach (['appends', 'touches', 'hidden', 'visible', 'fillable',
                 'classCastCache', 'attributeCastCache'] as $property) {
                 if (($defaults[$property] ?? null) !== []) {
                     $plain = false;
@@ -1122,11 +1124,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             'initializeHidesAttributes', 'initializeGuardsAttributes',
         ];
 
-        if (isset(class_uses_recursive($class)[SoftDeletes::class])) {
-            $allowedInitializers[] = 'initializeSoftDeletes';
-        }
+        $extraInitializers = array_diff(static::$traitInitializers[$class], $allowedInitializers);
 
-        if (array_diff(static::$traitInitializers[$class], $allowedInitializers) !== []) {
+        if ($extraInitializers !== [] &&
+            (array_values($extraInitializers) !== ['initializeSoftDeletes'] ||
+                ! isset(class_uses_recursive($class)[SoftDeletes::class]))) {
             return false;
         }
 
