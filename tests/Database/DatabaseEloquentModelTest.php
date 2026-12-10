@@ -617,6 +617,26 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertGreaterThan(0, $model->accessorCalls);
     }
 
+    public function testScalarAttributeReadPreservesCaseInsensitiveLegacyAccessors()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+
+            protected $casts = ['score' => 'int'];
+
+            public function getscoreattribute($value)
+            {
+                return (int) $value * 2;
+            }
+        };
+
+        $model->setRawAttributes(['score' => '3']);
+
+        $this->assertSame(6, $model->score);
+        $this->assertSame(6, $model->score);
+    }
+
     public function testScalarFastPathsFallBackForCustomCastsAccessorsTraitsObserversAndPropertyHooks()
     {
         $dispatcher = Model::getEventDispatcher();

@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Attributes\WithoutIncrementing;
 use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
 use Illuminate\Database\Eloquent\Casts\Attribute as AttributeCast;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Concerns\AsPivot;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
@@ -1139,6 +1140,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     private static function supportsScalarBatchHydration(string $class): bool
     {
         static $supported = [];
+        static $hasFactoryFile = null;
         static $softDeletesFile = null;
 
         if (isset($supported[$class])) {
@@ -1152,6 +1154,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $reflection->getAttributes() === [] &&
             is_array($defaultCasts) && self::hasSupportedScalarCasts($defaultCasts);
 
+        $usesHasFactory = false;
         $usesSoftDeletes = false;
 
         if ($result && $reflection->getTraits() !== []) {
@@ -1160,7 +1163,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $subclassTraits = array_diff($traits, $parentTraits);
 
             foreach ($subclassTraits as $trait) {
-                if ($trait === \Illuminate\Database\Eloquent\Factories\HasFactory::class) {
+                if ($trait === HasFactory::class) {
+                    $usesHasFactory = true;
+                    $hasFactoryFile ??= (new ReflectionClass(HasFactory::class))->getFileName();
+
                     continue;
                 }
 
@@ -1193,6 +1199,17 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                     // mutator cache. Ordinary reads must not call unrelated ones.
                     if ($returnType instanceof ReflectionNamedType &&
                         $returnType->getName() === AttributeCast::class) {
+                        $result = false;
+
+                        break;
+                    }
+
+                    // Legacy method lookup is case-insensitive and may differ
+                    // from the serialization mutator cache. Use Eloquent's
+                    // regular attribute lookup for custom accessors.
+                    if (preg_match('/\Aget.+Attribute\z/i', $method->name) &&
+                        ! ($usesHasFactory && $method->name === 'getUseFactoryAttribute' &&
+                            $method->getFileName() === $hasFactoryFile)) {
                         $result = false;
 
                         break;
