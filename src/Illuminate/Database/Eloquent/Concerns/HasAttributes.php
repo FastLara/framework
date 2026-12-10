@@ -704,6 +704,23 @@ trait HasAttributes
             return null;
         }
 
+        // The common created/updated pair often has the same already
+        // serialized value. Reuse the batch's verified format and date.
+        if ($batch !== null && count($dates) === 2 && isset($dates[0], $dates[1]) &&
+            is_string($dates[0]) && is_string($dates[1]) && $dates[0] !== $dates[1] &&
+            isset($attributes[$dates[0]], $attributes[$dates[1]]) &&
+            is_string($attributes[$dates[0]]) && $attributes[$dates[0]] === $attributes[$dates[1]] &&
+            ($serialized = $batch['dates'][$attributes[$dates[0]]] ?? null) !== null &&
+            ($this->dateFormat === 'Y-m-d H:i:s' || (! $this->dateFormat &&
+                ($this->connection === null || is_string($this->connection)) &&
+                ($batch['formats'][static::class."\0".($this->connection ?? '')] ?? null) === true)) &&
+            ReflectionReference::fromArrayElement($attributes, $dates[0]) === null &&
+            ReflectionReference::fromArrayElement($attributes, $dates[1]) === null) {
+            $attributes[$dates[0]] = $attributes[$dates[1]] = $serialized;
+
+            return $attributes;
+        }
+
         $serializedDates = [];
         $previousValue = null;
         $previousSerialized = null;

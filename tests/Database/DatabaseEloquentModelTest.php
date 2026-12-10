@@ -61,6 +61,8 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Fluent;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\InteractsWithTime;
+use Illuminate\Support\Pluralizer;
+use Illuminate\Support\Str;
 use Illuminate\Support\Stringable;
 use Illuminate\Support\Uri;
 use Illuminate\Tests\Database\Concerns\RestoresConnectionResolver;
@@ -425,6 +427,38 @@ class DatabaseEloquentModelTest extends TestCase
         } finally {
             Date::useDefault();
             date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testScalarCollectionTimestampPairsRespectCurrentValuesAndReferences()
+    {
+        $model = new class extends Model
+        {
+            protected $dateFormat = 'Y-m-d H:i:s';
+        };
+        $previousTimezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+        Date::getFacadeRoot();
+
+        try {
+            $date = '2026-01-01 00:00:00';
+            $models = [
+                $model->newFromBuilder(['id' => 1, 'created_at' => $date, 'updated_at' => $date]),
+                $model->newFromBuilder(['id' => 2, 'created_at' => $date, 'updated_at' => $date]),
+            ];
+
+            $expected = array_map(fn ($item) => $item->toArray(), $models);
+            $this->assertSame($expected, Model::serializeScalarCollection($models));
+            $this->assertSame('2026-01-01T00:00:00.000000Z', $expected[1]['updated_at']);
+
+            $models[1]->setRawAttributes(['id' => 2, 'created_at' => $date, 'updated_at' => '2026-01-02 00:00:00']);
+            $this->assertSame(array_map(fn ($item) => $item->toArray(), $models), Model::serializeScalarCollection($models));
+
+            $models[1]->setRawAttributes(['id' => 2, 'created_at' => &$date, 'updated_at' => $date]);
+            $this->assertNull(Model::serializeScalarCollection($models));
+        } finally {
+            date_default_timezone_set($previousTimezone);
         }
     }
 
@@ -1827,6 +1861,37 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('stub', $model->getTable());
         $model->setTable('foo');
         $this->assertSame('foo', $model->getTable());
+    }
+
+    public function testInferredTableNamesRespectCurrentPluralizerConfiguration()
+    {
+        $model = (new EloquentModelStub)->setTable(null);
+        $uncountable = Pluralizer::$uncountable;
+        $encoding = mb_internal_encoding();
+        Pluralizer::useLanguage('english');
+        mb_internal_encoding('UTF-8');
+
+        try {
+            $this->assertSame('eloquent_model_stubs', $model->getTable());
+            $this->assertSame('eloquent_model_stubs', $model->getTable());
+            $this->assertSame('eloquent_model_stubs', $model->getTable());
+
+            Pluralizer::$uncountable[] = 'stub';
+            $this->assertSame('eloquent_model_stub', $model->getTable());
+            Pluralizer::$uncountable = $uncountable;
+
+            Pluralizer::useLanguage('portuguese');
+            $this->assertSame(Str::snake(Str::pluralStudly('EloquentModelStub')), $model->getTable());
+            Pluralizer::useLanguage('english');
+            $this->assertSame('eloquent_model_stubs', $model->getTable());
+
+            $model->setTable('manual_table');
+            $this->assertSame('manual_table', $model->getTable());
+        } finally {
+            Pluralizer::$uncountable = $uncountable;
+            Pluralizer::useLanguage('english');
+            mb_internal_encoding($encoding);
+        }
     }
 
     public function testGetKeyReturnsValueOfPrimaryKey()
