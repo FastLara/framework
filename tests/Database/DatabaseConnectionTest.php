@@ -714,6 +714,32 @@ class DatabaseConnectionTest extends TestCase
         $events->assertDispatched(QueryExecuted::class);
     }
 
+    public function testUnobservedQueryLoggingPreservesDurationAndLateListeners()
+    {
+        $connection = new MySqlConnection(fn () => null);
+        $events = new Dispatcher;
+        $connection->setEventDispatcher($events);
+
+        $connection->logQuery('select 1', [], 1);
+        $connection->logQuery('select 2', [], 2);
+        $this->assertEquals(3, $connection->totalQueryDuration());
+
+        $queries = [];
+        $events->defer(function () use ($connection, $events, &$queries) {
+            $connection->logQuery('select 3', [], 3);
+            $events->listen(QueryExecuted::class, function (QueryExecuted $event) use (&$queries) {
+                $queries[] = $event->sql;
+            });
+        });
+
+        $connection->enableQueryLog();
+        $connection->logQuery('select 4', [], 4);
+
+        $this->assertSame(['select 3', 'select 4'], $queries);
+        $this->assertEquals(10, $connection->totalQueryDuration());
+        $this->assertSame('select 4', $connection->getQueryLog()[0]['query']);
+    }
+
     #[AllowMockObjectsWithoutExpectations]
     public function testBeforeExecutingHooksCanBeRegistered()
     {

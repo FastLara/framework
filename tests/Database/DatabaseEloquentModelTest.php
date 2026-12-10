@@ -3134,6 +3134,42 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayHasKey('foo', $model->getCasts());
     }
 
+    public function testHydratedModelsKeepIndependentCastMaps()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean'];
+        };
+
+        $first = $model->newFromBuilder(['id' => 1, 'active' => 1]);
+        $second = $model->newFromBuilder(['id' => 2, 'active' => 1]);
+        $first->mergeCasts(['active' => 'integer']);
+
+        $this->assertSame(1, $first->active);
+        $this->assertTrue($second->active);
+        $this->assertSame('boolean', $model->getCasts()['active']);
+    }
+
+    public function testMergeCastsPreservesNumericKeysAndIncomingReferences()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean'];
+        };
+
+        $cast = 'boolean';
+        $model->mergeCasts(['active' => &$cast]);
+        $cast = 'integer';
+
+        $this->assertSame('integer', $model->getCasts()['active']);
+
+        $model->mergeCasts(['string']);
+        $model->mergeCasts(['active' => &$cast, 'string']);
+
+        $this->assertSame('string', $model->getCasts()[0]);
+        $this->assertSame('string', $model->getCasts()[1]);
+    }
+
     public function testMergeCastsMergesCastsUsingArrays()
     {
         $model = new EloquentModelCastingStub;

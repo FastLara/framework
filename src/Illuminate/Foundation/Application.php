@@ -959,6 +959,22 @@ class Application extends Container implements ApplicationContract, CachesConfig
     }
 
     /**
+     * Get the first registered provider matching the given type.
+     *
+     * @internal
+     */
+    public function getFirstMatchingProvider(string $name): ?ServiceProvider
+    {
+        foreach ($this->serviceProviders as $provider) {
+            if ($provider instanceof $name) {
+                return $provider;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Resolve a service provider instance from the class name.
      *
      * @param  string  $provider

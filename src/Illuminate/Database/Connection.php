@@ -1179,6 +1179,14 @@ class Connection implements ConnectionInterface
     {
         $this->totalQueryDuration += $time ?? 0.0;
 
+        if (! $this->loggingQueries && $this->pretending !== true &&
+            in_array($this::class, [self::class, MySqlConnection::class, MariaDbConnection::class,
+                SQLiteConnection::class, PostgresConnection::class, SqlServerConnection::class], true) &&
+            ($this->events === null || ($this->events instanceof \Illuminate\Events\Dispatcher &&
+                $this->events->canSkipUnobservedObjectEvent(QueryExecuted::class)))) {
+            return;
+        }
+
         $readWriteType = $this->latestReadWriteTypeUsed();
 
         $this->event(new QueryExecuted($query, $bindings, $time, $this, $readWriteType));

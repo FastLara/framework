@@ -4300,20 +4300,7 @@ class Builder implements BuilderContract
             return true;
         }
 
-        if (! is_array(array_first($values))) {
-            $values = [$values];
-        }
-
-        // Here, we will sort the insert keys for every record so that each insert is
-        // in the same order for the record. We need to make sure this is the case
-        // so there are not any errors or problems when inserting these records.
-        else {
-            foreach ($values as $key => $value) {
-                ksort($value);
-
-                $values[$key] = $value;
-            }
-        }
+        $values = $this->prepareInsertValues($values);
 
         $this->applyBeforeQueryCallbacks();
 
@@ -4322,7 +4309,7 @@ class Builder implements BuilderContract
         // the query so they are all in one huge, flattened array for execution.
         return $this->connection->insert(
             $this->grammar->compileInsert($this, $values),
-            $this->cleanBindings(Arr::flatten($values, 1))
+            $this->cleanInsertBindings($values)
         );
     }
 
@@ -4337,21 +4324,13 @@ class Builder implements BuilderContract
             return 0;
         }
 
-        if (! is_array(array_first($values))) {
-            $values = [$values];
-        } else {
-            foreach ($values as $key => $value) {
-                ksort($value);
-
-                $values[$key] = $value;
-            }
-        }
+        $values = $this->prepareInsertValues($values);
 
         $this->applyBeforeQueryCallbacks();
 
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertOrIgnore($this, $values),
-            $this->cleanBindings(Arr::flatten($values, 1))
+            $this->cleanInsertBindings($values)
         );
     }
 
@@ -4376,22 +4355,14 @@ class Builder implements BuilderContract
             throw new InvalidArgumentException('The returning columns must not be empty.');
         }
 
-        if (! is_array(array_first($values))) {
-            $values = [$values];
-        } else {
-            foreach ($values as $key => $value) {
-                ksort($value);
-
-                $values[$key] = $value;
-            }
-        }
+        $values = $this->prepareInsertValues($values);
 
         $this->applyBeforeQueryCallbacks();
 
         $sql = $this->grammar->compileInsertOrIgnoreReturning($this, $values, $returning, $uniqueBy === null ? null : Arr::wrap($uniqueBy));
 
         $result = new Collection(
-            $this->connection->selectFromWriteConnection($sql, $this->cleanBindings(Arr::flatten($values, 1)))
+            $this->connection->selectFromWriteConnection($sql, $this->cleanInsertBindings($values))
         );
 
         $this->connection->recordsHaveBeenModified($result->isNotEmpty());
@@ -4549,15 +4520,7 @@ class Builder implements BuilderContract
             return (int) $this->insert($values);
         }
 
-        if (! is_array(array_first($values))) {
-            $values = [$values];
-        } else {
-            foreach ($values as $key => $value) {
-                ksort($value);
-
-                $values[$key] = $value;
-            }
-        }
+        $values = $this->prepareInsertValues($values);
 
         if (is_null($update)) {
             $update = array_keys(array_first($values));
@@ -4565,12 +4528,12 @@ class Builder implements BuilderContract
 
         $this->applyBeforeQueryCallbacks();
 
-        $bindings = $this->cleanBindings(array_merge(
-            Arr::flatten($values, 1),
+        $bindings = $this->cleanInsertBindings(
+            $values,
             (new Collection($update))
                 ->reject(fn ($value, $key) => is_int($key))
                 ->all()
-        ));
+        );
 
         return $this->connection->affectingStatement(
             $this->grammar->compileUpsert($this, $values, (array) $uniqueBy, $update),
@@ -4926,6 +4889,73 @@ class Builder implements BuilderContract
             ->map($this->castBinding(...))
             ->values()
             ->all();
+    }
+
+    /**
+     * Normalize column order without copying rows that are already sorted.
+     */
+    private function prepareInsertValues(array $values): array
+    {
+        $first = array_first($values);
+
+        if (! is_array($first)) {
+            return [$values];
+        }
+
+        $columns = array_keys($first);
+        $sorted = $columns;
+        sort($sorted);
+
+        // Numeric keys and custom builders retain the original sorting path.
+        $sortedColumns = $this::class === self::class && $columns === $sorted &&
+            array_all($columns, static fn ($column) => is_string($column) && ! is_numeric($column))
+            ? $columns
+            : null;
+
+        foreach ($values as $key => $value) {
+            if ($sortedColumns !== null && is_array($value) &&
+                array_keys($value) === $sortedColumns && key($value) === array_key_first($value)) {
+                continue;
+            }
+
+            ksort($value);
+
+            $values[$key] = $value;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Flatten and clean insert bindings in one pass for the stock builder.
+     */
+    private function cleanInsertBindings(array $rows, array $additionalBindings = []): array
+    {
+        if (! $this->usesStandardBindingCaster()) {
+            return $this->cleanBindings(array_merge(Arr::flatten($rows, 1), $additionalBindings));
+        }
+
+        $bindings = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                return $this->cleanBindings(array_merge(Arr::flatten($rows, 1), $additionalBindings));
+            }
+
+            foreach ($row as $binding) {
+                if (! $binding instanceof ExpressionContract) {
+                    $bindings[] = $binding instanceof UnitEnum ? $this->castBinding($binding) : $binding;
+                }
+            }
+        }
+
+        foreach ($additionalBindings as $binding) {
+            if (! $binding instanceof ExpressionContract) {
+                $bindings[] = $binding instanceof UnitEnum ? $this->castBinding($binding) : $binding;
+            }
+        }
+
+        return $bindings;
     }
 
     /**

@@ -4851,6 +4851,37 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertTrue($result);
     }
 
+    public function testBulkInsertBindingsPreserveOrderExpressionsEnumsAndCustomCasters()
+    {
+        $rows = [
+            ['id' => 1, 'status' => IntegerStatus::done],
+            ['status' => new Raw('DEFAULT'), 'id' => 2],
+        ];
+
+        $base = $this->getPostgresBuilder();
+        $base->getConnection()->expects('affectingStatement')->with(
+            'insert into "users" ("id", "status") values (?, ?), (?, DEFAULT) on conflict ("id") do update set "status" = ?',
+            [1, 2, 2, 'done'],
+        )->returns(2);
+
+        $this->assertSame(2, $base->from('users')->upsert($rows, ['id'], ['status' => NonBackedStatus::done]));
+
+        $base = $this->getBuilder();
+        $builder = new class($base->getConnection(), $base->getGrammar(), $base->getProcessor()) extends Builder
+        {
+            public function castBinding($value, $key = null)
+            {
+                return is_int($value) ? $value + 10 : parent::castBinding($value);
+            }
+        };
+        $base->getConnection()->expects('insert')->with(
+            'insert into "users" ("id", "status") values (?, ?), (?, DEFAULT)',
+            [11, 2, 12],
+        )->returns(true);
+
+        $this->assertTrue($builder->from('users')->insert($rows));
+    }
+
     public function testUpdateMethod()
     {
         $builder = $this->getBuilder();

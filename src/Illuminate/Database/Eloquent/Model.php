@@ -352,15 +352,21 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if (isset($plans[$class])) {
             $plan = $plans[$class];
 
-            if ($plan === false || $plan['initializers'] !== (static::$traitInitializers[$class] ?? null) ||
-                (static::$classAttributes[$class.'@defaults'] ?? false) ||
-                (static::$classAttributes[$class.'@overrides'] ?? ['table' => false, 'connection' => false]) !==
+            if ($plan === false) {
+                return false;
+            }
+
+            $attributes = static::$classAttributes;
+
+            if ($plan['initializers'] !== (static::$traitInitializers[$class] ?? null) ||
+                ($attributes[$plan['defaultsKey']] ?? false) ||
+                ($attributes[$plan['overridesKey']] ?? ['table' => false, 'connection' => false]) !==
                     ['table' => false, 'connection' => false]) {
                 return false;
             }
 
             foreach ($plan['attributes'] as $key) {
-                if (isset(static::$classAttributes[$key])) {
+                if (isset($attributes[$key])) {
                     return false;
                 }
             }
@@ -398,6 +404,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if (count($plans) < 256) {
             $plans[$class] = $plain ? [
                 'initializers' => static::$traitInitializers[$class],
+                'defaultsKey' => $class.'@defaults',
+                'overridesKey' => $class.'@overrides',
                 'attributes' => array_map(static fn ($key) => $class.'@'.$key, [
                     Table::class.'@', Connection::class.'@name', WithoutIncrementing::class.'@',
                     Refreshes::class.'@columns', WithoutTimestamps::class.'@',

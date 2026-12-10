@@ -200,6 +200,18 @@ class Dispatcher implements DispatcherContract
             ! class_exists($event, false) && ! $this->hasListeners($event);
     }
 
+    /**
+     * Determine whether a known non-broadcast, non-transactional object event
+     * has an empty listener plan, without constructing the event.
+     *
+     * @internal
+     */
+    public function canSkipUnobservedObjectEvent(string $event): bool
+    {
+        return $this::class === self::class && ! $this->deferringEvents && $this->wildcards === [] &&
+            ($this->directListenerPlans[$event] ?? null) === [];
+    }
+
     /** @internal */
     public function canReuseUnobservedStatement(): bool
     {

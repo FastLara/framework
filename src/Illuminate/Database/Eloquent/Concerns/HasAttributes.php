@@ -1324,6 +1324,26 @@ trait HasAttributes
             return $this;
         }
 
+        if (is_array($casts) && $this->casts === $casts) {
+            // Hydrated models commonly inherit the same cast map. Share it
+            // until a model changes its casts, while preserving numeric-key merging.
+            $stringKeys = true;
+
+            foreach ($casts as $key => $cast) {
+                if (is_int($key)) {
+                    $stringKeys = false;
+
+                    break;
+                }
+            }
+
+            if ($stringKeys) {
+                $this->casts = $casts;
+
+                return $this;
+            }
+        }
+
         $this->casts = array_merge($this->casts, $casts);
 
         return $this;
