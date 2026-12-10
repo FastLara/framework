@@ -1416,7 +1416,7 @@ class Container implements ArrayAccess, ContainerContract
 
                         if (! $this->bound($class) &&
                             ($this->contextual === [] || $this->findInContextualBindings($class) === null)) {
-                            $instances[] = $entry[3];
+                            $instances[] = $entry[3]->getDefaultValue();
                         } elseif (isset($this->instances[$class]) && ! isset($this->aliases[$class]) &&
                             $this->contextual === [] &&
                             $this->globalBeforeResolvingCallbacks === [] &&
@@ -1429,7 +1429,7 @@ class Container implements ArrayAccess, ContainerContract
                         if ($this->contextual !== [] && ! is_null($contextual = $this->getContextualConcrete('$'.$name))) {
                             $instances[] = Util::unwrapIfClosure($contextual, $this);
                         } else {
-                            $instances[] = $entry[2];
+                            $instances[] = $entry[2]->getDefaultValue();
                         }
                     }
                 }
@@ -1502,9 +1502,8 @@ class Container implements ArrayAccess, ContainerContract
     }
 
     /**
-     * Compile immutable constructor parameters (required classes, optional classes
-     * with immutable defaults, and primitives with immutable defaults); resolve each
-     * dependency through the current container at execution time.
+     * Compile constructor parameter metadata and resolve each dependency
+     * through the current container at execution time.
      */
     private function compileConstructorPlan(ReflectionClass $reflection, array $dependencies): array|false
     {
@@ -1522,15 +1521,11 @@ class Container implements ArrayAccess, ContainerContract
             $class = Util::getParameterClassName($parameter);
 
             if ($parameter->isDefaultValueAvailable()) {
-                $default = $parameter->getDefaultValue();
-
-                if ($default !== null && ! is_scalar($default) && $default !== []) {
-                    return false;
-                }
-
+                // A default expression can instantiate an object. Evaluate it
+                // only when the parameter actually needs its default value.
                 $plan[] = $class !== null
-                    ? ['o', $parameter->name, $class, $default]
-                    : ['d', $parameter->name, $default];
+                    ? ['o', $parameter->name, $class, $parameter]
+                    : ['d', $parameter->name, $parameter];
             } elseif ($class !== null) {
                 $plan[] = ['c', $parameter->name, $class];
             } else {

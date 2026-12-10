@@ -132,6 +132,26 @@ class ContainerTest extends TestCase
         $this->assertSame(1, $beforeCount);
     }
 
+    public function testCompiledConstructorPlanEvaluatesObjectDefaultsOnlyWhenNeeded()
+    {
+        $container = new Container;
+        ContainerDefaultObjectStub::$constructions = 0;
+
+        $first = $container->make(ContainerObjectDefaultStub::class);
+        $this->assertSame(1, ContainerDefaultObjectStub::$constructions);
+
+        $second = $container->make(ContainerObjectDefaultStub::class);
+        $this->assertSame(2, ContainerDefaultObjectStub::$constructions);
+        $this->assertNotSame($first->dependency, $second->dependency);
+
+        $override = $container->makeWith(ContainerObjectDefaultStub::class, ['dependency' => $first->dependency]);
+        $this->assertSame($first->dependency, $override->dependency);
+
+        $container->instance(ContainerDefaultObjectStub::class, $second->dependency);
+        $this->assertSame($second->dependency, $container->make(ContainerObjectDefaultStub::class)->dependency);
+        $this->assertSame(2, ContainerDefaultObjectStub::$constructions);
+    }
+
     public function testClosureResolution()
     {
         $container = new Container;
@@ -1244,6 +1264,23 @@ class ContainerCompiledOptionalAndDefaultStub
         public string $prefix = 'default',
         public array $tags = [],
     ) {
+    }
+}
+
+class ContainerDefaultObjectStub
+{
+    public static int $constructions = 0;
+
+    public function __construct()
+    {
+        self::$constructions++;
+    }
+}
+
+class ContainerObjectDefaultStub
+{
+    public function __construct(public ContainerDefaultObjectStub $dependency = new ContainerDefaultObjectStub)
+    {
     }
 }
 
