@@ -375,6 +375,10 @@ trait HasAttributes
         $class = static::class;
 
         if (! isset(static::$mutatorCache[$class])) {
+            if (self::class !== Model::class || ! self::supportsScalarBatchHydration($class)) {
+                return null;
+            }
+
             static::cacheMutatedAttributes($this);
         }
 

@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Illuminate\Database\Eloquent\Attributes\WithoutIncrementing;
 use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
+use Illuminate\Database\Eloquent\Casts\Attribute as AttributeCast;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Concerns\AsPivot;
@@ -40,6 +41,7 @@ use JsonSerializable;
 use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionNamedType;
 use Stringable;
 
 use function Illuminate\Support\enum_value;
@@ -1185,6 +1187,17 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if ($result) {
             foreach ($reflection->getMethods() as $method) {
                 if ($method->getDeclaringClass()->getName() === $class) {
+                    $returnType = $method->getReturnType();
+
+                    // Attribute accessors can execute user code when building the
+                    // mutator cache. Ordinary reads must not call unrelated ones.
+                    if ($returnType instanceof ReflectionNamedType &&
+                        $returnType->getName() === AttributeCast::class) {
+                        $result = false;
+
+                        break;
+                    }
+
                     if ($usesSoftDeletes && in_array($method->name, ['performDeleteOnModel', 'forceDelete', 'forceDestroy'], true) &&
                         $method->getFileName() === $softDeletesFile && $method->getAttributes() === []) {
                         continue;

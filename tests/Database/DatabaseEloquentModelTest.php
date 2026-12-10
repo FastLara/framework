@@ -591,6 +591,32 @@ class DatabaseEloquentModelTest extends TestCase
         }
     }
 
+    public function testReadingScalarAttributeDoesNotInvokeUnrelatedAccessor()
+    {
+        $model = new class extends Model
+        {
+            use HasFactory;
+
+            public $timestamps = false;
+
+            public int $accessorCalls = 0;
+
+            protected function title(): Attribute
+            {
+                $this->accessorCalls++;
+
+                return Attribute::get(fn ($value) => strtoupper($value));
+            }
+        };
+
+        $model->setRawAttributes(['id' => 1, 'title' => 'hello']);
+
+        $this->assertSame(1, $model->id);
+        $this->assertSame(0, $model->accessorCalls);
+        $this->assertSame('HELLO', $model->title);
+        $this->assertGreaterThan(0, $model->accessorCalls);
+    }
+
     public function testScalarFastPathsFallBackForCustomCastsAccessorsTraitsObserversAndPropertyHooks()
     {
         $dispatcher = Model::getEventDispatcher();
