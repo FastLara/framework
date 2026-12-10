@@ -428,6 +428,44 @@ class DatabaseEloquentModelTest extends TestCase
         }
     }
 
+    public function testScalarSerializationPreservesNativeTypesAndOriginalAttributes()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+
+            protected $casts = [
+                'count' => 'integer',
+                'active' => 'boolean',
+                'label' => 'string',
+                'score' => 'float',
+            ];
+        };
+        $rows = [
+            ['id' => 1, 'count' => 2, 'active' => true, 'label' => 'first', 'score' => -0.0, 7 => 'numeric'],
+            ['id' => '2', 'count' => '3', 'active' => 0, 'label' => 42, 'score' => '4.5'],
+            ['id' => 3, 'count' => null, 'active' => null, 'label' => null, 'score' => null],
+        ];
+        $models = Model::hydrateScalarBatch($model, $rows);
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+        Date::getFacadeRoot();
+
+        try {
+            $expected = array_map(fn ($item) => $item->toArray(), $models);
+            $actual = Model::serializeScalarCollection($models);
+            $this->assertSame($expected, $actual);
+            $this->assertSame($rows, array_map(fn ($item) => $item->getRawOriginal(), $models));
+
+            $actual[0]['count'] = 99;
+            $this->assertSame(2, $models[0]->count);
+            $this->assertFalse($models[0]->isDirty());
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
     public function testScalarBatchHydrationAndSerializationSupportHasFactorySoftDeletesAndScalarCasts()
     {
         $timezone = date_default_timezone_get();

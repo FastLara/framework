@@ -1122,11 +1122,11 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             'initializeHidesAttributes', 'initializeGuardsAttributes',
         ];
 
-        if (isset(class_uses_recursive($class)[SoftDeletes::class])) {
-            $allowedInitializers[] = 'initializeSoftDeletes';
-        }
+        $extraInitializers = array_diff(static::$traitInitializers[$class], $allowedInitializers);
 
-        if (array_diff(static::$traitInitializers[$class], $allowedInitializers) !== []) {
+        if ($extraInitializers !== [] &&
+            (array_values($extraInitializers) !== ['initializeSoftDeletes'] ||
+                ! isset(class_uses_recursive($class)[SoftDeletes::class]))) {
             return false;
         }
 

@@ -275,7 +275,9 @@ trait HasAttributes
                     (is_int($attributes[$key]) || is_string($attributes[$key])) &&
                     (static::$castTypeCache[$type] ?? null) === $type &&
                     in_array($type, static::$primitiveCastTypes, true)) {
-                    $attributes[$key] = (int) $attributes[$key];
+                    if (! is_int($attributes[$key])) {
+                        $attributes[$key] = (int) $attributes[$key];
+                    }
 
                     return $attributes;
                 }
@@ -488,32 +490,48 @@ trait HasAttributes
         }
 
         foreach ($scalarCasts as $castKey => $kind) {
-            if (! array_key_exists($castKey, $attributes) || $attributes[$castKey] === null) {
+            if (! isset($attributes[$castKey])) {
                 continue;
             }
 
             $value = $attributes[$castKey];
 
             if ($kind === 'i') {
+                if (is_int($value)) {
+                    continue;
+                }
+
                 if (! is_scalar($value)) {
                     return null;
                 }
 
                 $attributes[$castKey] = (int) $value;
             } elseif ($kind === 'b') {
+                if (is_bool($value)) {
+                    continue;
+                }
+
                 if (! is_scalar($value)) {
                     return null;
                 }
 
                 $attributes[$castKey] = (bool) $value;
             } elseif ($kind === 's') {
+                if (is_string($value)) {
+                    continue;
+                }
+
                 if (! is_scalar($value)) {
                     return null;
                 }
 
                 $attributes[$castKey] = (string) $value;
             } else {
-                if (is_float($value) || is_int($value)) {
+                if (is_float($value)) {
+                    continue;
+                }
+
+                if (is_int($value)) {
                     $attributes[$castKey] = (float) $value;
                 } elseif (is_string($value)) {
                     $attributes[$castKey] = match ($value) {
@@ -551,7 +569,9 @@ trait HasAttributes
             return null;
         }
 
-        $attributes[$key] = (int) $attributes[$key];
+        if (! is_int($attributes[$key])) {
+            $attributes[$key] = (int) $attributes[$key];
+        }
 
         return $attributes;
     }
