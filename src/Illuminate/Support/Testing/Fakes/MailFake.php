@@ -51,8 +51,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
 
     /**
      * Create a new mail fake.
-     *
-     * @param  MailManager  $manager
      */
     public function __construct(MailManager $manager)
     {
@@ -190,7 +188,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     public function assertNothingSent()
     {
         $mailableNames = (new Collection($this->mailables))->map(
-            fn ($mailable) => get_class($mailable)
+            fn ($mailable) => $mailable::class
         )->join("\n- ");
 
         PHPUnit::assertEmpty($this->mailables, "The following mailables were sent unexpectedly:\n\n- $mailableNames\n");
@@ -300,7 +298,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     public function assertNothingQueued()
     {
         $mailableNames = (new Collection($this->queuedMailables))->map(
-            fn ($mailable) => get_class($mailable)
+            fn ($mailable) => $mailable::class
         )->join("\n- ");
 
         PHPUnit::assertEmpty($this->queuedMailables, "The following mailables were queued unexpectedly:\n\n- $mailableNames\n");
@@ -525,7 +523,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      * Send a new message with only a plain part.
      *
      * @param  string  $view
-     * @param  array  $data
      * @param  \Closure|string  $callback
      * @return void
      */
@@ -538,7 +535,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      * Send a new message using a view.
      *
      * @param  \Illuminate\Contracts\Mail\Mailable|string|array  $view
-     * @param  array  $data
      * @param  \Closure|string|null  $callback
      * @return mixed|void
      */
@@ -551,7 +547,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      * Send a new message synchronously using a view.
      *
      * @param  \Illuminate\Contracts\Mail\Mailable|string|array  $mailable
-     * @param  array  $data
      * @param  \Closure|string|null  $callback
      * @return void
      */

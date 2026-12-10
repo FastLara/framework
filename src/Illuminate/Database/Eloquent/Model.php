@@ -661,7 +661,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Register a closure to be executed after the model has booted.
      *
-     * @param  \Closure  $callback
      * @return void
      */
     protected static function whenBooted(Closure $callback)
@@ -687,7 +686,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Disables relationship model touching for the current class during given callback scope.
      *
-     * @param  callable  $callback
      * @return void
      */
     public static function withoutTouching(callable $callback)
@@ -698,8 +696,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Disables relationship model touching for the given model classes during given callback scope.
      *
-     * @param  array  $models
-     * @param  callable  $callback
      * @return void
      */
     public static function withoutTouchingOn(array $models, callable $callback)
@@ -741,7 +737,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Indicate that models should prevent lazy loading, silently discarding attributes, and accessing missing attributes.
      *
-     * @param  bool  $shouldBeStrict
      * @return void
      */
     public static function shouldBeStrict(bool $shouldBeStrict = true)
@@ -876,7 +871,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             } elseif ($totallyGuarded || static::preventsSilentlyDiscardingAttributes()) {
                 $exception = new MassAssignmentException(sprintf(
                     'Add [%s] to fillable property to allow mass assignment on [%s].',
-                    $key, get_class($this)
+                    $key, $this::class
                 ));
 
                 if (isset(static::$discardedAttributeViolationCallback)) {
@@ -894,7 +889,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
                 implode(', ', $keys),
-                get_class($this)
+                $this::class
             ));
 
             if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1347,7 +1342,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->load($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? []);
+        $model->load($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? []);
 
         return $this;
     }
@@ -1471,7 +1466,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->loadAggregate($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
+        $model->loadAggregate($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
 
         return $this;
     }
@@ -1545,7 +1540,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int|false
      */
     protected function increment($column, $amount = 1, array $extra = [])
@@ -1558,7 +1552,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int|false
      */
     protected function decrement($column, $amount = 1, array $extra = [])
@@ -1663,7 +1656,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int
      */
     protected function incrementQuietly($column, $amount = 1, array $extra = [])
@@ -1678,7 +1670,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int
      */
     protected function decrementQuietly($column, $amount = 1, array $extra = [])
@@ -1745,7 +1736,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  array<string, float|int>  $columns
      * @param  array<string, mixed>  $extra
-     * @param  string  $method
      * @return int|false
      */
     protected function incrementOrDecrementEach(array $columns, array $extra, string $method)
@@ -1834,7 +1824,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database without raising any events.
      *
-     * @param  array  $options
      * @return bool
      */
     public function saveQuietly(array $options = [])
@@ -1845,7 +1834,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database.
      *
-     * @param  array  $options
      * @return bool
      */
     public function save(array $options = [])
@@ -1894,8 +1882,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database, ignoring specific unique constraint conflicts.
      *
-     * @param  array  $options
-     * @param  array|string|null  $uniqueBy
      * @return bool
      */
     public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null)
@@ -1929,7 +1915,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database within a transaction.
      *
-     * @param  array  $options
      * @return bool
      *
      * @throws \Throwable
@@ -1942,7 +1927,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Perform any actions that are necessary after the model is saved.
      *
-     * @param  array  $options
      * @return void
      */
     protected function finishSave(array $options)
@@ -2103,7 +2087,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Perform a model insert operation, ignoring specific unique constraint conflicts.
      *
      * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
-     * @param  array|string|null  $uniqueBy
      * @return bool
      */
     protected function performInsertOrIgnore(Builder $query, array|string|null $uniqueBy)
@@ -2485,7 +2468,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Apply the given named scope if possible.
      *
      * @param  string  $scope
-     * @param  array  $parameters
      * @return mixed
      */
     public function callNamedScope($scope, array $parameters = [])
@@ -2500,7 +2482,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Determine if the given method has a scope attribute.
      *
-     * @param  string  $method
      * @return bool
      */
     protected static function isScopeMethodWithAttribute(string $method)
@@ -2714,7 +2695,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Convert the model instance to pretty print formatted JSON.
      *
-     * @param  int  $options
      * @return string
      *
      * @throws \Illuminate\Database\Eloquent\JsonEncodingException
@@ -2726,8 +2706,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Convert the object into something JSON serializable.
-     *
-     * @return mixed
      */
     public function jsonSerialize(): mixed
     {
@@ -2810,7 +2788,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Clone the model into a new, non-existing instance.
      *
-     * @param  array|null  $except
      * @return static
      */
     public function replicate(?array $except = null)
@@ -2840,7 +2817,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Clone the model into a new, non-existing instance without raising any events.
      *
-     * @param  array|null  $except
      * @return static
      */
     public function replicateQuietly(?array $except = null)
@@ -3336,7 +3312,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannelRoute()
     {
-        return str_replace('\\', '.', get_class($this)).'.{'.Str::camel(class_basename($this)).'}';
+        return str_replace('\\', '.', $this::class).'.{'.Str::camel(class_basename($this)).'}';
     }
 
     /**
@@ -3346,7 +3322,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel()
     {
-        return str_replace('\\', '.', get_class($this)).'.'.$this->getKey();
+        return str_replace('\\', '.', $this::class).'.'.$this->getKey();
     }
 
     /**
@@ -3355,8 +3331,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @template TAttribute of object
      *
      * @param  class-string<TAttribute>  $attributeClass
-     * @param  string|null  $property
-     * @param  string|null  $class
      * @return mixed
      */
     protected static function resolveClassAttribute(string $attributeClass, ?string $property = null, ?string $class = null)
@@ -3437,7 +3411,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Determine if the given attribute exists.
      *
      * @param  mixed  $offset
-     * @return bool
      */
     public function offsetExists($offset): bool
     {
@@ -3456,7 +3429,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Get the value for a given offset.
      *
      * @param  mixed  $offset
-     * @return mixed
      */
     public function offsetGet($offset): mixed
     {
@@ -3468,7 +3440,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  mixed  $offset
      * @param  mixed  $value
-     * @return void
      */
     public function offsetSet($offset, $value): void
     {
@@ -3479,7 +3450,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Unset the value for a given offset.
      *
      * @param  mixed  $offset
-     * @return void
      */
     public function offsetUnset($offset): void
     {

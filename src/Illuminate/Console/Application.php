@@ -62,8 +62,6 @@ class Application extends SymfonyApplication implements ApplicationContract
     /**
      * Create a new Artisan console application.
      *
-     * @param  \Illuminate\Contracts\Container\Container  $laravel
-     * @param  \Illuminate\Contracts\Events\Dispatcher  $events
      * @param  string  $version
      */
     public function __construct(Container $laravel, Dispatcher $events, $version)
@@ -148,7 +146,6 @@ class Application extends SymfonyApplication implements ApplicationContract
      * Run an Artisan console command by name.
      *
      * @param  \Symfony\Component\Console\Command\Command|string  $command
-     * @param  array  $parameters
      * @param  \Symfony\Component\Console\Output\OutputInterface|null  $outputBuffer
      * @return int
      *
@@ -180,7 +177,7 @@ class Application extends SymfonyApplication implements ApplicationContract
             $callingClass = true;
 
             if (is_object($command)) {
-                $command = get_class($command);
+                $command = $command::class;
             }
 
             $command = $this->laravel->make($command)->getName();

@@ -271,7 +271,7 @@ class Dispatcher implements DispatcherContract
             foreach ($events as $event => $listeners) {
                 foreach (Arr::wrap($listeners) as $listener) {
                     if (is_string($listener) && method_exists($subscriber, $listener)) {
-                        $this->listen($event, [get_class($subscriber), $listener]);
+                        $this->listen($event, [$subscriber::class, $listener]);
 
                         continue;
                     }
@@ -473,7 +473,7 @@ class Dispatcher implements DispatcherContract
     protected function parseEventAndPayload($event, $payload)
     {
         if (is_object($event)) {
-            [$payload, $event] = [[$event], get_class($event)];
+            [$payload, $event] = [[$event], $event::class];
         }
 
         return [$event, Arr::wrap($payload)];
@@ -824,9 +824,7 @@ class Dispatcher implements DispatcherContract
                 ? (isset($arguments[0]) ? $listener->withDelay($arguments[0]) : $listener->withDelay())
                 : $this->getAttributeValue($listener, Delay::class, 'delay');
 
-            if (is_null($queue)) {
-                $queue = $this->resolveQueueFromQueueRoute($listener) ?? null;
-            }
+            $queue ??= $this->resolveQueueFromQueueRoute($listener) ?? null;
 
             if (! is_null($debounceFor)) {
                 $debounce = (new DebounceLock($this->container->make(Cache::class)))->acquire(

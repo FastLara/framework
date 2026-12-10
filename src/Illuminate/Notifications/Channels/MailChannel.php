@@ -36,7 +36,6 @@ class MailChannel
      * Create a new mail channel instance.
      *
      * @param  \Illuminate\Contracts\Mail\Factory  $mailer
-     * @param  \Illuminate\Mail\Markdown  $markdown
      */
     public function __construct(MailFactory $mailer, Markdown $markdown)
     {
@@ -48,7 +47,6 @@ class MailChannel
      * Send the given notification.
      *
      * @param  mixed  $notifiable
-     * @param  \Illuminate\Notifications\Notification  $notification
      * @return \Illuminate\Mail\SentMessage|null
      */
     public function send($notifiable, Notification $notification)
@@ -163,7 +161,7 @@ class MailChannel
     {
         return [
             '__laravel_notification_id' => $notification->id,
-            '__laravel_notification' => get_class($notification),
+            '__laravel_notification' => $notification::class,
             '__laravel_notification_queued' => in_array(
                 ShouldQueue::class,
                 class_implements($notification)

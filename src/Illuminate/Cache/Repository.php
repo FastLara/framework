@@ -931,10 +931,6 @@ class Repository implements ArrayAccess, CacheContract
 
     /**
      * Handle a cache value that contains an incomplete class.
-     *
-     * @param  string  $key
-     * @param  mixed  $value
-     * @return mixed
      */
     protected function handleIncompleteClass(string $key, mixed $value): mixed
     {
@@ -1077,9 +1073,6 @@ class Repository implements ArrayAccess, CacheContract
 
     /**
      * Register a callback to be invoked when an unserializable class is encountered.
-     *
-     * @param  callable|null  $callback
-     * @return void
      */
     public static function handleUnserializableClassUsing(?callable $callback): void
     {

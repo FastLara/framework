@@ -740,7 +740,7 @@ class SupportTestingBusFakeTest extends TestCase
             $this->fake->assertNothingBatched();
             $this->fail();
         } catch (ExpectationFailedException $e) {
-            $this->assertStringContainsString("The following batched jobs were dispatched unexpectedly:\n\n- ".get_class($job), $e->getMessage());
+            $this->assertStringContainsString("The following batched jobs were dispatched unexpectedly:\n\n- ".$job::class, $e->getMessage());
         }
     }
 
@@ -1082,21 +1082,15 @@ class ChainedJobStub
 {
     use Queueable;
 
-    public $id;
-
-    public function __construct($id = null)
+    public function __construct(public $id = null)
     {
-        $this->id = $id;
     }
 }
 
 class OtherBusJobStub
 {
-    public $id;
-
-    public function __construct($id = null)
+    public function __construct(public $id = null)
     {
-        $this->id = $id;
     }
 }
 

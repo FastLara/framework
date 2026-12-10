@@ -54,7 +54,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     /**
      * Create a new file cache store instance.
      *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
      * @param  string  $directory
      * @param  int|null  $filePermission
      * @param  array|bool|null  $serializableClasses
@@ -360,8 +359,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     /**
      * Remove all locks from the store.
      *
-     * @return bool
-     *
      * @throws \RuntimeException
      */
     public function flushLocks(): bool
@@ -542,8 +539,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if the lock store is separate from the cache store.
-     *
-     * @return bool
      */
     public function hasSeparateLockStore(): bool
     {

@@ -394,8 +394,6 @@ class Batch implements Arrayable, JsonSerializable
 
     /**
      * Determine if this is the first job processed in the batch.
-     *
-     * @return bool
      */
     protected function isFirstJobProcessed(UpdatedBatchJobCounts $counts): bool
     {
@@ -433,7 +431,6 @@ class Batch implements Arrayable, JsonSerializable
     /**
      * Cancel the batch.
      *
-     * @param  \Throwable|null  $exception
      * @return void
      */
     public function cancel(?Throwable $exception = null)

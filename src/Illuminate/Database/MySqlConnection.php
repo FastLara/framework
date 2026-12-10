@@ -124,7 +124,6 @@ class MySqlConnection extends Connection
     /**
      * Determine if the given database exception was caused by a unique constraint violation.
      *
-     * @param  \Exception  $exception
      * @return bool
      */
     protected function isUniqueConstraintError(Exception $exception)
@@ -135,7 +134,6 @@ class MySqlConnection extends Connection
     /**
      * Extract the index that caused a unique constraint violation.
      *
-     * @param  Exception  $exception
      * @return array{index: string|null, columns: list<string>}
      */
     protected function parseUniqueConstraintViolation(Exception $exception): array
@@ -181,8 +179,6 @@ class MySqlConnection extends Connection
 
     /**
      * Get the server version for the connection.
-     *
-     * @return string
      */
     public function getServerVersion(): string
     {
@@ -230,8 +226,6 @@ class MySqlConnection extends Connection
     /**
      * Determine if the given commit ID has been applied.
      *
-     * @param  string  $value
-     * @param  int  $wait
      * @return bool
      */
     public function hasCommitId(string $value, int $wait = 0)
@@ -280,8 +274,6 @@ class MySqlConnection extends Connection
     /**
      * Get the schema state for the connection.
      *
-     * @param  \Illuminate\Filesystem\Filesystem|null  $files
-     * @param  callable|null  $processFactory
      * @return \Illuminate\Database\Schema\MySqlSchemaState
      */
     public function getSchemaState(?Filesystem $files = null, ?callable $processFactory = null)

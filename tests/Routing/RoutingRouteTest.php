@@ -1306,7 +1306,7 @@ class RoutingRouteTest extends TestCase
         $this->assertTrue($router->uses(['*BarController*', '*FooController*'], '*RouteTestControllerStub*'));
         $this->assertFalse($router->uses(['*BarController*', '*FooController*']));
 
-        $this->assertEquals($router->currentRouteAction(), RouteTestControllerStub::class.'@index');
+        $this->assertEquals(RouteTestControllerStub::class.'@index', $router->currentRouteAction());
         $this->assertTrue($router->currentRouteUses(RouteTestControllerStub::class.'@index'));
     }
 
@@ -2515,7 +2515,7 @@ class RouteTestControllerMiddleware
     {
         $_SERVER['route.test.controller.middleware'] = true;
         $response = $next($request);
-        $_SERVER['route.test.controller.middleware.class'] = get_class($response);
+        $_SERVER['route.test.controller.middleware.class'] = $response::class;
 
         return $response;
     }
@@ -2757,7 +2757,7 @@ class RoutingTestTeamWithoutUserModel extends RoutingTestTeamModel
 
 class ActionStub
 {
-    public function __invoke()
+    public function __invoke(): string
     {
         return 'hello';
     }
