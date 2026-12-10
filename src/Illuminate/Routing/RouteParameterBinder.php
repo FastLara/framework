@@ -86,11 +86,16 @@ class RouteParameterBinder
             return [];
         }
 
-        $parameters = array_intersect_key($matches, array_flip($parameterNames));
+        $parameterKeys = array_flip($parameterNames);
+        $parameters = [];
 
-        return array_filter($parameters, function ($value) {
-            return is_string($value) && $value !== '';
-        });
+        foreach ($matches as $name => $value) {
+            if (isset($parameterKeys[$name]) && is_string($value) && $value !== '') {
+                $parameters[$name] = $value;
+            }
+        }
+
+        return $parameters;
     }
 
     /**

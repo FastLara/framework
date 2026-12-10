@@ -228,7 +228,14 @@ trait LoadsJoinedRelations
         // The positional result has already validated integer keys and
         // uniqueness. For stock models, attach the shared related instances
         // directly instead of rebuilding their dictionary through accessors.
+        $modelForeignCast = $model->getCasts()[$foreignKey] ?? null;
+        $relatedOwnerCast = $related->getCasts()[$ownerKey] ?? null;
+
         if ($relatedModels::class === Collection::class &&
+            strtolower(str_replace(['_', '-', ' '], '', $foreignKey)) !== 'usefactory' &&
+            strtolower(str_replace(['_', '-', ' '], '', $ownerKey)) !== 'usefactory' &&
+            ($modelForeignCast === null || in_array($modelForeignCast, ['int', 'integer'], true)) &&
+            ($relatedOwnerCast === null || in_array($relatedOwnerCast, ['int', 'integer'], true)) &&
             ! $model instanceof ShouldBroadcast && ! $related instanceof ShouldBroadcast &&
             ! property_exists($model, $foreignKey) && ! property_exists($related, $ownerKey) &&
             ! in_array($foreignKey, [$model::CREATED_AT, $model::UPDATED_AT], true) &&
@@ -366,9 +373,13 @@ trait LoadsJoinedRelations
 
     private function canJoinModel(Model $model): bool
     {
+        $keyCast = $model->getCasts()[$model->getKeyName()] ?? null;
+        $mutators = $model->getMutatedAttributes();
+
         return Model::canUseScalarBatchHydration($model) && $model->getIncrementing() &&
             in_array($model->getKeyType(), ['int', 'integer'], true) &&
-            $model->getMutatedAttributes() === [];
+            ($keyCast === null || in_array($keyCast, ['int', 'integer'], true)) &&
+            ($mutators === [] || $mutators === ['use_factory'] || $mutators === ['useFactory']);
     }
 
     private function isJoinIdentifier($value): bool

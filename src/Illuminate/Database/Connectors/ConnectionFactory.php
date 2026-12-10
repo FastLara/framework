@@ -38,8 +38,14 @@ class ConnectionFactory
     /** @internal */
     public function canUseManagedReadStatements(): bool
     {
-        return $this::class === self::class && ! $this->container->bound('db.connector.mysql') &&
-            Connection::getResolver('mysql') === null;
+        return $this->canUseManagedReadStatementsForDriver('mysql');
+    }
+
+    /** @internal */
+    public function canUseManagedReadStatementsForDriver(string $driver): bool
+    {
+        return $this::class === self::class && ! $this->container->bound('db.connector.'.$driver) &&
+            Connection::getResolver($driver) === null;
     }
 
     /**

@@ -19,6 +19,7 @@ use Illuminate\Database\Query\Grammars\Grammar;
 use Illuminate\Database\Query\Processors\Processor;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Builder;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Testing\Fakes\EventFake;
 use JMac\Testing\Double;
@@ -173,6 +174,32 @@ class DatabaseConnectionTest extends TestCase
         $this->assertSame('foo', $log[0]['query']);
         $this->assertEquals(['bar'], $log[0]['bindings']);
         $this->assertIsNumeric($log[0]['time']);
+    }
+
+    public function testWritesDoNotInvokeCustomSelectPdoHook()
+    {
+        $connection = new class(new PDO('sqlite::memory:')) extends SQLiteConnection
+        {
+            public int $selectCalls = 0;
+
+            protected function getPdoForSelect($useReadPdo = true)
+            {
+                $this->selectCalls++;
+
+                return parent::getPdoForSelect($useReadPdo);
+            }
+
+            public function selectManagedRows(string $query, array $bindings, array $integerInValues = []): array
+            {
+                return parent::selectManagedRows($query, $bindings, $integerInValues);
+            }
+        };
+
+        $this->assertTrue($connection->statement('create table items (id integer)'));
+        $this->assertSame(1, $connection->affectingStatement('insert into items values (1)'));
+        $this->assertSame(0, $connection->selectCalls);
+        $this->assertSame(1, $connection->selectOne('select id from items')->id);
+        $this->assertSame(1, $connection->selectCalls);
     }
 
     public function testAffectingStatementProperlyCallsPDO()
@@ -712,6 +739,32 @@ class DatabaseConnectionTest extends TestCase
         $connection->setEventDispatcher($events);
         $connection->logQuery('foo', [], null);
         $events->assertDispatched(QueryExecuted::class);
+    }
+
+    public function testUnobservedQueryLoggingPreservesDurationAndLateListeners()
+    {
+        $connection = new MySqlConnection(fn () => null);
+        $events = new Dispatcher;
+        $connection->setEventDispatcher($events);
+
+        $connection->logQuery('select 1', [], 1);
+        $connection->logQuery('select 2', [], 2);
+        $this->assertEquals(3, $connection->totalQueryDuration());
+
+        $queries = [];
+        $events->defer(function () use ($connection, $events, &$queries) {
+            $connection->logQuery('select 3', [], 3);
+            $events->listen(QueryExecuted::class, function (QueryExecuted $event) use (&$queries) {
+                $queries[] = $event->sql;
+            });
+        });
+
+        $connection->enableQueryLog();
+        $connection->logQuery('select 4', [], 4);
+
+        $this->assertSame(['select 3', 'select 4'], $queries);
+        $this->assertEquals(10, $connection->totalQueryDuration());
+        $this->assertSame('select 4', $connection->getQueryLog()[0]['query']);
     }
 
     #[AllowMockObjectsWithoutExpectations]

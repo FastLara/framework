@@ -47,6 +47,22 @@ class FoundationApplicationTest extends TestCase
         $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
     }
 
+    public function testFirstMatchingProviderPreservesRegistrationOrder()
+    {
+        $app = new Application;
+        $first = new class($app) extends ApplicationBasicServiceProviderStub
+        {
+        };
+        $second = new ApplicationBasicServiceProviderStub($app);
+
+        $app->register($first);
+        $app->register($second);
+
+        $this->assertSame($first, $app->getFirstMatchingProvider(ApplicationBasicServiceProviderStub::class));
+        $this->assertSame($second, $app->getProvider(ApplicationBasicServiceProviderStub::class));
+        $this->assertNull($app->getFirstMatchingProvider(ApplicationDeferredServiceProviderStub::class));
+    }
+
     public function testClassesAreBoundWhenServiceProviderIsRegistered()
     {
         $app = new Application;

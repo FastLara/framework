@@ -48,6 +48,7 @@ use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as BaseBuilder;
 use Illuminate\Database\Query\Grammars\Grammar;
 use Illuminate\Database\Query\Processors\Processor;
@@ -247,7 +248,7 @@ class DatabaseEloquentModelTest extends TestCase
         };
         $cast = new class extends Model
         {
-            protected $casts = ['id' => 'string'];
+            protected $casts = ['payload' => 'array'];
         };
 
         $this->assertNull(Model::hydrateScalarBatch($custom, $rows));
@@ -424,6 +425,344 @@ class DatabaseEloquentModelTest extends TestCase
         } finally {
             Date::useDefault();
             date_default_timezone_set($timezone);
+        }
+    }
+
+    public function testScalarBatchHydrationAndSerializationSupportHasFactorySoftDeletesAndScalarCasts()
+    {
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        Date::useDefault();
+        Date::getFacadeRoot();
+        $dispatcher = Model::getEventDispatcher();
+        Model::unsetEventDispatcher();
+
+        $connection = $this->useInMemoryConnection();
+
+        try {
+            $articleTemplate = new class extends Model
+            {
+                use HasFactory, SoftDeletes;
+
+                protected $table = 'articles';
+
+                protected $hidden = ['secret'];
+
+                protected $casts = [
+                    'views' => 'int',
+                    'rank' => 'integer',
+                    'rating' => 'float',
+                    'weight' => 'real',
+                    'delta' => 'double',
+                    'is_published' => 'bool',
+                    'is_featured' => 'boolean',
+                    'code' => 'string',
+                    'published_at' => 'datetime',
+                    'archived_at' => 'immutable_datetime',
+                ];
+            };
+
+            $authorTemplate = new class extends Model
+            {
+                use HasFactory;
+
+                protected $table = 'authors';
+
+                protected $casts = [
+                    'is_verified' => 'boolean',
+                ];
+            };
+
+            $rows = [
+                [
+                    'id' => '1',
+                    'title' => 'First',
+                    'secret' => 'hidden-1',
+                    'views' => '42',
+                    'rank' => '3',
+                    'rating' => '4.5',
+                    'weight' => 'Infinity',
+                    'delta' => '-Infinity',
+                    'is_published' => 1,
+                    'is_featured' => 0,
+                    'code' => 9001,
+                    'published_at' => '2026-01-15 10:20:30',
+                    'archived_at' => '2026-01-16 08:00:00',
+                    'deleted_at' => null,
+                    'created_at' => '2026-01-01 00:00:00',
+                    'updated_at' => '2026-01-02 00:00:00',
+                ],
+                [
+                    'id' => '2',
+                    'title' => 'Second',
+                    'secret' => 'hidden-2',
+                    'views' => null,
+                    'rank' => '7',
+                    'rating' => null,
+                    'weight' => '1.25',
+                    'delta' => '2.5',
+                    'is_published' => 0,
+                    'is_featured' => null,
+                    'code' => null,
+                    'published_at' => null,
+                    'archived_at' => null,
+                    'deleted_at' => '2026-02-01 12:00:00',
+                    'created_at' => '2026-01-03 00:00:00',
+                    'updated_at' => '2026-01-04 00:00:00',
+                ],
+            ];
+
+            $hydrated = Model::hydrateScalarBatch($articleTemplate, $rows);
+            $this->assertNotNull($hydrated);
+            $this->assertCount(2, $hydrated);
+
+            $expectedModels = array_map(fn ($row) => $articleTemplate->newFromBuilder($row), $rows);
+            $author = $authorTemplate->newFromBuilder([
+                'id' => '10',
+                'name' => 'Ada',
+                'is_verified' => 1,
+                'created_at' => '2025-12-01 00:00:00',
+                'updated_at' => '2025-12-02 00:00:00',
+            ]);
+
+            foreach ($hydrated as $index => $model) {
+                $this->assertSame($expectedModels[$index]->getAttributes(), $model->getAttributes());
+                $this->assertSame($expectedModels[$index]->getRawOriginal(), $model->getRawOriginal());
+                $this->assertSame($expectedModels[$index]->getCasts(), $model->getCasts());
+                $this->assertTrue($model->exists);
+                $this->assertFalse($model->isDirty());
+                $model->setRelation('author', $author);
+                $expectedModels[$index]->setRelation('author', $author);
+            }
+
+            // Verify fast-path attribute reads match cast semantics across all scalar/date types.
+            $this->assertSame(1, $hydrated[0]->id);
+            $this->assertSame(42, $hydrated[0]->views);
+            $this->assertSame(3, $hydrated[0]->rank);
+            $this->assertSame(4.5, $hydrated[0]->rating);
+            $this->assertSame(INF, $hydrated[0]->weight);
+            $this->assertSame(-INF, $hydrated[0]->delta);
+            $this->assertTrue($hydrated[0]->is_published);
+            $this->assertFalse($hydrated[0]->is_featured);
+            $this->assertSame('9001', $hydrated[0]->code);
+            $this->assertInstanceOf(Carbon::class, $hydrated[0]->published_at);
+            $this->assertInstanceOf(CarbonImmutable::class, $hydrated[0]->archived_at);
+            $this->assertNull($hydrated[0]->deleted_at);
+            $this->assertNull($hydrated[1]->views);
+            $this->assertNull($hydrated[1]->is_featured);
+            $this->assertNull($hydrated[1]->code);
+            $this->assertInstanceOf(Carbon::class, $hydrated[1]->deleted_at);
+
+            // Verify NaN float cast on both getAttribute and serialization.
+            $nanModel = clone $hydrated[0];
+            $nanModel->setRawAttributes(array_merge($hydrated[0]->getAttributes(), ['rating' => 'NaN']));
+            $this->assertNan($nanModel->rating);
+            $this->assertNan($nanModel->attributesToArray()['rating']);
+
+            // Verify batch serialization matches standard per-model serialization on default connection (connection === null).
+            $serialized = Model::serializeScalarCollection($hydrated);
+            $this->assertNotNull($serialized);
+            $expectedSerialized = array_map(
+                fn ($m) => array_merge($m->attributesToArray(), $m->relationsToArray()),
+                $expectedModels
+            );
+            $this->assertSame($expectedSerialized, $serialized);
+            $this->assertArrayNotHasKey('secret', $serialized[0]);
+            $this->assertSame('2026-01-15T10:20:30.000000Z', $serialized[0]['published_at']);
+            $this->assertSame('2026-01-16T08:00:00.000000Z', $serialized[0]['archived_at']);
+            $this->assertSame('2026-02-01T12:00:00.000000Z', $serialized[1]['deleted_at']);
+            $this->assertTrue($serialized[0]['author']['is_verified']);
+
+            // Verify dynamic cast override on primary key and independent dirty tracking.
+            $hydrated[0]->mergeCasts(['id' => 'string']);
+            $this->assertSame('1', $hydrated[0]->id);
+            $this->assertSame('1', $hydrated[0]->attributesToArray()['id']);
+
+            $hydrated[0]->title = 'Updated';
+            $this->assertTrue($hydrated[0]->isDirty('title'));
+            $this->assertSame('First', $hydrated[0]->getRawOriginal('title'));
+            $this->assertFalse($hydrated[1]->isDirty());
+            $this->assertSame('Second', $hydrated[1]->title);
+        } finally {
+            Date::useDefault();
+            date_default_timezone_set($timezone);
+            $dispatcher ? Model::setEventDispatcher($dispatcher) : Model::unsetEventDispatcher();
+            unset($connection);
+        }
+    }
+
+    public function testReadingScalarAttributeDoesNotInvokeUnrelatedAccessor()
+    {
+        $model = new class extends Model
+        {
+            use HasFactory;
+
+            public $timestamps = false;
+
+            public int $accessorCalls = 0;
+
+            protected function title(): Attribute
+            {
+                $this->accessorCalls++;
+
+                return Attribute::get(fn ($value) => strtoupper($value));
+            }
+        };
+
+        $model->setRawAttributes(['id' => 1, 'title' => 'hello']);
+
+        $this->assertSame(1, $model->id);
+        $this->assertSame(0, $model->accessorCalls);
+        $this->assertSame('HELLO', $model->title);
+        $this->assertGreaterThan(0, $model->accessorCalls);
+    }
+
+    public function testScalarAttributeReadPreservesCaseInsensitiveLegacyAccessors()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+
+            protected $casts = ['score' => 'int'];
+
+            public function getscoreattribute($value)
+            {
+                return (int) $value * 2;
+            }
+        };
+
+        $model->setRawAttributes(['score' => '3']);
+
+        $this->assertSame(6, $model->score);
+        $this->assertSame(6, $model->score);
+    }
+
+    public function testScalarFastPathsFallBackForCustomCastsAccessorsTraitsObserversAndPropertyHooks()
+    {
+        $dispatcher = Model::getEventDispatcher();
+        Model::unsetEventDispatcher();
+
+        try {
+            $rows = [['id' => 1, 'title' => 'hello', 'score' => '10'], ['id' => 2, 'title' => 'world', 'score' => '20']];
+
+            // Custom CastsAttributes class must fall back on hydration, attribute read, and serialization.
+            $withCustomCast = new class extends Model
+            {
+                public $timestamps = false;
+            };
+            $withCustomCast->mergeCasts(['title' => EloquentModelScalarCustomCast::class]);
+            $this->assertNull(Model::hydrateScalarBatch($withCustomCast, $rows));
+            $withCustomCast->setRawAttributes($rows[0]);
+            $this->assertSame('cast:hello', $withCustomCast->title);
+            $this->assertSame('cast:hello', $withCustomCast->toArray()['title']);
+
+            // Unsupported built-in casts (decimal:2, datetime:Y-m-d) must fall back cleanly.
+            foreach (['decimal:2', 'datetime:Y-m-d'] as $unsupported) {
+                $m = new class extends Model
+                {
+                    public $timestamps = false;
+                };
+                $m->mergeCasts(['score' => $unsupported]);
+                $this->assertNull(Model::hydrateScalarBatch($m, $rows));
+            }
+
+            // Legacy get*Attribute accessor and PHP 8 Attribute accessor must still run.
+            $legacyAccessor = new class extends Model
+            {
+                use HasFactory;
+
+                public $timestamps = false;
+
+                public function getTitleAttribute($value)
+                {
+                    return strtoupper((string) $value);
+                }
+            };
+            $legacyAccessor->setRawAttributes($rows[0]);
+            $this->assertSame('HELLO', $legacyAccessor->title);
+            $this->assertSame('HELLO', $legacyAccessor->toArray()['title']);
+
+            $attributeAccessor = new class extends Model
+            {
+                use HasFactory;
+
+                public $timestamps = false;
+
+                protected function title(): Attribute
+                {
+                    return Attribute::make(
+                        get: fn ($value) => 'attr:'.$value,
+                    );
+                }
+            };
+            $attributeAccessor->setRawAttributes($rows[0]);
+            $this->assertSame('attr:hello', $attributeAccessor->title);
+            $this->assertSame('attr:hello', $attributeAccessor->toArray()['title']);
+
+            // A HasFactory model with a column literally named use_factory must not bypass HasFactory's mutator check.
+            $hasFactoryWithUseFactoryColumn = new class extends Model
+            {
+                use HasFactory;
+
+                public $timestamps = false;
+            };
+            $hasFactoryWithUseFactoryColumn->setRawAttributes(['id' => 1, 'use_factory' => 'raw']);
+            $this->assertNull($hasFactoryWithUseFactoryColumn->use_factory);
+            $this->assertNull($hasFactoryWithUseFactoryColumn->toArray()['use_factory']);
+
+            // Custom fromFloat override must fall back cleanly.
+            $customFloat = new class extends Model
+            {
+                public $timestamps = false;
+
+                protected $casts = ['score' => 'float'];
+
+                public function fromFloat($value)
+                {
+                    return ((float) $value) * 2.0;
+                }
+            };
+            $this->assertNull(Model::hydrateScalarBatch($customFloat, $rows));
+            $customFloat->setRawAttributes($rows[0]);
+            $this->assertSame(20.0, $customFloat->score);
+            $this->assertSame(20.0, $customFloat->toArray()['score']);
+
+            // Custom trait with initialize* hook must fall back on scalar batch hydration.
+            $withInitTrait = new EloquentModelScalarTestWithInitTrait;
+            $this->assertNull(Model::hydrateScalarBatch($withInitTrait, $rows));
+
+            // Observer / retrieved listener must disable scalar batch hydration and still receive events.
+            $observed = new class extends Model
+            {
+                use HasFactory, SoftDeletes;
+
+                public $timestamps = false;
+            };
+            $events = new EventDispatcher;
+            Model::setEventDispatcher($events);
+            $retrievedIds = [];
+            $events->listen('eloquent.retrieved: '.$observed::class, function ($model) use (&$retrievedIds) {
+                $retrievedIds[] = $model->id;
+            });
+            $this->assertNull(Model::hydrateScalarBatch($observed, $rows));
+            $this->assertSame([1, 2], $observed->newQuery()->hydrate($rows)->modelKeys());
+            $this->assertSame([1, 2], $retrievedIds);
+
+            // PHP 8.4 property hooks must disable scalar hydration and scalar serialization.
+            if (PHP_VERSION_ID >= 80400) {
+                $hooked = eval('return new class extends \\Illuminate\\Database\\Eloquent\\Model {
+                    public $timestamps = false;
+                    protected $casts = [\'score\' => \'int\'] {
+                        get => $this->casts;
+                        set => $this->casts = $value;
+                    }
+                };');
+                $this->assertNull(Model::hydrateScalarBatch($hooked, $rows));
+                $hooked->setRawAttributes($rows[0]);
+                $this->assertSame(10, $hooked->toArray()['score']);
+            }
+        } finally {
+            $dispatcher ? Model::setEventDispatcher($dispatcher) : Model::unsetEventDispatcher();
         }
     }
 
@@ -3134,6 +3473,42 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayHasKey('foo', $model->getCasts());
     }
 
+    public function testHydratedModelsKeepIndependentCastMaps()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean'];
+        };
+
+        $first = $model->newFromBuilder(['id' => 1, 'active' => 1]);
+        $second = $model->newFromBuilder(['id' => 2, 'active' => 1]);
+        $first->mergeCasts(['active' => 'integer']);
+
+        $this->assertSame(1, $first->active);
+        $this->assertTrue($second->active);
+        $this->assertSame('boolean', $model->getCasts()['active']);
+    }
+
+    public function testMergeCastsPreservesNumericKeysAndIncomingReferences()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean'];
+        };
+
+        $cast = 'boolean';
+        $model->mergeCasts(['active' => &$cast]);
+        $cast = 'integer';
+
+        $this->assertSame('integer', $model->getCasts()['active']);
+
+        $model->mergeCasts(['string']);
+        $model->mergeCasts(['active' => &$cast, 'string']);
+
+        $this->assertSame('string', $model->getCasts()[0]);
+        $this->assertSame('string', $model->getCasts()[1]);
+    }
+
     public function testMergeCastsMergesCastsUsingArrays()
     {
         $model = new EloquentModelCastingStub;
@@ -5022,5 +5397,33 @@ class GuardedAttributeTestModel extends Model
         return Attribute::make(
             set: fn ($value) => ['role' => (string) $value]
         );
+    }
+}
+
+trait EloquentModelScalarInitTrait
+{
+    public function initializeEloquentModelScalarInitTrait(): void
+    {
+        $this->casts['extra'] = 'int';
+    }
+}
+
+class EloquentModelScalarTestWithInitTrait extends Model
+{
+    use EloquentModelScalarInitTrait;
+
+    public $timestamps = false;
+}
+
+class EloquentModelScalarCustomCast implements CastsAttributes
+{
+    public function get(Model $model, string $key, mixed $value, array $attributes): mixed
+    {
+        return 'cast:'.$value;
+    }
+
+    public function set(Model $model, string $key, mixed $value, array $attributes): mixed
+    {
+        return $value;
     }
 }

@@ -620,6 +620,36 @@ class EventsDispatcherTest extends TestCase
         TestListener::$counter = 0;
     }
 
+    public function testDirectDispatchCachesArrayTupleListenersAndInvalidatesUnobservedStringFastExit()
+    {
+        TestListener::$counter = 0;
+        $d = new Dispatcher;
+
+        // Unobserved string events return [] (or null when halting).
+        $this->assertSame([], $d->dispatch('unobserved.event', ['a', 'b']));
+        $this->assertNull($d->until('unobserved.event', ['a', 'b']));
+
+        // Registering a listener immediately invalidates the unobserved fast exit.
+        $received = [];
+        $d->listen('unobserved.event', function ($first, $second) use (&$received) {
+            $received[] = [$first, $second];
+
+            return 'ok';
+        });
+
+        // Both list payloads and associative payloads deliver positional arguments identically.
+        $this->assertSame(['ok'], $d->dispatch('unobserved.event', ['x', 'y']));
+        $this->assertSame(['ok'], $d->dispatch('unobserved.event', ['second' => 'a', 'first' => 'b']));
+        $this->assertSame([['x', 'y'], ['a', 'b']], $received);
+
+        // [class, method] tuple listener executes cleanly across repeated dispatches.
+        $d->listen('tuple.event', [TestListener::class, 'handle']);
+        $d->dispatch('tuple.event');
+        $d->dispatch('tuple.event');
+        $this->assertSame(2, TestListener::$counter);
+        TestListener::$counter = 0;
+    }
+
     public function testGetListeners()
     {
         $d = new Dispatcher;

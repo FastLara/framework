@@ -207,21 +207,27 @@ class Pipeline implements PipelineContract
                         // execute the pipe function giving in the parameters that are required.
                         $pipe = $this->getContainer()->make($name);
 
-                        $parameters = $parameters === []
-                            ? [$passable, $stack]
-                            : array_merge([$passable, $stack], $parameters);
+                        if ($parameters === []) {
+                            $carry = method_exists($pipe, $this->method)
+                                ? $pipe->{$this->method}($passable, $stack)
+                                : $pipe($passable, $stack);
+                        } else {
+                            $carry = method_exists($pipe, $this->method)
+                                ? $pipe->{$this->method}($passable, $stack, ...$parameters)
+                                : $pipe($passable, $stack, ...$parameters);
+                        }
+
+                        return $this->handleCarry($carry);
                     } else {
                         // If the pipe is already an object we'll just make a callable and pass it to
                         // the pipe as-is. There is no need to do any extra parsing and formatting
                         // since the object we're given was already a fully instantiated object.
-                        $parameters = [$passable, $stack];
+                        $carry = method_exists($pipe, $this->method)
+                            ? $pipe->{$this->method}($passable, $stack)
+                            : $pipe($passable, $stack);
+
+                        return $this->handleCarry($carry);
                     }
-
-                    $carry = method_exists($pipe, $this->method)
-                        ? $pipe->{$this->method}(...$parameters)
-                        : $pipe(...$parameters);
-
-                    return $this->handleCarry($carry);
                 } catch (Throwable $e) {
                     return $this->handleException($passable, $e);
                 }
@@ -237,8 +243,14 @@ class Pipeline implements PipelineContract
      */
     protected function parsePipeString($pipe)
     {
-        if (is_string($pipe) && ! str_contains($pipe, ':')) {
-            return [$pipe, []];
+        if (is_string($pipe)) {
+            if (! str_contains($pipe, ':')) {
+                return [$pipe, []];
+            }
+
+            [$name, $parameters] = explode(':', $pipe, 2);
+
+            return [$name, explode(',', $parameters)];
         }
 
         [$name, $parameters] = array_pad(explode(':', $pipe, 2), 2, null);

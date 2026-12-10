@@ -61,6 +61,20 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertInstanceOf(PDO::class, $this->db->getConnection('url')->getReadPdo());
     }
 
+    public function testCustomFactoryCanOverrideExistingManagedReadMethodSignature()
+    {
+        $factory = new class(new Container) extends ConnectionFactory
+        {
+            public function canUseManagedReadStatements(): bool
+            {
+                return false;
+            }
+        };
+
+        $this->assertFalse($factory->canUseManagedReadStatements());
+        $this->assertFalse($factory->canUseManagedReadStatementsForDriver('sqlite'));
+    }
+
     public function testConnectionFromUrlHasProperConfig()
     {
         $this->db->addConnection([

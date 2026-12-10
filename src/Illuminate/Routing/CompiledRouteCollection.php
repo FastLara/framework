@@ -71,6 +71,11 @@ class CompiledRouteCollection extends AbstractRouteCollection
     protected $routeNameByAction;
 
     /**
+     * Cached URL matcher instance reused for standard requests.
+     */
+    private ?CompiledUrlMatcher $matcher = null;
+
+    /**
      * Create a new CompiledRouteCollection instance.
      *
      * @param  array  $compiled
@@ -129,20 +134,25 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function match(Request $request)
     {
+        // Preserve Symfony's request duplication and normalization semantics.
         $trimmedRequest = $this->requestWithoutTrailingSlash($request);
-        $context = new RequestContext;
+        $standardRequest = $trimmedRequest::class === Request::class &&
+            $trimmedRequest->server::class === \Symfony\Component\HttpFoundation\ServerBag::class &&
+            $trimmedRequest->headers::class === \Symfony\Component\HttpFoundation\HeaderBag::class &&
+            $trimmedRequest->request::class === \Symfony\Component\HttpFoundation\InputBag::class &&
+            $trimmedRequest->query::class === \Symfony\Component\HttpFoundation\InputBag::class;
 
-        // matchRequest() initializes its own context from the request. A
-        // standard request does not need the same initialization twice.
-        if ($trimmedRequest::class !== Request::class ||
-            $trimmedRequest->server::class !== \Symfony\Component\HttpFoundation\ServerBag::class ||
-            $trimmedRequest->headers::class !== \Symfony\Component\HttpFoundation\HeaderBag::class ||
-            $trimmedRequest->request::class !== \Symfony\Component\HttpFoundation\InputBag::class ||
-            $trimmedRequest->query::class !== \Symfony\Component\HttpFoundation\InputBag::class) {
-            $context->fromRequest($trimmedRequest);
+        if ($this::class === self::class && $standardRequest && ($this->compiled[4] ?? null) === null) {
+            $matcher = $this->matcher ??= new CompiledUrlMatcher($this->compiled, new RequestContext);
+        } else {
+            $context = new RequestContext;
+
+            if (! $standardRequest) {
+                $context->fromRequest($trimmedRequest);
+            }
+
+            $matcher = new CompiledUrlMatcher($this->compiled, $context);
         }
-
-        $matcher = new CompiledUrlMatcher($this->compiled, $context);
 
         $route = null;
 
@@ -151,14 +161,16 @@ class CompiledRouteCollection extends AbstractRouteCollection
                 $route = $this->getByName($result['_route']);
             }
         } catch (ResourceNotFoundException|MethodNotAllowedException) {
-            try {
-                return $this->routes->match($request);
-            } catch (NotFoundHttpException) {
-                //
+            if ($this::class !== self::class || $this->routes->count() > 0) {
+                try {
+                    return $this->routes->match($request);
+                } catch (NotFoundHttpException) {
+                    //
+                }
             }
         }
 
-        if ($route && $route->isFallback) {
+        if ($route && $route->isFallback && ($this::class !== self::class || $this->routes->count() > 0)) {
             try {
                 $dynamicRoute = $this->routes->match($request);
 
