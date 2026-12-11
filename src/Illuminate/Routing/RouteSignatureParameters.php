@@ -11,6 +11,8 @@ class RouteSignatureParameters
 {
     /**
      * Verified controller methods that have no declared parameters.
+     *
+     * @var array<string, true>
      */
     private static array $emptyControllerSignatures = [];
 
