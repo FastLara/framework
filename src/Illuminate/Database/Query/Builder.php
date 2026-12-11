@@ -5178,7 +5178,13 @@ class Builder implements BuilderContract
         return $this;
     }
 
-    /** @internal */
+    /**
+     * Determine if the query is a plain, unconstrained select that can be merged into a join.
+     *
+     * @return bool
+     *
+     * @internal
+     */
     public function canUseJoinedHydration(): bool
     {
         return $this->hasPlainSelectShape() && $this->wheres === [] && $this->getBindings() === [];

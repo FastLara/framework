@@ -33,7 +33,13 @@ class ConnectionFactory
         $this->container = $container;
     }
 
-    /** @internal */
+    /**
+     * Determine if connections made by this factory can use managed read statements.
+     *
+     * @return bool
+     *
+     * @internal
+     */
     public function canUseManagedReadStatements(): bool
     {
         return $this->canUseManagedReadStatementsForDriver('mysql');
