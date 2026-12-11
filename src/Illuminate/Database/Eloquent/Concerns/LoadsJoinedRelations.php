@@ -57,6 +57,11 @@ trait LoadsJoinedRelations
     /**
      * Fold an ordinary page count into an already eligible joined read.
      * Empty pages and ambiguous results retain the original pagination path.
+     *
+     * @param  mixed  $perPage
+     * @param  array|string  $columns
+     * @param  mixed  $page
+     * @return array{\Illuminate\Database\Eloquent\Collection, int}|null
      */
     private function getJoinedPage($perPage, $columns, $page): ?array
     {
@@ -93,6 +98,9 @@ trait LoadsJoinedRelations
     /**
      * Join verified, unconstrained belongs-to relations on simple
      * ordered reads. The original query is never modified.
+     *
+     * @param  array|string  $columns
+     * @return array<int, \Illuminate\Database\Eloquent\Model>|null
      */
     private function getJoinedModels($columns, ?Relation &$relation, bool $withTotal = false, ?int &$total = null): ?array
     {
@@ -255,6 +263,9 @@ trait LoadsJoinedRelations
 
     /**
      * Materialize each projected row only when its model is created.
+     *
+     * @param  list<list<mixed>>  $rows
+     * @param  list<string>  $columns
      */
     private function hydrateJoinedRows(array $rows, array $columns, int $offset): Collection
     {
@@ -382,6 +393,9 @@ trait LoadsJoinedRelations
             ($mutators === [] || $mutators === ['use_factory'] || $mutators === ['useFactory']);
     }
 
+    /**
+     * @param  mixed  $value
+     */
     private function isJoinIdentifier($value): bool
     {
         return is_string($value) && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $value) === 1;
@@ -390,6 +404,9 @@ trait LoadsJoinedRelations
     /**
      * Split positional columns in their original order and reject ambiguous
      * joins before hydrating any models.
+     *
+     * @param  array{list<string>, list<list<mixed>>}  $result
+     * @return array{list<list<mixed>>, array<int, list<mixed>>, list<string>, list<string>, int, int}|null
      */
     private function splitJoinedRows(array $result, string $key, string $foreignKey, string $ownerKey, bool $withTotal = false, ?int &$total = null): ?array
     {

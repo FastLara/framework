@@ -51,6 +51,8 @@ trait PreventsCircularRecursion
 
     /**
      * Guard the fixed model serialization call site without inspecting the call stack.
+     *
+     * @return array<string, mixed>
      */
     private function arrayWithRecursionGuard()
     {
