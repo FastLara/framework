@@ -193,6 +193,9 @@ class Container implements ArrayAccess, ContainerContract
      */
     private int $resolutionCallbackRevision = 0;
 
+    /**
+     * The last resolution hook revision handed out to any container instance.
+     */
     private static int $nextResolutionCallbackRevision = 0;
 
     /**
@@ -1088,6 +1091,10 @@ class Container implements ArrayAccess, ContainerContract
         return true;
     }
 
+    /**
+     * Determine if the class can be built with "new" because it has no constructor,
+     * attributes, bindings or resolution hooks that the container would apply.
+     */
     private function canResolvePlainClass(string $abstract): bool
     {
         if (($this::class !== self::class && $this::class !== \Illuminate\Foundation\Application::class) ||
@@ -1119,6 +1126,9 @@ class Container implements ArrayAccess, ContainerContract
         return $plain && ! $this->plainClassHasResolutionHooks($abstract);
     }
 
+    /**
+     * Determine if the abstract has no alias, binding, instance, extender or contextual binding.
+     */
     private function canResolveUnboundClass(string $abstract): bool
     {
         return ($this::class === self::class || $this::class === \Illuminate\Foundation\Application::class) &&
@@ -1128,6 +1138,9 @@ class Container implements ArrayAccess, ContainerContract
             ($this::class !== \Illuminate\Foundation\Application::class || ! $this->isDeferredService($abstract));
     }
 
+    /**
+     * Record the bookkeeping a full resolution would have done for a plain class.
+     */
     private function markPlainClassResolved(string $abstract): void
     {
         $this->checkedForAttributeBindings[$abstract] = true;
@@ -1498,6 +1511,13 @@ class Container implements ArrayAccess, ContainerContract
     /**
      * Compile constructor parameter metadata and resolve each dependency
      * through the current container at execution time.
+     *
+     * Each step is a class dependency ("c"), a class dependency with a default ("o"),
+     * or a non-class parameter with a default ("d"). Returns false when the
+     * constructor needs the general resolution path.
+     *
+     * @param  \ReflectionParameter[]  $dependencies
+     * @return list<array{'c', string, string}|array{'o', string, string, \ReflectionParameter}|array{'d', string, \ReflectionParameter}>|false
      */
     private function compileConstructorPlan(ReflectionClass $reflection, array $dependencies): array|false
     {
