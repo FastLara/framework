@@ -5179,7 +5179,7 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Determine if the query is a plain, unconstrained select that can be merged into a join.
+     * Determine if the query is a plain select without where clauses or bindings.
      *
      * @return bool
      *

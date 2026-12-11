@@ -741,7 +741,7 @@ class Connection implements ConnectionInterface
     }
 
     /**
-     * Determine if the connection can read joined rows without observable side effects.
+     * Determine if the connection is eligible for joined row reads.
      *
      * @return bool
      *

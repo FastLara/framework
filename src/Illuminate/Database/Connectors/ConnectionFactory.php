@@ -34,7 +34,7 @@ class ConnectionFactory
     }
 
     /**
-     * Determine if connections made by this factory can use managed read statements.
+     * Determine if the factory uses the default MySQL connector and connection resolver.
      *
      * @return bool
      *
