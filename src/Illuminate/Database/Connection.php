@@ -505,7 +505,17 @@ class Connection implements ConnectionInterface
         return $this->selectManagedRowsWithIntegerOffset($query, $bindings, $integerInValues, 0);
     }
 
-    /** @internal */
+    /**
+     * Run a select statement through the managed read path, with the integer list starting at the given binding offset.
+     *
+     * @param  string  $query
+     * @param  array  $bindings
+     * @param  array<int, int>  $integerInValues
+     * @param  int  $integerInOffset
+     * @return array
+     *
+     * @internal
+     */
     public function selectManagedRowsWithIntegerOffset(string $query, array $bindings, array $integerInValues, int $integerInOffset): array
     {
         return $this->runManagedRead($query, $bindings, true, true,
