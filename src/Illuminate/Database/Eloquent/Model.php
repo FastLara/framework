@@ -1036,10 +1036,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Hydrate positional joined rows, reading the model's columns starting at the given offset.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $instance
      * @param  array<array-key, list<mixed>>  $items
      * @param  list<string>  $columns
-     * @param  int  $offset
      * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
      *
      * @internal
@@ -1117,9 +1115,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Determine if the given model can be hydrated through the scalar batch path.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $instance
-     * @return bool
-     *
      * @internal
      */
     public static function canUseScalarBatchHydration(self $instance): bool
@@ -1132,7 +1127,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Determine if the given model class initializes without application-specific hooks.
      *
      * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
-     * @return bool
      *
      * @internal
      */

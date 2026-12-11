@@ -215,8 +215,6 @@ class Dispatcher implements DispatcherContract
     /**
      * Determine if prepared statements can be reused without skipping a statement listener.
      *
-     * @return bool
-     *
      * @internal
      */
     public function canReuseUnobservedStatement(): bool

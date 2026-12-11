@@ -36,8 +36,6 @@ class ConnectionFactory
     /**
      * Determine if the factory uses the default MySQL connector and connection resolver.
      *
-     * @return bool
-     *
      * @internal
      */
     public function canUseManagedReadStatements(): bool
@@ -47,9 +45,6 @@ class ConnectionFactory
 
     /**
      * Determine if the factory uses the default connector and connection resolver for the given driver.
-     *
-     * @param  string  $driver
-     * @return bool
      *
      * @internal
      */

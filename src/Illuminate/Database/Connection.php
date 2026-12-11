@@ -493,10 +493,7 @@ class Connection implements ConnectionInterface
     /**
      * Run a select statement through the managed read path, reusing prepared statements when possible.
      *
-     * @param  string  $query
-     * @param  array  $bindings
      * @param  array<int, int>  $integerInValues
-     * @return array
      *
      * @internal
      */
@@ -508,11 +505,7 @@ class Connection implements ConnectionInterface
     /**
      * Run a select statement through the managed read path, with the integer list starting at the given binding offset.
      *
-     * @param  string  $query
-     * @param  array  $bindings
      * @param  array<int, int>  $integerInValues
-     * @param  int  $integerInOffset
-     * @return array
      *
      * @internal
      */
@@ -525,8 +518,6 @@ class Connection implements ConnectionInterface
     /**
      * Determine if select statements should reuse prepared statements.
      *
-     * @return bool
-     *
      * @internal
      */
     public function wantsPreparedReads(): bool
@@ -536,8 +527,6 @@ class Connection implements ConnectionInterface
 
     /**
      * Determine if joined eager loads should reuse prepared statements.
-     *
-     * @return bool
      *
      * @internal
      */
@@ -752,8 +741,6 @@ class Connection implements ConnectionInterface
 
     /**
      * Determine if the connection is eligible for joined row reads.
-     *
-     * @return bool
      *
      * @internal
      */

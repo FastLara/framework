@@ -87,8 +87,6 @@ class BelongsTo extends Relation
     /**
      * Determine if the relation can be eager loaded through a join.
      *
-     * @return bool
-     *
      * @internal
      */
     public function canUseJoinedHydration(): bool

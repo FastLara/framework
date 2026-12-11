@@ -5181,8 +5181,6 @@ class Builder implements BuilderContract
     /**
      * Determine if the query is a plain select without where clauses or bindings.
      *
-     * @return bool
-     *
      * @internal
      */
     public function canUseJoinedHydration(): bool
