@@ -38,6 +38,8 @@ class Route
 
     /**
      * Named controller methods with no middleware attributes of a given type.
+     *
+     * @var array<string, true>
      */
     private static array $controllerAttributeAbsences = [];
 

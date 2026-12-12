@@ -103,11 +103,15 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Cached priority orders for fully resolved, string-only middleware stacks.
+     *
+     * @var array<string, list<int>>
      */
     private array $sortedMiddlewareCache = [];
 
     /**
      * The most recently resolved string-only middleware stack and its configuration.
+     *
+     * @var array{input: array, aliases: array, groups: array, priority: array, result: array}|null
      */
     private ?array $resolvedMiddlewarePlan = null;
 
@@ -1005,6 +1009,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Identify a priority order using class names only, without middleware parameters.
+     *
+     * @return array{string, list<string>}|null
      */
     private function middlewareSortMetadata(array $middlewares): ?array
     {
@@ -1046,6 +1052,8 @@ class Router implements BindingRegistrar, RegistrarContract
 
     /**
      * Apply a cached priority order to the current middleware strings.
+     *
+     * @param  list<int>  $positions
      */
     private function applyMiddlewareOrder(array $middlewares, array $positions): array
     {
