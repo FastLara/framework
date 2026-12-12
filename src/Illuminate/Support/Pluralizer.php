@@ -2,6 +2,7 @@
 
 namespace Illuminate\Support;
 
+use Doctrine\Inflector\Inflector;
 use Doctrine\Inflector\InflectorFactory;
 
 class Pluralizer
@@ -12,6 +13,11 @@ class Pluralizer
      * @var \Doctrine\Inflector\Inflector|null
      */
     protected static $inflector;
+
+    /**
+     * The inflector initialized by the stock factory.
+     */
+    private static ?Inflector $defaultInflector = null;
 
     /**
      * The language that should be used by the inflector.
@@ -107,6 +113,10 @@ class Pluralizer
     {
         if (is_null(static::$inflector)) {
             static::$inflector = InflectorFactory::createForLanguage(static::$language)->build();
+
+            if (static::class === self::class && static::$language === 'english') {
+                self::$defaultInflector = static::$inflector;
+            }
         }
 
         return static::$inflector;
@@ -122,5 +132,36 @@ class Pluralizer
         static::$language = $language;
 
         static::$inflector = null;
+        self::$defaultInflector = null;
+    }
+
+    /**
+     * Pluralize a model basename under the default inflection context.
+     *
+     * @internal
+     */
+    public static function pluralizeModelName(string $name): string
+    {
+        static $names = [];
+
+        if (self::$language !== 'english' ||
+            self::$uncountable !== ['recommended', 'related'] ||
+            self::$inflector === null ||
+            self::$inflector !== self::$defaultInflector ||
+            mb_internal_encoding() !== 'UTF-8') {
+            return Str::pluralStudly($name);
+        }
+
+        if (isset($names[$name])) {
+            return $names[$name];
+        }
+
+        $plural = Str::pluralStudly($name);
+
+        if (count($names) < 256 && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $name)) {
+            $names[$name] = $plural;
+        }
+
+        return $plural;
     }
 }
