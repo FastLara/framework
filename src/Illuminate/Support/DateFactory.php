@@ -165,6 +165,8 @@ class DateFactory
 
     /**
      * Determine whether the default date creation handler is in use.
+     *
+     * @internal
      */
     public function usesDefaultHandler(): bool
     {

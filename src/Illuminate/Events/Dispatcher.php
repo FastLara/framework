@@ -212,7 +212,11 @@ class Dispatcher implements DispatcherContract
             ($this->directListenerPlans[$event] ?? null) === [];
     }
 
-    /** @internal */
+    /**
+     * Determine if prepared statements can be reused without skipping a statement listener.
+     *
+     * @internal
+     */
     public function canReuseUnobservedStatement(): bool
     {
         return $this::class === self::class && ! $this->deferringEvents &&

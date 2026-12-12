@@ -10,7 +10,6 @@ use Illuminate\Support\DateFactory;
  *
  * @method static mixed use(mixed $handler)
  * @method static void useDefault()
- * @method static bool usesDefaultHandler()
  * @method static void useCallable(callable $callable)
  * @method static void useClass(string $dateClass)
  * @method static void useFactory(object $factory)

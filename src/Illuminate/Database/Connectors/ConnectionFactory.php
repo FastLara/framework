@@ -33,13 +33,21 @@ class ConnectionFactory
         $this->container = $container;
     }
 
-    /** @internal */
+    /**
+     * Determine if the factory uses the default MySQL connector and connection resolver.
+     *
+     * @internal
+     */
     public function canUseManagedReadStatements(): bool
     {
         return $this->canUseManagedReadStatementsForDriver('mysql');
     }
 
-    /** @internal */
+    /**
+     * Determine if the factory uses the default connector and connection resolver for the given driver.
+     *
+     * @internal
+     */
     public function canUseManagedReadStatementsForDriver(string $driver): bool
     {
         return $this::class === self::class && ! $this->container->bound('db.connector.'.$driver) &&

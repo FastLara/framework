@@ -5178,7 +5178,11 @@ class Builder implements BuilderContract
         return $this;
     }
 
-    /** @internal */
+    /**
+     * Determine if the query is a plain select without where clauses or bindings.
+     *
+     * @internal
+     */
     public function canUseJoinedHydration(): bool
     {
         return $this->hasPlainSelectShape() && $this->wheres === [] && $this->getBindings() === [];

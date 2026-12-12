@@ -490,26 +490,46 @@ class Connection implements ConnectionInterface
             fn (PDOStatement $statement, PDO $pdo) => $this->readJoinedStatement($statement, $pdo));
     }
 
-    /** @internal */
+    /**
+     * Run a select statement through the managed read path, reusing prepared statements when possible.
+     *
+     * @param  array<int, int>  $integerInValues
+     *
+     * @internal
+     */
     public function selectManagedRows(string $query, array $bindings, array $integerInValues = []): array
     {
         return $this->selectManagedRowsWithIntegerOffset($query, $bindings, $integerInValues, 0);
     }
 
-    /** @internal */
+    /**
+     * Run a select statement through the managed read path, with the integer list starting at the given binding offset.
+     *
+     * @param  array<int, int>  $integerInValues
+     *
+     * @internal
+     */
     public function selectManagedRowsWithIntegerOffset(string $query, array $bindings, array $integerInValues, int $integerInOffset): array
     {
         return $this->runManagedRead($query, $bindings, true, true,
             static fn (PDOStatement $statement) => $statement->fetchAll(), $integerInValues, $integerInOffset) ?? [];
     }
 
-    /** @internal */
+    /**
+     * Determine if select statements should reuse prepared statements.
+     *
+     * @internal
+     */
     public function wantsPreparedReads(): bool
     {
         return $this->reusePreparedReads && ! $this->preparedPdoExposed;
     }
 
-    /** @internal */
+    /**
+     * Determine if joined eager loads should reuse prepared statements.
+     *
+     * @internal
+     */
     public function wantsPreparedJoins(): bool
     {
         return $this->reusePreparedJoins && ! $this->preparedPdoExposed;
@@ -719,7 +739,11 @@ class Connection implements ConnectionInterface
         return [$columns, $rows];
     }
 
-    /** @internal */
+    /**
+     * Determine if the connection is eligible for joined row reads.
+     *
+     * @internal
+     */
     public function canSelectJoinedRows(): bool
     {
         return in_array($this::class, [MySqlConnection::class, SQLiteConnection::class], true) &&
