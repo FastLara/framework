@@ -1002,6 +1002,13 @@ class Builder implements BuilderContract
         return $this->loadEagerRelation($models, $name, $constraints, $relation);
     }
 
+    /**
+     * @param  array<int, TModel>  $models
+     * @param  string  $name
+     * @param  \Closure(\Illuminate\Database\Eloquent\Relations\Relation<*,*,*>): mixed  $constraints
+     * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model, TModel, *>  $relation
+     * @return array<int, TModel>
+     */
     private function loadEagerRelation(array $models, $name, Closure $constraints, Relation $relation)
     {
         $relation->addEagerConstraints($models);

@@ -5037,6 +5037,8 @@ class Builder implements BuilderContract
 
     /**
      * Flatten and clean insert bindings in one pass for the stock builder.
+     *
+     * @return list<mixed>
      */
     private function cleanInsertBindings(array $rows, array $additionalBindings = []): array
     {

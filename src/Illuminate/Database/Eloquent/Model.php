@@ -348,6 +348,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * A warmed plain model with stock, empty initializer inputs needs only
      * its own original-attribute snapshot. Cache class metadata, not models.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
      */
     private static function hasPlainInitializationPlan(string $class): bool
     {
@@ -587,6 +589,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Determine whether a warmed initializer has no class-attribute values to apply.
+     *
+     * @param  list<string>  $attributes
+     * @param  list<string>  $methods
      */
     private function hasCachedNullClassAttributes(string $initializer, array $attributes, array $methods = []): bool
     {
@@ -1027,6 +1032,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Hydrate scalar rows from a fresh, batch-local model template when initialization
      * has no application-specific hooks. Each row still receives its own model.
      *
+     * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
+     *
      * @internal
      */
     public static function hydrateScalarBatch(self $instance, array $items): ?array
@@ -1048,6 +1055,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         return self::hydrateScalarRows($instance, $items, $columns, $offset);
     }
 
+    /**
+     * @param  list<string>|null  $columns
+     * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
+     */
     private static function hydrateScalarRows(self $instance, array $items, ?array $columns = null, int $offset = 0): ?array
     {
         if (count($items) < 2 || ! self::canUseScalarBatchHydration($instance)) {
@@ -1160,6 +1171,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Direct model subclasses with stock lifecycle methods, supported scalar casts,
      * and non-mutating/known traits (e.g. HasFactory, SoftDeletes) can share a template.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
      */
     private static function supportsScalarBatchHydration(string $class): bool
     {
@@ -2542,6 +2555,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Serialize a collection of plain models and scalar leaf relations using
      * a call-local date context. No model results or mutable state are cached.
      *
+     * @return array<array-key, array<string, mixed>>|null
+     *
      * @internal
      */
     public static function serializeScalarCollection(array $items): ?array
@@ -2613,6 +2628,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Reuse a shared leaf only within this serialization call while its
      * attributes contain no external PHP references.
+     *
+     * @param  array<string, mixed>  $batch
+     * @param  array<int, array<string, mixed>>  $leaves
+     * @return array<string, mixed>|null
      */
     private function serializeBatchLeaf(array &$batch, array &$leaves, int $id): ?array
     {
@@ -2644,6 +2663,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         return $value;
     }
 
+    /**
+     * @param  array<string, mixed>  $batch
+     */
     private function canUseBatchSerialization(array &$batch): bool
     {
         $cache = static::$recursionCache;

@@ -306,10 +306,6 @@ trait HasAttributes
     }
 
     /**
-     * Serialize plain scalar attributes directly, without building cast or
-     * accessor lists. Check the live model and date context on every call.
-     */
-    /**
      * Determine whether every cast in the map is a supported scalar or canonical datetime cast.
      */
     private static function hasSupportedScalarCasts(array $casts): bool
@@ -328,6 +324,9 @@ trait HasAttributes
 
     /**
      * Determine whether any cached mutator name matches an attribute present in the array.
+     *
+     * @param  array<array-key, string>  $mutators
+     * @param  array<string, mixed>  $attributes
      */
     private static function hasMutatedAttributeIn(array $mutators, array $attributes): bool
     {
@@ -342,6 +341,9 @@ trait HasAttributes
 
     /**
      * Determine whether an attribute key matches any cached mutator name on the class.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
+     * @param  array<array-key, string>  $mutators
      */
     private static function isCachedMutatedAttribute(string $class, array $mutators, string $key): bool
     {
@@ -366,6 +368,13 @@ trait HasAttributes
         return isset($map[1][strtolower(str_replace(['_', '-', ' '], '', $key))]);
     }
 
+    /**
+     * Serialize plain scalar attributes directly, without building cast or
+     * accessor lists. Check the live model and date context on every call.
+     *
+     * @param  array<string, mixed>|null  $batch
+     * @return array<string, mixed>|null
+     */
     private function trySerializeScalarAttributes(?array &$batch = null): ?array
     {
         if ($this->appends !== [] ||
@@ -693,6 +702,10 @@ trait HasAttributes
 
     /**
      * Serialize a group of canonical timestamps using the same unchanged date context.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>|null  $batch
+     * @return array<string, mixed>|null
      */
     private function serializeCanonicalDateBatch(array $attributes, array $dates, ?array &$batch = null): ?array
     {
@@ -884,6 +897,8 @@ trait HasAttributes
 
     /**
      * Validate and format a complete UTC timestamp without allocating a date object.
+     *
+     * @param  mixed  $value
      */
     private function canonicalDateString($value): ?string
     {
@@ -901,6 +916,9 @@ trait HasAttributes
 
     /**
      * Serialize canonical UTC database timestamps without allocating a date object.
+     *
+     * @param  mixed  $value
+     * @return string
      */
     private function serializeDateAttribute($value)
     {
@@ -2433,6 +2451,11 @@ trait HasAttributes
         return $this->asDateTimeFromFormat($this->getDateFormat(), $value);
     }
 
+    /**
+     * @param  string  $format
+     * @param  mixed  $value
+     * @return \Illuminate\Support\Carbon
+     */
     private function asDateTimeFromFormat($format, $value)
     {
         // Finally, we will just assume this date is in the format used by default on

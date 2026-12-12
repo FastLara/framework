@@ -482,6 +482,11 @@ class Connection implements ConnectionInterface
     /**
      * Read positional rows together with their ordered column names.
      *
+     * @param  string  $query
+     * @param  array  $bindings
+     * @param  bool  $useReadPdo
+     * @return array{list<string>, list<list<mixed>>}|null
+     *
      * @internal
      */
     public function selectWithColumnNames($query, $bindings = [], $useReadPdo = true, bool $reusePrepared = false): ?array
@@ -535,6 +540,13 @@ class Connection implements ConnectionInterface
         return $this->reusePreparedJoins && ! $this->preparedPdoExposed;
     }
 
+    /**
+     * @template TResult of array
+     *
+     * @param  string  $query
+     * @param  \Closure(\PDOStatement, \PDO): (TResult|null)  $fetch
+     * @return TResult|null
+     */
     private function runManagedRead($query, array $bindings, bool $useReadPdo, bool $reusePrepared, Closure $fetch, array $integerInValues = [], int $integerInOffset = 0): ?array
     {
         $previous = $this->readingManagedRows;
@@ -646,6 +658,9 @@ class Connection implements ConnectionInterface
         }
     }
 
+    /**
+     * @return array{list<string>, list<list<mixed>>}|null
+     */
     private function readJoinedStatement(PDOStatement $statement, PDO $pdo): ?array
     {
         if ($this::class === MySqlConnection::class && $statement::class === PDOStatement::class &&
@@ -672,6 +687,8 @@ class Connection implements ConnectionInterface
     /**
      * PDO's combined fetch exposes the first occurrence of each column name
      * next to its ordinal. Only repeated names require driver metadata.
+     *
+     * @return array{list<string>, list<list<mixed>>}|null
      */
     private function fetchJoinedRowsWithNames(PDOStatement $statement): ?array
     {
@@ -755,6 +772,12 @@ class Connection implements ConnectionInterface
                 ! $this->events->hasListeners(StatementPrepared::class)));
     }
 
+    /**
+     * @param  string  $query
+     * @param  array  $bindings
+     * @param  bool  $useReadPdo
+     * @return \PDOStatement
+     */
     private function executeSelectStatement($query, $bindings, $useReadPdo)
     {
         $statement = $this->prepared(
@@ -876,6 +899,8 @@ class Connection implements ConnectionInterface
 
     /**
      * Keep managed read caching enabled for writes on stock connections.
+     *
+     * @return \PDO
      */
     private function getPdoForWriteStatement()
     {
