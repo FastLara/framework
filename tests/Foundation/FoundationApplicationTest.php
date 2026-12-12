@@ -44,7 +44,23 @@ class FoundationApplicationTest extends TestCase
         $provider = new ApplicationBasicServiceProviderStub($app);
         $app->register($provider);
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
+    }
+
+    public function testFirstMatchingProviderPreservesRegistrationOrder()
+    {
+        $app = new Application;
+        $first = new class($app) extends ApplicationBasicServiceProviderStub
+        {
+        };
+        $second = new ApplicationBasicServiceProviderStub($app);
+
+        $app->register($first);
+        $app->register($second);
+
+        $this->assertSame($first, $app->getFirstMatchingProvider(ApplicationBasicServiceProviderStub::class));
+        $this->assertSame($second, $app->getProvider(ApplicationBasicServiceProviderStub::class));
+        $this->assertNull($app->getFirstMatchingProvider(ApplicationDeferredServiceProviderStub::class));
     }
 
     public function testClassesAreBoundWhenServiceProviderIsRegistered()
@@ -57,7 +73,7 @@ class FoundationApplicationTest extends TestCase
             ];
         });
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
 
         $instance = $app->make(AbstractClass::class);
 
@@ -110,7 +126,7 @@ class FoundationApplicationTest extends TestCase
             ];
         });
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
 
         $instance = $app->make(AbstractClass::class);
 
@@ -131,7 +147,7 @@ class FoundationApplicationTest extends TestCase
         };
         $app->register($provider);
 
-        $this->assertArrayHasKey(get_class($provider), $app->getLoadedProviders());
+        $this->assertArrayHasKey($provider::class, $app->getLoadedProviders());
     }
 
     public function testServiceProvidersCouldBeLoaded()
@@ -142,7 +158,7 @@ class FoundationApplicationTest extends TestCase
         };
         $app->register($provider);
 
-        $this->assertTrue($app->providerIsLoaded(get_class($provider)));
+        $this->assertTrue($app->providerIsLoaded($provider::class));
         $this->assertFalse($app->providerIsLoaded(ApplicationBasicServiceProviderStub::class));
     }
 
@@ -764,11 +780,8 @@ interface SampleInterface
 
 class SampleImplementation implements SampleInterface
 {
-    private $primitive;
-
-    public function __construct($primitive)
+    public function __construct(private $primitive)
     {
-        $this->primitive = $primitive;
     }
 
     public function getPrimitive()

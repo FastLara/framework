@@ -393,9 +393,7 @@ class Container implements ArrayAccess, ContainerContract
         // If no concrete type was given, we will simply set the concrete type to the
         // abstract type. After that, the concrete type to be registered as shared
         // without being forced to state their classes in both of the parameters.
-        if (is_null($concrete)) {
-            $concrete = $abstract;
-        }
+        $concrete ??= $abstract;
 
         // If the factory is not a Closure, it means it is just a class name which is
         // bound into this container to the abstract type and we will just wrap it
@@ -678,9 +676,7 @@ class Container implements ArrayAccess, ContainerContract
         $tags = is_array($tags) ? $tags : array_slice(func_get_args(), 1);
 
         foreach ($tags as $tag) {
-            if (! isset($this->tags[$tag])) {
-                $this->tags[$tag] = [];
-            }
+            $this->tags[$tag] ??= [];
 
             foreach ((array) $abstracts as $abstract) {
                 $this->tags[$tag][] = $abstract;
@@ -932,12 +928,22 @@ class Container implements ArrayAccess, ContainerContract
     {
         $abstract = $this->getAlias($abstract);
 
-        if ($parameters === [] && is_string($abstract) && $this->canResolvePlainClass($abstract)) {
-            $object = new $abstract;
+        if ($parameters === [] && is_string($abstract)) {
+            if (isset($this->instances[$abstract]) &&
+                ($this::class === self::class || $this::class === \Illuminate\Foundation\Application::class) &&
+                $this->contextual === [] &&
+                $this->globalBeforeResolvingCallbacks === [] &&
+                $this->beforeResolvingCallbacks === []) {
+                return $this->instances[$abstract];
+            }
 
-            $this->markPlainClassResolved($abstract);
+            if ($this->canResolvePlainClass($abstract)) {
+                $object = new $abstract;
 
-            return $object;
+                $this->markPlainClassResolved($abstract);
+
+                return $object;
+            }
         }
 
         // First we'll fire any event handlers which handle the "before" resolving of
@@ -960,9 +966,7 @@ class Container implements ArrayAccess, ContainerContract
 
         $this->with[] = $parameters;
 
-        if (is_null($concrete)) {
-            $concrete = $this->getConcrete($abstract);
-        }
+        $concrete ??= $this->getConcrete($abstract);
 
         // We're ready to instantiate an instance of the concrete type registered for
         // the binding. This will instantiate the types, as well as resolve any of
@@ -1376,11 +1380,52 @@ class Container implements ArrayAccess, ContainerContract
             $this->buildStack[] = $concrete;
 
             try {
+                $overrides = $this->with !== [] ? array_last($this->with) : [];
+                $hasOverrides = $overrides !== [];
                 $instances = [];
 
-                foreach ($dependencies as $name => $class) {
-                    $overrides = $this->getLastParameterOverride();
-                    $instances[] = array_key_exists($name, $overrides) ? $overrides[$name] : $this->make($class);
+                foreach ($dependencies as $entry) {
+                    $kind = $entry[0];
+                    $name = $entry[1];
+
+                    if ($hasOverrides && array_key_exists($name, $overrides)) {
+                        $instances[] = $overrides[$name];
+
+                        continue;
+                    }
+
+                    if ($kind === 'c') {
+                        $class = $entry[2];
+
+                        if (isset($this->instances[$class]) && ! isset($this->aliases[$class]) &&
+                            $this->contextual === [] &&
+                            $this->globalBeforeResolvingCallbacks === [] &&
+                            $this->beforeResolvingCallbacks === []) {
+                            $instances[] = $this->instances[$class];
+                        } else {
+                            $instances[] = $this->make($class);
+                        }
+                    } elseif ($kind === 'o') {
+                        $class = $entry[2];
+
+                        if (! $this->bound($class) &&
+                            ($this->contextual === [] || $this->findInContextualBindings($class) === null)) {
+                            $instances[] = $entry[3]->getDefaultValue();
+                        } elseif (isset($this->instances[$class]) && ! isset($this->aliases[$class]) &&
+                            $this->contextual === [] &&
+                            $this->globalBeforeResolvingCallbacks === [] &&
+                            $this->beforeResolvingCallbacks === []) {
+                            $instances[] = $this->instances[$class];
+                        } else {
+                            $instances[] = $this->make($class);
+                        }
+                    } else {
+                        if ($this->contextual !== [] && ! is_null($contextual = $this->getContextualConcrete('$'.$name))) {
+                            $instances[] = Util::unwrapIfClosure($contextual, $this);
+                        } else {
+                            $instances[] = $entry[2]->getDefaultValue();
+                        }
+                    }
                 }
             } finally {
                 array_pop($this->buildStack);
@@ -1451,7 +1496,7 @@ class Container implements ArrayAccess, ContainerContract
     }
 
     /**
-     * Compile immutable required class parameters; resolve each dependency
+     * Compile constructor parameter metadata and resolve each dependency
      * through the current container at execution time.
      */
     private function compileConstructorPlan(ReflectionClass $reflection, array $dependencies): array|false
@@ -1463,14 +1508,23 @@ class Container implements ArrayAccess, ContainerContract
         $plan = [];
 
         foreach ($dependencies as $parameter) {
-            $class = Util::getParameterClassName($parameter);
-
-            if ($class === null || $parameter->getAttributes() !== [] ||
-                $parameter->isDefaultValueAvailable() || $parameter->isVariadic() || $parameter->isPassedByReference()) {
+            if ($parameter->getAttributes() !== [] || $parameter->isVariadic() || $parameter->isPassedByReference()) {
                 return false;
             }
 
-            $plan[$parameter->name] = $class;
+            $class = Util::getParameterClassName($parameter);
+
+            if ($parameter->isDefaultValueAvailable()) {
+                // A default expression can instantiate an object. Evaluate it
+                // only when the parameter actually needs its default value.
+                $plan[] = $class !== null
+                    ? ['o', $parameter->name, $class, $parameter]
+                    : ['d', $parameter->name, $parameter];
+            } elseif ($class !== null) {
+                $plan[] = ['c', $parameter->name, $class];
+            } else {
+                return false;
+            }
         }
 
         return $plan;

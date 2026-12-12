@@ -374,9 +374,7 @@ class Str
     /**
      * Convert the case of a string.
      *
-     * @param  string  $string
      * @param  MB_CASE_UPPER|MB_CASE_LOWER|MB_CASE_TITLE|MB_CASE_FOLD|MB_CASE_UPPER_SIMPLE|MB_CASE_LOWER_SIMPLE|MB_CASE_TITLE_SIMPLE|MB_CASE_FOLD_SIMPLE  $mode
-     * @param  string|null  $encoding
      * @return ($string is '' ? '' : string)
      */
     public static function convertCase(string $string, int $mode = MB_CASE_FOLD, ?string $encoding = 'UTF-8')
@@ -399,7 +397,6 @@ class Str
     /**
      * Replace consecutive instances of a given character with a single character in the given string.
      *
-     * @param  string  $string
      * @param  array<string>|string  $characters
      * @return ($string is '' ? '' : string)
      */
@@ -827,7 +824,6 @@ class Str
      * Converts GitHub flavored Markdown into HTML.
      *
      * @param  string  $string
-     * @param  array  $options
      * @param  \League\CommonMark\Extension\ExtensionInterface[]  $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -850,7 +846,6 @@ class Str
      * Converts inline Markdown into HTML.
      *
      * @param  string  $string
-     * @param  array  $options
      * @param  \League\CommonMark\Extension\ExtensionInterface[]  $extensions
      * @return ($string is '' ? '' : string)
      */
@@ -1236,8 +1231,6 @@ class Str
     /**
      * Repeat the given string.
      *
-     * @param  string  $string
-     * @param  int  $times
      * @return string
      */
     public static function repeat(string $string, int $times)
@@ -1501,7 +1494,6 @@ class Str
     /**
      * Reverse the given string.
      *
-     * @param  string  $value
      * @return string
      */
     public static function reverse(string $value)
@@ -1914,9 +1906,7 @@ class Str
         }
 
         $replaceSubstring = function ($string, $replace, $offset, $length) {
-            if ($length === null) {
-                $length = static::length($string);
-            }
+            $length ??= static::length($string);
 
             return mb_substr($string, 0, $offset)
                 .$replace
@@ -1969,8 +1959,6 @@ class Str
      * Take the first or last {$limit} characters of a string.
      *
      * @param  string  $string
-     * @param  int  $limit
-     * @return string
      */
     public static function take($string, int $limit): string
     {

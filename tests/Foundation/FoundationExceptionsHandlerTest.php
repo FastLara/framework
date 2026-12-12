@@ -1138,14 +1138,11 @@ class FakeErrorViewFactory implements ViewFactory
 
 class CustomReporter
 {
-    private $service;
-
-    public function __construct(ReportingService $service)
+    public function __construct(private ReportingService $service)
     {
-        $this->service = $service;
     }
 
-    public function __invoke(CustomException $e)
+    public function __invoke(CustomException $e): bool
     {
         $this->service->send($e->getMessage());
 

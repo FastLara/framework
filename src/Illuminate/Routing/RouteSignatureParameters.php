@@ -11,13 +11,14 @@ class RouteSignatureParameters
 {
     /**
      * Verified controller methods that have no declared parameters.
+     *
+     * @var array<string, true>
      */
     private static array $emptyControllerSignatures = [];
 
     /**
      * Extract the route action's signature parameters.
      *
-     * @param  array  $action
      * @param  array  $conditions
      * @return array
      */
@@ -73,7 +74,11 @@ class RouteSignatureParameters
         return $parameters;
     }
 
-    /** @internal */
+    /**
+     * Determine if the given controller method is known to declare no parameters.
+     *
+     * @internal
+     */
     public static function hasEmptyControllerSignature(string $class, string $method): bool
     {
         return isset(self::$emptyControllerSignatures[$class.'@'.$method]);

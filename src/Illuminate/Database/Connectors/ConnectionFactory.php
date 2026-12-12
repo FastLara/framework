@@ -27,25 +27,36 @@ class ConnectionFactory
 
     /**
      * Create a new connection factory instance.
-     *
-     * @param  \Illuminate\Contracts\Container\Container  $container
      */
     public function __construct(Container $container)
     {
         $this->container = $container;
     }
 
-    /** @internal */
+    /**
+     * Determine if the factory uses the default MySQL connector and connection resolver.
+     *
+     * @internal
+     */
     public function canUseManagedReadStatements(): bool
     {
-        return $this::class === self::class && ! $this->container->bound('db.connector.mysql') &&
-            Connection::getResolver('mysql') === null;
+        return $this->canUseManagedReadStatementsForDriver('mysql');
+    }
+
+    /**
+     * Determine if the factory uses the default connector and connection resolver for the given driver.
+     *
+     * @internal
+     */
+    public function canUseManagedReadStatementsForDriver(string $driver): bool
+    {
+        return $this::class === self::class && ! $this->container->bound('db.connector.'.$driver) &&
+            Connection::getResolver($driver) === null;
     }
 
     /**
      * Establish a PDO connection based on the configuration.
      *
-     * @param  array  $config
      * @param  string|null  $name
      * @return \Illuminate\Database\Connection
      */
@@ -67,7 +78,6 @@ class ConnectionFactory
     /**
      * Parse and prepare the database configuration.
      *
-     * @param  array  $config
      * @param  string  $name
      * @return array
      */
@@ -79,7 +89,6 @@ class ConnectionFactory
     /**
      * Create a single database connection instance.
      *
-     * @param  array  $config
      * @return \Illuminate\Database\Connection
      */
     protected function createSingleConnection(array $config)
@@ -101,7 +110,6 @@ class ConnectionFactory
     /**
      * Create a read / write database connection instance.
      *
-     * @param  array  $config
      * @return \Illuminate\Database\Connection
      */
     protected function createReadWriteConnection(array $config)
@@ -126,7 +134,6 @@ class ConnectionFactory
     /**
      * Create a new PDO instance for reading.
      *
-     * @param  array  $config
      * @return \Closure
      */
     protected function createReadPdo(array $config)
@@ -137,7 +144,6 @@ class ConnectionFactory
     /**
      * Get the read configuration for a read / write connection.
      *
-     * @param  array  $config
      * @return array
      */
     protected function getReadConfig(array $config)
@@ -150,7 +156,6 @@ class ConnectionFactory
     /**
      * Get the write configuration for a read / write connection.
      *
-     * @param  array  $config
      * @return array
      */
     protected function getWriteConfig(array $config)
@@ -163,7 +168,6 @@ class ConnectionFactory
     /**
      * Get a read / write level configuration.
      *
-     * @param  array  $config
      * @param  string  $type
      * @return array
      */
@@ -177,8 +181,6 @@ class ConnectionFactory
     /**
      * Merge a configuration for a read / write connection.
      *
-     * @param  array  $config
-     * @param  array  $merge
      * @return array
      */
     protected function mergeReadWriteConfig(array $config, array $merge)
@@ -189,7 +191,6 @@ class ConnectionFactory
     /**
      * Create a new PDO instance for direct connections.
      *
-     * @param  array  $config
      * @return \Closure
      */
     protected function createDirectPdo(array $config)
@@ -200,7 +201,6 @@ class ConnectionFactory
     /**
      * Create a new Closure that resolves to a PDO instance.
      *
-     * @param  array  $config
      * @return \Closure
      */
     protected function createPdoResolver(array $config)
@@ -213,7 +213,6 @@ class ConnectionFactory
     /**
      * Create a new Closure that resolves to a PDO instance with a specific host or an array of hosts.
      *
-     * @param  array  $config
      * @return \Closure
      *
      * @throws \PDOException
@@ -242,7 +241,6 @@ class ConnectionFactory
     /**
      * Parse the hosts configuration item into an array.
      *
-     * @param  array  $config
      * @return array
      *
      * @throws \InvalidArgumentException
@@ -261,7 +259,6 @@ class ConnectionFactory
     /**
      * Create a new Closure that resolves to a PDO instance where there is no configured host.
      *
-     * @param  array  $config
      * @return \Closure
      */
     protected function createPdoResolverWithoutHosts(array $config)
@@ -272,7 +269,6 @@ class ConnectionFactory
     /**
      * Create a connector instance based on the configuration.
      *
-     * @param  array  $config
      * @return \Illuminate\Database\Connectors\ConnectorInterface
      *
      * @throws \InvalidArgumentException
@@ -304,7 +300,6 @@ class ConnectionFactory
      * @param  \PDO|\Closure  $connection
      * @param  string  $database
      * @param  string  $prefix
-     * @param  array  $config
      * @return \Illuminate\Database\Connection
      *
      * @throws \InvalidArgumentException

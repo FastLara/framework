@@ -200,7 +200,6 @@ abstract class Component
     /**
      * Create a Blade view from the given raw template.
      *
-     * @param  \Illuminate\View\RawTemplate  $template
      * @return string
      */
     protected function createBladeViewFromRawTemplate(RawTemplate $template)
@@ -261,7 +260,7 @@ abstract class Component
      */
     protected function extractPublicProperties()
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -288,7 +287,7 @@ abstract class Component
      */
     protected function extractPublicMethods()
     {
-        $class = get_class($this);
+        $class = $this::class;
 
         if (! isset(static::$methodCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -310,7 +309,6 @@ abstract class Component
     /**
      * Create a callable variable from the given method.
      *
-     * @param  \ReflectionMethod  $method
      * @return mixed
      */
     protected function createVariableFromMethod(ReflectionMethod $method)
@@ -323,7 +321,6 @@ abstract class Component
     /**
      * Create an invokable, toStringable variable for the given component method.
      *
-     * @param  string  $method
      * @return \Illuminate\View\InvokableComponentVariable<mixed>
      */
     protected function createInvokableVariable(string $method)
@@ -384,7 +381,6 @@ abstract class Component
     /**
      * Set the extra attributes that the component should make available.
      *
-     * @param  array  $attributes
      * @return $this
      */
     public function withAttributes(array $attributes)
@@ -399,7 +395,6 @@ abstract class Component
     /**
      * Get a new attribute bag instance.
      *
-     * @param  array  $attributes
      * @return \Illuminate\View\ComponentAttributeBag
      */
     protected function newAttributeBag(array $attributes = [])

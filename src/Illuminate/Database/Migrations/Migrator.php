@@ -19,6 +19,7 @@ use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -26,6 +27,8 @@ use Throwable;
 
 class Migrator
 {
+    use InteractsWithTime;
+
     /**
      * The event dispatcher instance.
      *
@@ -99,10 +102,7 @@ class Migrator
     /**
      * Create a new migrator instance.
      *
-     * @param  \Illuminate\Database\Migrations\MigrationRepositoryInterface  $repository
      * @param  \Illuminate\Database\ConnectionResolverInterface  $resolver
-     * @param  \Illuminate\Filesystem\Filesystem  $files
-     * @param  \Illuminate\Contracts\Events\Dispatcher|null  $dispatcher
      */
     public function __construct(
         MigrationRepositoryInterface $repository,
@@ -252,7 +252,7 @@ class Migrator
 
             $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
         } else {
-            $this->write(Task::class, $name, fn () => $this->runMigration($migration, 'up', $name));
+            $this->writeMigrationTask($name, fn () => $this->runMigration($migration, 'up', $name));
 
             // Once we have run a migrations class, we will log that it was run in this
             // repository so that we don't try to run it next time we do a migration
@@ -310,7 +310,6 @@ class Migrator
     /**
      * Rollback the given migrations.
      *
-     * @param  array  $migrations
      * @param  string[]|string  $paths
      * @param  array<string, mixed>  $options
      * @return string[]
@@ -416,7 +415,7 @@ class Migrator
             return $this->pretendToRun($instance, 'down');
         }
 
-        $this->write(Task::class, $name, fn () => $this->runMigration($instance, 'down', $name));
+        $this->writeMigrationTask($name, fn () => $this->runMigration($instance, 'down', $name));
 
         // Once we have successfully run the migration "down" we will remove it from
         // the migration repository so it will be considered to have not been run
@@ -473,7 +472,7 @@ class Migrator
      */
     protected function pretendToRun($migration, $method)
     {
-        $name = get_class($migration);
+        $name = $migration::class;
 
         $reflectionClass = new ReflectionClass($migration);
 
@@ -549,7 +548,6 @@ class Migrator
     /**
      * Resolve a migration instance from a migration path.
      *
-     * @param  string  $path
      * @return object
      */
     protected function resolvePath(string $path)
@@ -586,9 +584,6 @@ class Migrator
 
     /**
      * Generate a migration class name based on the migration file name.
-     *
-     * @param  string  $migrationName
-     * @return string
      */
     protected function getMigrationClass(string $migrationName): string
     {
@@ -856,7 +851,6 @@ class Migrator
     /**
      * Set the output implementation that should be used by the console.
      *
-     * @param  \Symfony\Component\Console\Output\OutputInterface  $output
      * @return $this
      */
     public function setOutput(OutputInterface $output)
@@ -883,6 +877,37 @@ class Migrator
                     $argument();
                 }
             }
+        }
+    }
+
+    /**
+     * Write a migration task to the console's output, splitting it over two lines when verbose.
+     *
+     * @param  string  $name
+     * @return void
+     *
+     * @throws \Throwable
+     */
+    protected function writeMigrationTask($name, Closure $task)
+    {
+        if (! $this->output?->isVerbose()) {
+            return $this->write(Task::class, $name, $task);
+        }
+
+        $this->write(TwoColumnDetail::class, $name, '<fg=yellow;options=bold>RUNNING</>');
+
+        $startTime = microtime(true);
+
+        $result = '<fg=red;options=bold>FAIL</>';
+
+        try {
+            $task();
+
+            $result = '<fg=green;options=bold>DONE</>';
+        } finally {
+            $runTime = $this->runTimeForHumans($startTime);
+
+            $this->write(TwoColumnDetail::class, $name, "<fg=gray>$runTime</> $result");
         }
     }
 

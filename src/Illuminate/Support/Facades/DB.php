@@ -41,10 +41,6 @@ use Illuminate\Database\Console\WipeCommand;
  * @method static mixed scalar(string $query, array $bindings = [], bool $useReadPdo = true)
  * @method static array selectFromWriteConnection(string $query, array $bindings = [])
  * @method static array select(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = [])
- * @method static array selectManagedRows(string $query, array $bindings, array $integerInValues = [])
- * @method static bool wantsPreparedReads()
- * @method static bool wantsPreparedJoins()
- * @method static bool canSelectJoinedRows()
  * @method static array selectResultSets(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = [])
  * @method static \Generator cursor(string $query, array $bindings = [], bool $useReadPdo = true, array $fetchUsing = [])
  * @method static bool insert(string $query, array $bindings = [])
@@ -143,7 +139,6 @@ class DB extends Facade
      *
      * Prohibits: db:wipe, migrate:fresh, migrate:refresh, migrate:reset, and migrate:rollback
      *
-     * @param  bool  $prohibit
      * @return void
      */
     public static function prohibitDestructiveCommands(bool $prohibit = true)

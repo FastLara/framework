@@ -15,7 +15,6 @@ trait TransformsToResourceCollection
      * Create a new resource collection instance for the given resource.
      *
      * @param  class-string<\Illuminate\Http\Resources\Json\JsonResource>|null  $resourceClass
-     * @return \Illuminate\Http\Resources\Json\ResourceCollection
      *
      * @throws \Throwable
      */
@@ -30,8 +29,6 @@ trait TransformsToResourceCollection
 
     /**
      * Guess the resource collection for the items.
-     *
-     * @return \Illuminate\Http\Resources\Json\ResourceCollection
      *
      * @throws \Throwable
      */
@@ -48,7 +45,7 @@ trait TransformsToResourceCollection
         }
 
         /** @var class-string<Model> $className */
-        $className = get_class($model);
+        $className = $model::class;
 
         if (! method_exists($className, 'guessResourceName')) {
             throw new LogicException(sprintf('Expected class %s to implement guessResourceName method. Make sure the model uses the TransformsToResource trait.', $className));

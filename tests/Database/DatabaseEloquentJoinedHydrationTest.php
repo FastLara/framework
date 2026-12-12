@@ -4,6 +4,7 @@ namespace Illuminate\Tests\Database;
 
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Tests\Database\Concerns\RestoresConnectionResolver;
@@ -111,6 +112,113 @@ class DatabaseEloquentJoinedHydrationTest extends TestCase
             Container::setInstance($previous);
             $dispatcher ? Model::setEventDispatcher($dispatcher) : Model::unsetEventDispatcher();
         }
+    }
+
+    public function testJoinedHydrationSupportsHasFactoryAndScalarCastsAndFallsBackOnStringKeyCast()
+    {
+        $connection = $this->useInMemoryConnection();
+        $connection->statement('create table joined_cast_posts (id integer primary key, title text, is_published integer, author_id integer)');
+        $connection->statement('create table joined_cast_authors (id integer, name text, is_verified integer)');
+        $connection->table('joined_cast_posts')->insert([
+            ['id' => 1, 'title' => 'first', 'is_published' => 1, 'author_id' => 10],
+            ['id' => 2, 'title' => 'second', 'is_published' => 0, 'author_id' => 10],
+            ['id' => 3, 'title' => 'third', 'is_published' => 1, 'author_id' => null],
+        ]);
+        $connection->table('joined_cast_authors')->insert([
+            ['id' => 10, 'name' => 'Ada', 'is_verified' => 1],
+        ]);
+
+        $previous = Container::getInstance();
+        $dispatcher = Model::getEventDispatcher();
+        $container = new Container;
+        $config = new Repository(['database' => ['eloquent_hydration' => 'object']]);
+        $container->instance('config', $config);
+        Container::setInstance($container);
+        Model::unsetEventDispatcher();
+
+        try {
+            $connection->enableQueryLog();
+            $expected = JoinedHydrationCastPost::with('author')->orderBy('id')->get();
+            $this->assertCount(2, $connection->getQueryLog());
+
+            $config->set('database.eloquent_hydration', 'scalar');
+            $connection->flushQueryLog();
+            // First query in scalar mode discovers the joinable relation; second query runs as a single joined query.
+            JoinedHydrationCastPost::with('author')->orderBy('id')->get();
+            $this->assertCount(2, $connection->getQueryLog());
+
+            $connection->flushQueryLog();
+            $actual = JoinedHydrationCastPost::with('author')->orderBy('id')->get();
+
+            $this->assertCount(1, $connection->getQueryLog());
+            $this->assertSame($expected->toJson(), $actual->toJson());
+            $this->assertSame($actual[0]->author, $actual[1]->author);
+            $this->assertTrue($actual[0]->is_published);
+            $this->assertFalse($actual[1]->is_published);
+            $this->assertTrue($actual[0]->author->is_verified);
+            $this->assertNull($actual[2]->author);
+            $this->assertFalse($actual[0]->isDirty());
+            $this->assertFalse($actual[0]->author->isDirty());
+
+            // Non-integer primary or foreign key casts must fall back to standard two-query loading.
+            $connection->flushQueryLog();
+            $stringKeyPosts = JoinedHydrationStringKeyPost::with('author')->orderBy('id')->get();
+            $this->assertCount(2, $connection->getQueryLog());
+            $this->assertSame('1', $stringKeyPosts[0]->id);
+            $this->assertSame('Ada', $stringKeyPosts[0]->author->name);
+        } finally {
+            Container::setInstance($previous);
+            $dispatcher ? Model::setEventDispatcher($dispatcher) : Model::unsetEventDispatcher();
+        }
+    }
+}
+
+class JoinedHydrationCastPost extends Model
+{
+    use HasFactory;
+
+    protected $table = 'joined_cast_posts';
+
+    public $timestamps = false;
+
+    protected $casts = [
+        'is_published' => 'bool',
+    ];
+
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(JoinedHydrationCastAuthor::class);
+    }
+}
+
+class JoinedHydrationCastAuthor extends Model
+{
+    use HasFactory;
+
+    protected $table = 'joined_cast_authors';
+
+    public $timestamps = false;
+
+    protected $casts = [
+        'is_verified' => 'bool',
+    ];
+}
+
+class JoinedHydrationStringKeyPost extends Model
+{
+    use HasFactory;
+
+    protected $table = 'joined_cast_posts';
+
+    public $timestamps = false;
+
+    protected $casts = [
+        'id' => 'string',
+    ];
+
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(JoinedHydrationCastAuthor::class);
     }
 }
 

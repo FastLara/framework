@@ -59,8 +59,6 @@ class Pipeline implements PipelineContract
 
     /**
      * Create a new class instance.
-     *
-     * @param  \Illuminate\Contracts\Container\Container|null  $container
      */
     public function __construct(?Container $container = null)
     {
@@ -122,7 +120,6 @@ class Pipeline implements PipelineContract
     /**
      * Run the pipeline with a final destination callback.
      *
-     * @param  \Closure  $destination
      * @return mixed
      */
     public function then(Closure $destination)
@@ -157,7 +154,6 @@ class Pipeline implements PipelineContract
     /**
      * Set a final callback to be executed after the pipeline ends regardless of the outcome.
      *
-     * @param  \Closure  $callback
      * @return $this
      */
     public function finally(Closure $callback)
@@ -170,7 +166,6 @@ class Pipeline implements PipelineContract
     /**
      * Get the final piece of the Closure onion.
      *
-     * @param  \Closure  $destination
      * @return \Closure
      */
     protected function prepareDestination(Closure $destination)
@@ -207,21 +202,27 @@ class Pipeline implements PipelineContract
                         // execute the pipe function giving in the parameters that are required.
                         $pipe = $this->getContainer()->make($name);
 
-                        $parameters = $parameters === []
-                            ? [$passable, $stack]
-                            : array_merge([$passable, $stack], $parameters);
+                        if ($parameters === []) {
+                            $carry = method_exists($pipe, $this->method)
+                                ? $pipe->{$this->method}($passable, $stack)
+                                : $pipe($passable, $stack);
+                        } else {
+                            $carry = method_exists($pipe, $this->method)
+                                ? $pipe->{$this->method}($passable, $stack, ...$parameters)
+                                : $pipe($passable, $stack, ...$parameters);
+                        }
+
+                        return $this->handleCarry($carry);
                     } else {
                         // If the pipe is already an object we'll just make a callable and pass it to
                         // the pipe as-is. There is no need to do any extra parsing and formatting
                         // since the object we're given was already a fully instantiated object.
-                        $parameters = [$passable, $stack];
+                        $carry = method_exists($pipe, $this->method)
+                            ? $pipe->{$this->method}($passable, $stack)
+                            : $pipe($passable, $stack);
+
+                        return $this->handleCarry($carry);
                     }
-
-                    $carry = method_exists($pipe, $this->method)
-                        ? $pipe->{$this->method}(...$parameters)
-                        : $pipe(...$parameters);
-
-                    return $this->handleCarry($carry);
                 } catch (Throwable $e) {
                     return $this->handleException($passable, $e);
                 }
@@ -237,8 +238,14 @@ class Pipeline implements PipelineContract
      */
     protected function parsePipeString($pipe)
     {
-        if (is_string($pipe) && ! str_contains($pipe, ':')) {
-            return [$pipe, []];
+        if (is_string($pipe)) {
+            if (! str_contains($pipe, ':')) {
+                return [$pipe, []];
+            }
+
+            [$name, $parameters] = explode(':', $pipe, 2);
+
+            return [$name, explode(',', $parameters)];
         }
 
         [$name, $parameters] = array_pad(explode(':', $pipe, 2), 2, null);
@@ -294,7 +301,6 @@ class Pipeline implements PipelineContract
     /**
      * Set the container instance.
      *
-     * @param  \Illuminate\Contracts\Container\Container  $container
      * @return $this
      */
     public function setContainer(Container $container)
@@ -319,7 +325,6 @@ class Pipeline implements PipelineContract
      * Handle the given exception.
      *
      * @param  mixed  $passable
-     * @param  \Throwable  $e
      * @return mixed
      *
      * @throws \Throwable

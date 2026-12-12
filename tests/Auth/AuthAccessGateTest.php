@@ -1307,21 +1307,21 @@ class AccessGateTestClassForGuest
 {
     public static $calledMethod = null;
 
-    public function foo($user = null)
+    public function foo($user = null): bool
     {
         static::$calledMethod = 'foo was called';
 
         return true;
     }
 
-    public static function staticFoo($user = null)
+    public static function staticFoo($user = null): bool
     {
         static::$calledMethod = 'static foo was invoked';
 
         return true;
     }
 
-    public function bar(?stdClass $user)
+    public function bar(?stdClass $user): bool
     {
         static::$calledMethod = 'bar got invoked';
 
@@ -1357,7 +1357,7 @@ class AccessGateTestGuestInvokableClass
 {
     public static $calledMethod = null;
 
-    public function __invoke($user = null)
+    public function __invoke($user = null): bool
     {
         static::$calledMethod = '__invoke was called';
 
@@ -1369,7 +1369,7 @@ class AccessGateTestGuestNullableInvokable
 {
     public static $calledMethod = null;
 
-    public function __invoke(?stdClass $user)
+    public function __invoke(?stdClass $user): bool
     {
         static::$calledMethod = 'Nullable __invoke was called';
 
@@ -1438,12 +1438,12 @@ class AccessGateTestPolicy
 
 class AccessGateTestPolicyWithBefore
 {
-    public function before($user, $ability)
+    public function before($user, $ability): bool
     {
         return true;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return false;
     }
@@ -1451,22 +1451,22 @@ class AccessGateTestPolicyWithBefore
 
 class AccessGateTestResource
 {
-    public function view($user)
+    public function view($user): bool
     {
         return true;
     }
 
-    public function create($user)
+    public function create($user): bool
     {
         return true;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
 
-    public function delete($user, AccessGateTestDummy $dummy)
+    public function delete($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
@@ -1474,12 +1474,12 @@ class AccessGateTestResource
 
 class AccessGateTestCustomResource
 {
-    public function foo($user)
+    public function foo($user): bool
     {
         return true;
     }
 
-    public function bar($user)
+    public function bar($user): bool
     {
         return true;
     }
@@ -1487,12 +1487,12 @@ class AccessGateTestCustomResource
 
 class AccessGateTestPolicyWithMixedPermissions
 {
-    public function edit($user, AccessGateTestDummy $dummy)
+    public function edit($user, AccessGateTestDummy $dummy): bool
     {
         return false;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
@@ -1500,12 +1500,12 @@ class AccessGateTestPolicyWithMixedPermissions
 
 class AccessGateTestPolicyWithNoPermissions
 {
-    public function edit($user, AccessGateTestDummy $dummy)
+    public function edit($user, AccessGateTestDummy $dummy): bool
     {
         return false;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return false;
     }
@@ -1513,12 +1513,12 @@ class AccessGateTestPolicyWithNoPermissions
 
 class AccessGateTestPolicyWithAllPermissions
 {
-    public function edit($user, AccessGateTestDummy $dummy)
+    public function edit($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
@@ -1531,12 +1531,12 @@ class AccessGateTestPolicyThatAllowsGuests
         $_SERVER['__laravel.testBefore'] = true;
     }
 
-    public function edit(?stdClass $user, AccessGateTestDummy $dummy)
+    public function edit(?stdClass $user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
@@ -1549,12 +1549,12 @@ class AccessGateTestPolicyWithNonGuestBefore
         $_SERVER['__laravel.testBefore'] = true;
     }
 
-    public function edit(?stdClass $user, AccessGateTestDummy $dummy)
+    public function edit(?stdClass $user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
 
-    public function update($user, AccessGateTestDummy $dummy)
+    public function update($user, AccessGateTestDummy $dummy): bool
     {
         return true;
     }
@@ -1562,12 +1562,12 @@ class AccessGateTestPolicyWithNonGuestBefore
 
 class AccessGateTestBeforeCallback
 {
-    public function allowEverything($user = null)
+    public function allowEverything($user = null): bool
     {
         return true;
     }
 
-    public static function allowEverythingStatically($user = null)
+    public static function allowEverythingStatically($user = null): bool
     {
         return true;
     }

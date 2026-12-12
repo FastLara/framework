@@ -70,8 +70,6 @@ class EloquentModelCustomCastingTest extends TestCase
 
     /**
      * Tear down the database schema.
-     *
-     * @return void
      */
     protected function tearDown(): void
     {
@@ -327,9 +325,7 @@ class GMPCast implements CastsAttributes, SerializesCastableAttributes
      * Serialize the attribute when converting the model to an array.
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
-     * @param  string  $key
      * @param  mixed  $value
-     * @param  array  $attributes
      * @return mixed
      */
     public function serialize($model, string $key, $value, array $attributes)
@@ -397,29 +393,20 @@ class CustomCasts extends Eloquent
 class AddressModel
 {
     /**
-     * @var string
+     * @param  string  $lineOne
+     * @param  string  $lineTwo
      */
-    public $lineOne;
-
-    /**
-     * @var string
-     */
-    public $lineTwo;
-
-    public function __construct($address_line_one, $address_line_two)
-    {
-        $this->lineOne = $address_line_one;
-        $this->lineTwo = $address_line_two;
+    public function __construct(
+        public $lineOne,
+        public $lineTwo,
+    ) {
     }
 }
 
 class Euro implements Castable
 {
-    public string $value;
-
-    public function __construct(string $value)
+    public function __construct(public string $value)
     {
-        $this->value = $value;
     }
 
     public static function castUsing(array $arguments)

@@ -56,13 +56,14 @@ class RouteCollection extends AbstractRouteCollection
 
     /**
      * Indexes of warmed routes, keyed by HTTP method.
+     *
+     * @var array<string, array{regexes: list<string>, exact: array<string, int|list<int>>, paths: array<string, int|list<int>>, always: list<int>}|false>
      */
     private array $routeIndexes = [];
 
     /**
      * Add a Route instance to the collection.
      *
-     * @param  \Illuminate\Routing\Route  $route
      * @return \Illuminate\Routing\Route
      */
     public function add(Route $route)
@@ -201,7 +202,6 @@ class RouteCollection extends AbstractRouteCollection
     /**
      * Find the first route matching a given request.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Routing\Route
      *
      * @throws \Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException
@@ -226,6 +226,8 @@ class RouteCollection extends AbstractRouteCollection
 
     /**
      * Match the first few routes normally before consulting the path index.
+     *
+     * @param  \Illuminate\Routing\Route[]  $routes
      */
     private function matchIndexedRoutes(array $routes, Request $request, string $method): ?Route
     {
@@ -254,6 +256,9 @@ class RouteCollection extends AbstractRouteCollection
 
     /**
      * Select candidates using the actual compiled patterns, preserving registration order.
+     *
+     * @param  \Illuminate\Routing\Route[]  $routes
+     * @return \Illuminate\Routing\Route[]
      */
     private function indexedCandidates(array $routes, Request $request, string $method): array
     {
@@ -330,6 +335,10 @@ class RouteCollection extends AbstractRouteCollection
      * Index literal paths and common segment-based Symfony route patterns.
      *
      * Unrecognized regular expressions retain the original matching algorithm.
+     *
+     * @param  list<\Illuminate\Routing\Route>  $routes
+     * @param  list<string>  $regexes
+     * @return array{regexes: list<string>, exact: array<string, int|list<int>>, paths: array<string, int|list<int>>, always: list<int>}|null
      */
     private function buildRouteIndex(array $routes, array $regexes): ?array
     {
@@ -506,8 +515,6 @@ class RouteCollection extends AbstractRouteCollection
     /**
      * Convert the collection to a CompiledRouteCollection instance.
      *
-     * @param  \Illuminate\Routing\Router  $router
-     * @param  \Illuminate\Container\Container  $container
      * @return \Illuminate\Routing\CompiledRouteCollection
      */
     public function toCompiledRouteCollection(Router $router, Container $container)

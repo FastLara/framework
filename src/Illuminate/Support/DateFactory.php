@@ -165,6 +165,8 @@ class DateFactory
 
     /**
      * Determine whether the default date creation handler is in use.
+     *
+     * @internal
      */
     public function usesDefaultHandler(): bool
     {
@@ -174,7 +176,6 @@ class DateFactory
     /**
      * Execute the given callable on each date creation.
      *
-     * @param  callable  $callable
      * @return void
      */
     public static function useCallable(callable $callable)

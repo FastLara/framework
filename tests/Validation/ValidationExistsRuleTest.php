@@ -17,8 +17,6 @@ class ValidationExistsRuleTest extends TestCase
 {
     /**
      * Setup the database schema.
-     *
-     * @return void
      */
     protected function setUp(): void
     {
@@ -375,8 +373,6 @@ class ValidationExistsRuleTest extends TestCase
 
     /**
      * Tear down the database schema.
-     *
-     * @return void
      */
     protected function tearDown(): void
     {
@@ -421,12 +417,9 @@ class NoTableNameModel extends Eloquent
 
 class ClassWithRequiredConstructorParameters
 {
-    private $bar;
-    private $baz;
-
-    public function __construct($bar, $baz)
-    {
-        $this->bar = $bar;
-        $this->baz = $baz;
+    public function __construct(
+        private $bar,
+        private $baz,
+    ) {
     }
 }

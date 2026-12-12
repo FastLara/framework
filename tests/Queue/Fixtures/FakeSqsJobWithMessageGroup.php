@@ -18,8 +18,6 @@ class FakeSqsJobWithMessageGroup implements ShouldQueue
 
     /**
      * Message group method called by SqsQueue.
-     *
-     * @return string
      */
     public function messageGroup(): string
     {
@@ -31,7 +29,6 @@ class FakeSqsJobWithMessageGroup implements ShouldQueue
     /**
      * Set the callable that will be used to generate message groups.
      *
-     * @param  callable|null  $factory
      * @return void
      */
     public static function createMessageGroupsUsing(?callable $factory = null)

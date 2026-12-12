@@ -14,27 +14,6 @@ class CallQueuedListener implements ShouldQueue
     use InteractsWithQueue, Queueable;
 
     /**
-     * The listener class name.
-     *
-     * @var class-string
-     */
-    public $class;
-
-    /**
-     * The listener method.
-     *
-     * @var string
-     */
-    public $method;
-
-    /**
-     * The data to be passed to the listener.
-     *
-     * @var array
-     */
-    public $data;
-
-    /**
      * The number of times the job may be attempted.
      *
      * @var int
@@ -125,21 +104,20 @@ class CallQueuedListener implements ShouldQueue
     /**
      * Create a new job instance.
      *
-     * @param  class-string  $class
-     * @param  string  $method
-     * @param  array  $data
+     * @param  class-string  $class  The listener class name.
+     * @param  string  $method  The listener method.
+     * @param  array  $data  The data to be passed to the listener.
      */
-    public function __construct($class, $method, $data)
-    {
-        $this->data = $data;
-        $this->class = $class;
-        $this->method = $method;
+    public function __construct(
+        public $class,
+        public $method,
+        public $data,
+    ) {
     }
 
     /**
      * Handle the queued job.
      *
-     * @param  \Illuminate\Container\Container  $container
      * @return void
      */
     public function handle(Container $container)
@@ -228,7 +206,6 @@ class CallQueuedListener implements ShouldQueue
     /**
      * Set the job instance of the given class if necessary.
      *
-     * @param  \Illuminate\Contracts\Queue\Job  $job
      * @param  object  $instance
      * @return object
      */

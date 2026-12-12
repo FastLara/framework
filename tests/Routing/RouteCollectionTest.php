@@ -686,6 +686,63 @@ class RouteCollectionTest extends TestCase
         $this->toCompiledRouteCollection()->match($request);
     }
 
+    public function testCompiledRouteCollectionFastPathPreservesEdgeCasesAndRequestIsolation(): void
+    {
+        $this->routeCollection->add(
+            new Route('GET', '/', ['uses' => 'HomeController@index', 'as' => 'home'])
+        );
+        $this->routeCollection->add(
+            new Route('GET', 'users/{id}', ['uses' => 'UsersController@show', 'as' => 'users.show'])
+        );
+        $this->routeCollection->add(
+            new Route('GET', 'health', ['uses' => 'HealthController@index', 'as' => 'health'])
+        );
+
+        $compiled = $this->toCompiledRouteCollection();
+
+        // Root path with and without query string.
+        $this->assertSame('home', $compiled->match(Request::create('/', 'GET'))->getName());
+        $this->assertSame('home', $compiled->match(Request::create('/?foo=bar', 'GET'))->getName());
+
+        // Static route with no parameters.
+        $health = $compiled->match(Request::create('/health', 'GET'));
+        $this->assertSame('health', $health->getName());
+        $this->assertSame([], $health->parameters());
+
+        // Parameterized route without and with trailing slash, proving zero parameter leakage across requests.
+        $first = $compiled->match(Request::create('/users/42', 'GET'));
+        $this->assertSame('users.show', $first->getName());
+        $this->assertSame(['id' => '42'], $first->parameters());
+
+        $trailing = $compiled->match(Request::create('/users/99/', 'GET'));
+        $this->assertSame('users.show', $trailing->getName());
+        $this->assertSame(['id' => '99'], $trailing->parameters());
+
+        // Non-empty baseUrl falls back to trailing-slash trimming safely.
+        $subDirRequest = Request::create('/sub/users/77/', 'GET', [], [], [], [
+            'SCRIPT_NAME' => '/sub/index.php',
+            'SCRIPT_FILENAME' => '/var/www/sub/index.php',
+        ]);
+        $subDirMatched = $compiled->match($subDirRequest);
+        $this->assertSame('users.show', $subDirMatched->getName());
+        $this->assertSame(['id' => '77'], $subDirMatched->parameters());
+
+        // Custom Request subclass uses the standard non-reused matcher path cleanly.
+        $customRequest = new class extends Request
+        {
+        };
+        $custom = $customRequest::create('/users/55', 'GET');
+        $matchedCustom = $compiled->match($custom);
+        $this->assertSame('users.show', $matchedCustom->getName());
+        $this->assertSame(['id' => '55'], $matchedCustom->parameters());
+
+        // Dynamically added routes after compilation still match when compiled routes miss.
+        $compiled->add(new Route('GET', 'dynamic/{slug}', ['uses' => 'DynamicController@show', 'as' => 'dynamic.show']));
+        $dynamic = $compiled->match(Request::create('/dynamic/hello', 'GET'));
+        $this->assertSame('dynamic.show', $dynamic->getName());
+        $this->assertSame(['slug' => 'hello'], $dynamic->parameters());
+    }
+
     protected function toCompiledRouteCollection(): CompiledRouteCollection
     {
         return $this->routeCollection->toCompiledRouteCollection(new Router(new Dispatcher, new Container), new Container);

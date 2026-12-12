@@ -1807,7 +1807,6 @@ class RouteRegistrarTest extends TestCase
      * Assert that the last route has the given content.
      *
      * @param  string  $content
-     * @param  \Illuminate\Http\Request  $request
      * @return void
      */
     protected function seeResponse($content, Request $request)
@@ -1822,12 +1821,12 @@ class RouteRegistrarTest extends TestCase
 
 class RouteRegistrarControllerStub
 {
-    public function index()
+    public function index(): string
     {
         return 'controller';
     }
 
-    public function destroy()
+    public function destroy(): string
     {
         return 'deleted';
     }
@@ -1835,7 +1834,7 @@ class RouteRegistrarControllerStub
 
 class InvokableRouteRegistrarControllerStub
 {
-    public function __invoke()
+    public function __invoke(): string
     {
         return 'controller';
     }

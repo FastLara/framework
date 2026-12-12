@@ -24,7 +24,9 @@ use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder;
 use Illuminate\Database\Eloquent\Attributes\WithoutIncrementing;
 use Illuminate\Database\Eloquent\Attributes\WithoutTimestamps;
+use Illuminate\Database\Eloquent\Casts\Attribute as AttributeCast;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Concerns\AsPivot;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
@@ -32,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\Pluralizer;
 use Illuminate\Support\Str;
 use Illuminate\Support\Stringable as SupportStringable;
 use Illuminate\Support\Traits\ForwardsCalls;
@@ -40,6 +43,7 @@ use JsonSerializable;
 use LogicException;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionNamedType;
 use Stringable;
 
 use function Illuminate\Support\enum_value;
@@ -344,6 +348,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * A warmed plain model with stock, empty initializer inputs needs only
      * its own original-attribute snapshot. Cache class metadata, not models.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
      */
     private static function hasPlainInitializationPlan(string $class): bool
     {
@@ -352,15 +358,21 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if (isset($plans[$class])) {
             $plan = $plans[$class];
 
-            if ($plan === false || $plan['initializers'] !== (static::$traitInitializers[$class] ?? null) ||
-                (static::$classAttributes[$class.'@defaults'] ?? false) ||
-                (static::$classAttributes[$class.'@overrides'] ?? ['table' => false, 'connection' => false]) !==
+            if ($plan === false) {
+                return false;
+            }
+
+            $attributes = static::$classAttributes;
+
+            if ($plan['initializers'] !== (static::$traitInitializers[$class] ?? null) ||
+                ($attributes[$plan['defaultsKey']] ?? false) ||
+                ($attributes[$plan['overridesKey']] ?? ['table' => false, 'connection' => false]) !==
                     ['table' => false, 'connection' => false]) {
                 return false;
             }
 
             foreach ($plan['attributes'] as $key) {
-                if (isset(static::$classAttributes[$key])) {
+                if (isset($attributes[$key])) {
                     return false;
                 }
             }
@@ -373,7 +385,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if ($plain) {
             $defaults = (new ReflectionClass($class))->getDefaultProperties();
 
-            foreach (['casts', 'appends', 'touches', 'hidden', 'visible', 'fillable',
+            // Supported scalar cast declarations already have the normalized
+            // representation of initializeHasAttributes.
+            foreach (['appends', 'touches', 'hidden', 'visible', 'fillable',
                 'classCastCache', 'attributeCastCache'] as $property) {
                 if (($defaults[$property] ?? null) !== []) {
                     $plain = false;
@@ -398,6 +412,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         if (count($plans) < 256) {
             $plans[$class] = $plain ? [
                 'initializers' => static::$traitInitializers[$class],
+                'defaultsKey' => $class.'@defaults',
+                'overridesKey' => $class.'@overrides',
                 'attributes' => array_map(static fn ($key) => $class.'@'.$key, [
                     Table::class.'@', Connection::class.'@name', WithoutIncrementing::class.'@',
                     Refreshes::class.'@columns', WithoutTimestamps::class.'@',
@@ -573,6 +589,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Determine whether a warmed initializer has no class-attribute values to apply.
+     *
+     * @param  list<string>  $attributes
+     * @param  list<string>  $methods
      */
     private function hasCachedNullClassAttributes(string $initializer, array $attributes, array $methods = []): bool
     {
@@ -650,7 +669,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Register a closure to be executed after the model has booted.
      *
-     * @param  \Closure  $callback
      * @return void
      */
     protected static function whenBooted(Closure $callback)
@@ -676,7 +694,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Disables relationship model touching for the current class during given callback scope.
      *
-     * @param  callable  $callback
      * @return void
      */
     public static function withoutTouching(callable $callback)
@@ -687,8 +704,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Disables relationship model touching for the given model classes during given callback scope.
      *
-     * @param  array  $models
-     * @param  callable  $callback
      * @return void
      */
     public static function withoutTouchingOn(array $models, callable $callback)
@@ -730,7 +745,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Indicate that models should prevent lazy loading, silently discarding attributes, and accessing missing attributes.
      *
-     * @param  bool  $shouldBeStrict
      * @return void
      */
     public static function shouldBeStrict(bool $shouldBeStrict = true)
@@ -865,7 +879,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             } elseif ($totallyGuarded || static::preventsSilentlyDiscardingAttributes()) {
                 $exception = new MassAssignmentException(sprintf(
                     'Add [%s] to fillable property to allow mass assignment on [%s].',
-                    $key, get_class($this)
+                    $key, $this::class
                 ));
 
                 if (isset(static::$discardedAttributeViolationCallback)) {
@@ -883,7 +897,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
                 implode(', ', $keys),
-                get_class($this)
+                $this::class
             ));
 
             if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1018,6 +1032,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Hydrate scalar rows from a fresh, batch-local model template when initialization
      * has no application-specific hooks. Each row still receives its own model.
      *
+     * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
+     *
      * @internal
      */
     public static function hydrateScalarBatch(self $instance, array $items): ?array
@@ -1025,12 +1041,24 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         return self::hydrateScalarRows($instance, $items);
     }
 
-    /** @internal */
+    /**
+     * Hydrate positional joined rows, reading the model's columns starting at the given offset.
+     *
+     * @param  array<array-key, list<mixed>>  $items
+     * @param  list<string>  $columns
+     * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
+     *
+     * @internal
+     */
     public static function hydrateScalarJoinedBatch(self $instance, array $items, array $columns, int $offset): ?array
     {
         return self::hydrateScalarRows($instance, $items, $columns, $offset);
     }
 
+    /**
+     * @param  list<string>|null  $columns
+     * @return array<array-key, \Illuminate\Database\Eloquent\Model>|null
+     */
     private static function hydrateScalarRows(self $instance, array $items, ?array $columns = null, int $offset = 0): ?array
     {
         if (count($items) < 2 || ! self::canUseScalarBatchHydration($instance)) {
@@ -1065,7 +1093,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $template = $instance->newInstance([], true);
 
-        if ($template->casts !== [] || $template->dispatchesEvents !== [] ||
+        if (! self::hasSupportedScalarCasts($template->casts) || $template->dispatchesEvents !== [] ||
             $template->classCastCache !== [] || $template->attributeCastCache !== [] ||
             $template->relations !== []) {
             return null;
@@ -1096,22 +1124,41 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         return $models;
     }
 
-    /** @internal */
+    /**
+     * Determine if the given model can be hydrated through the scalar batch path.
+     *
+     * @internal
+     */
     public static function canUseScalarBatchHydration(self $instance): bool
     {
-        return $instance->casts === [] && $instance->dispatchesEvents === [] &&
+        return self::hasSupportedScalarCasts($instance->casts) && $instance->dispatchesEvents === [] &&
             self::canInitializeScalarModel($instance::class);
     }
 
-    /** @internal */
+    /**
+     * Determine if the given model class initializes without application-specific hooks.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
+     *
+     * @internal
+     */
     public static function canInitializeScalarModel(string $class): bool
     {
         if (! self::supportsScalarBatchHydration($class) ||
-            ! isset(static::$booted[$class], static::$traitInitializers[$class]) ||
-            array_diff(static::$traitInitializers[$class], [
-                'initializeHasAttributes', 'initializeHasRelationships', 'initializeHasTimestamps',
-                'initializeHidesAttributes', 'initializeGuardsAttributes',
-            ]) !== []) {
+            ! isset(static::$booted[$class], static::$traitInitializers[$class])) {
+            return false;
+        }
+
+        $allowedInitializers = [
+            'initializeHasAttributes', 'initializeHasRelationships', 'initializeHasTimestamps',
+            'initializeHidesAttributes', 'initializeGuardsAttributes',
+        ];
+
+        $extraInitializers = array_diff(static::$traitInitializers[$class], $allowedInitializers);
+
+        if ($extraInitializers !== [] &&
+            (array_values($extraInitializers) !== ['initializeSoftDeletes'] ||
+                ! isset(class_uses_recursive($class)[SoftDeletes::class]))) {
             return false;
         }
 
@@ -1122,12 +1169,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Only direct model subclasses with stock lifecycle methods and no custom
-     * initialization attributes or traits can share an initialization template.
+     * Direct model subclasses with stock lifecycle methods, supported scalar casts,
+     * and non-mutating/known traits (e.g. HasFactory, SoftDeletes) can share a template.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $class
      */
     private static function supportsScalarBatchHydration(string $class): bool
     {
         static $supported = [];
+        static $hasFactoryFile = null;
+        static $softDeletesFile = null;
 
         if (isset($supported[$class])) {
             return $supported[$class];
@@ -1135,18 +1186,90 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $reflection = new ReflectionClass($class);
         $parent = $reflection->getParentClass();
+        $defaultCasts = $reflection->getDefaultProperties()['casts'] ?? [];
         $result = $parent !== false && $parent->getName() === self::class &&
-            $reflection->getTraits() === [] && $reflection->getAttributes() === [] &&
-            ($reflection->getDefaultProperties()['casts'] ?? []) === [];
+            $reflection->getAttributes() === [] &&
+            is_array($defaultCasts) && self::hasSupportedScalarCasts($defaultCasts);
+
+        $usesHasFactory = false;
+        $usesSoftDeletes = false;
+
+        if ($result && $reflection->getTraits() !== []) {
+            $traits = class_uses_recursive($class);
+            $parentTraits = class_uses_recursive(self::class);
+            $subclassTraits = array_diff($traits, $parentTraits);
+
+            foreach ($subclassTraits as $trait) {
+                if ($trait === HasFactory::class) {
+                    $usesHasFactory = true;
+                    $hasFactoryFile ??= (new ReflectionClass(HasFactory::class))->getFileName();
+
+                    continue;
+                }
+
+                if ($trait === SoftDeletes::class) {
+                    $usesSoftDeletes = true;
+                    $softDeletesFile ??= (new ReflectionClass(SoftDeletes::class))->getFileName();
+
+                    continue;
+                }
+
+                $traitReflection = new ReflectionClass($trait);
+                $traitBase = class_basename($trait);
+
+                foreach ($traitReflection->getMethods() as $method) {
+                    if ($method->name === 'boot'.$traitBase || $method->name === 'initialize'.$traitBase) {
+                        $result = false;
+
+                        break 2;
+                    }
+                }
+            }
+        }
 
         if ($result) {
             foreach ($reflection->getMethods() as $method) {
-                if ($method->getDeclaringClass()->getName() === $class &&
-                    ($parent->hasMethod($method->name) || str_starts_with($method->name, '__') ||
-                        $method->getAttributes() !== [])) {
-                    $result = false;
+                if ($method->getDeclaringClass()->getName() === $class) {
+                    $returnType = $method->getReturnType();
 
-                    break;
+                    // Attribute accessors can execute user code when building the
+                    // mutator cache. Ordinary reads must not call unrelated ones.
+                    if ($returnType instanceof ReflectionNamedType &&
+                        $returnType->getName() === AttributeCast::class) {
+                        $result = false;
+
+                        break;
+                    }
+
+                    // Legacy method lookup is case-insensitive and may differ
+                    // from the serialization mutator cache. Use Eloquent's
+                    // regular attribute lookup for custom accessors.
+                    if (preg_match('/\Aget.+Attribute\z/i', $method->name) &&
+                        ! ($usesHasFactory && $method->name === 'getUseFactoryAttribute' &&
+                            $method->getFileName() === $hasFactoryFile)) {
+                        $result = false;
+
+                        break;
+                    }
+
+                    if ($usesSoftDeletes && in_array($method->name, ['performDeleteOnModel', 'forceDelete', 'forceDestroy'], true) &&
+                        $method->getFileName() === $softDeletesFile && $method->getAttributes() === []) {
+                        continue;
+                    }
+
+                    if ($usesSoftDeletes && in_array($method->name, ['initializeSoftDeletes', 'getDeletedAtColumn'], true) &&
+                        $method->getFileName() !== $softDeletesFile) {
+                        $result = false;
+
+                        break;
+                    }
+
+                    if ($parent->hasMethod($method->name) || str_starts_with($method->name, '__') ||
+                        $method->getAttributes() !== []) {
+                        $result = false;
+
+                        break;
+                    }
                 }
             }
         }
@@ -1253,7 +1376,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->load($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? []);
+        $model->load($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? []);
 
         return $this;
     }
@@ -1377,7 +1500,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model = $this->{$relation};
 
-        $model->loadAggregate($relations[get_class($model)] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
+        $model->loadAggregate($relations[$model::class] ?? $relations[$model->getMorphClass()] ?? [], $column, $function);
 
         return $this;
     }
@@ -1451,7 +1574,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int|false
      */
     protected function increment($column, $amount = 1, array $extra = [])
@@ -1464,7 +1586,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int|false
      */
     protected function decrement($column, $amount = 1, array $extra = [])
@@ -1569,7 +1690,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int
      */
     protected function incrementQuietly($column, $amount = 1, array $extra = [])
@@ -1584,7 +1704,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  string  $column
      * @param  float|int  $amount
-     * @param  array  $extra
      * @return int
      */
     protected function decrementQuietly($column, $amount = 1, array $extra = [])
@@ -1651,7 +1770,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  array<string, float|int>  $columns
      * @param  array<string, mixed>  $extra
-     * @param  string  $method
      * @return int|false
      */
     protected function incrementOrDecrementEach(array $columns, array $extra, string $method)
@@ -1740,7 +1858,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database without raising any events.
      *
-     * @param  array  $options
      * @return bool
      */
     public function saveQuietly(array $options = [])
@@ -1751,7 +1868,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database.
      *
-     * @param  array  $options
      * @return bool
      */
     public function save(array $options = [])
@@ -1800,8 +1916,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database, ignoring specific unique constraint conflicts.
      *
-     * @param  array  $options
-     * @param  array|string|null  $uniqueBy
      * @return bool
      */
     public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null)
@@ -1835,7 +1949,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Save the model to the database within a transaction.
      *
-     * @param  array  $options
      * @return bool
      *
      * @throws \Throwable
@@ -1848,7 +1961,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Perform any actions that are necessary after the model is saved.
      *
-     * @param  array  $options
      * @return void
      */
     protected function finishSave(array $options)
@@ -2009,7 +2121,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Perform a model insert operation, ignoring specific unique constraint conflicts.
      *
      * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
-     * @param  array|string|null  $uniqueBy
      * @return bool
      */
     protected function performInsertOrIgnore(Builder $query, array|string|null $uniqueBy)
@@ -2391,7 +2502,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Apply the given named scope if possible.
      *
      * @param  string  $scope
-     * @param  array  $parameters
      * @return mixed
      */
     public function callNamedScope($scope, array $parameters = [])
@@ -2406,7 +2516,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Determine if the given method has a scope attribute.
      *
-     * @param  string  $method
      * @return bool
      */
     protected static function isScopeMethodWithAttribute(string $method)
@@ -2446,6 +2555,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Serialize a collection of plain models and scalar leaf relations using
      * a call-local date context. No model results or mutable state are cached.
      *
+     * @return array<array-key, array<string, mixed>>|null
+     *
      * @internal
      */
     public static function serializeScalarCollection(array $items): ?array
@@ -2455,8 +2566,16 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return null;
         }
 
-        $batch = ['dates' => [], 'formats' => [], 'classes' => [], 'dateColumns' => []];
+        $batch = [
+            'dates' => [],
+            'formats' => [],
+            'classes' => [],
+            'dateColumns' => [],
+            'castPlans' => [],
+            'defaultPrimitiveCasts' => static::$primitiveCastTypes === self::$primitiveCastTypes,
+        ];
         $leaves = [];
+        $snakeNames = [];
         $result = [];
 
         foreach ($items as $key => $model) {
@@ -2465,44 +2584,66 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
                 return null;
             }
 
-            $relations = [];
+            if ($model->relations === []) {
+                $result[$key] = array_merge($attributes, []);
 
-            foreach ($model->getArrayableRelations() as $name => $relation) {
+                continue;
+            }
+
+            $relations = [];
+            $arrayableRelations = ($model->visible === [] && $model->hidden === [])
+                ? $model->relations
+                : $model->getArrayableRelations();
+
+            foreach ($arrayableRelations as $name => $relation) {
                 if ($relation === null) {
                     $value = null;
-                } elseif ($relation instanceof self && $relation->canUseBatchSerialization($batch) &&
-                    $relation->relations === []) {
-                    $value = $relation->serializeBatchLeaf($batch, $leaves);
+                } elseif ($relation instanceof self) {
+                    $leafId = spl_object_id($relation);
 
-                    if ($value === null) {
+                    if (isset($leaves[$leafId])) {
+                        $value = $leaves[$leafId];
+                    } elseif ($relation->canUseBatchSerialization($batch) && $relation->relations === []) {
+                        $value = $relation->serializeBatchLeaf($batch, $leaves, $leafId);
+
+                        if ($value === null) {
+                            return null;
+                        }
+                    } else {
                         return null;
                     }
                 } else {
                     return null;
                 }
 
-                $relations[$model::$snakeAttributes ? Str::snake($name) : $name] = $value;
+                $relations[$model::$snakeAttributes ? ($snakeNames[$name] ??= Str::snake($name)) : $name] = $value;
             }
 
-            $result[$key] = array_merge($attributes, $relations);
+            $result[$key] = $relations === [] ? array_merge($attributes, []) : array_merge($attributes, $relations);
         }
 
         return $result;
     }
 
     /**
-     * Reuse a shared leaf only within this serialization call and only while
-     * its live serialization inputs are identical.
+     * Reuse a shared leaf only within this serialization call while its
+     * attributes contain no external PHP references.
+     *
+     * @param  array<string, mixed>  $batch
+     * @param  array<int, array<string, mixed>>  $leaves
+     * @return array<string, mixed>|null
      */
-    private function serializeBatchLeaf(array &$batch, array &$leaves): ?array
+    private function serializeBatchLeaf(array &$batch, array &$leaves, int $id): ?array
     {
-        if ($this->casts !== [] || $this->appends !== [] ||
-            $this->classCastCache !== [] || $this->attributeCastCache !== [] ||
-            (static::$mutatorCache[static::class] ?? null) !== []) {
+        $value = $this->trySerializeScalarAttributes($batch);
+
+        if ($value === null) {
             return null;
         }
 
-        $cacheable = $this->visible === [] && $this->hidden === [];
+        $value = array_merge($value, []);
+
+        $cacheable = count($leaves) < 128;
 
         if ($cacheable) {
             foreach ($this->attributes as $key => $attribute) {
@@ -2516,30 +2657,15 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         if ($cacheable) {
-            $id = spl_object_id($this);
-            $state = [static::class, $this->attributes, $this->timestamps, $this->dateFormat,
-                $this->connection, $this->incrementing, $this->primaryKey, $this->keyType];
-
-            if (isset($leaves[$id]) && $leaves[$id][0] === $state) {
-                return $leaves[$id][1];
-            }
-        }
-
-        $value = $this->trySerializeScalarAttributes($batch);
-
-        if ($value === null) {
-            return null;
-        }
-
-        $value = array_merge($value, []);
-
-        if ($cacheable && (count($leaves) < 128 || isset($leaves[$id]))) {
-            $leaves[$id] = [$state, $value];
+            $leaves[$id] = $value;
         }
 
         return $value;
     }
 
+    /**
+     * @param  array<string, mixed>  $batch
+     */
     private function canUseBatchSerialization(array &$batch): bool
     {
         $cache = static::$recursionCache;
@@ -2612,7 +2738,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Convert the model instance to pretty print formatted JSON.
      *
-     * @param  int  $options
      * @return string
      *
      * @throws \Illuminate\Database\Eloquent\JsonEncodingException
@@ -2624,8 +2749,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
     /**
      * Convert the object into something JSON serializable.
-     *
-     * @return mixed
      */
     public function jsonSerialize(): mixed
     {
@@ -2708,7 +2831,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Clone the model into a new, non-existing instance.
      *
-     * @param  array|null  $except
      * @return static
      */
     public function replicate(?array $except = null)
@@ -2738,7 +2860,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * Clone the model into a new, non-existing instance without raising any events.
      *
-     * @param  array|null  $except
      * @return static
      */
     public function replicateQuietly(?array $except = null)
@@ -2853,7 +2974,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function getTable()
     {
-        return $this->table ?? Str::snake(Str::pluralStudly(class_basename($this)));
+        return $this->table ?? Str::snake(Pluralizer::pluralizeModelName(class_basename($this)));
     }
 
     /**
@@ -3234,7 +3355,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannelRoute()
     {
-        return str_replace('\\', '.', get_class($this)).'.{'.Str::camel(class_basename($this)).'}';
+        return str_replace('\\', '.', $this::class).'.{'.Str::camel(class_basename($this)).'}';
     }
 
     /**
@@ -3244,7 +3365,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel()
     {
-        return str_replace('\\', '.', get_class($this)).'.'.$this->getKey();
+        return str_replace('\\', '.', $this::class).'.'.$this->getKey();
     }
 
     /**
@@ -3253,8 +3374,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * @template TAttribute of object
      *
      * @param  class-string<TAttribute>  $attributeClass
-     * @param  string|null  $property
-     * @param  string|null  $class
      * @return mixed
      */
     protected static function resolveClassAttribute(string $attributeClass, ?string $property = null, ?string $class = null)
@@ -3335,7 +3454,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Determine if the given attribute exists.
      *
      * @param  mixed  $offset
-     * @return bool
      */
     public function offsetExists($offset): bool
     {
@@ -3354,7 +3472,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Get the value for a given offset.
      *
      * @param  mixed  $offset
-     * @return mixed
      */
     public function offsetGet($offset): mixed
     {
@@ -3366,7 +3483,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * @param  mixed  $offset
      * @param  mixed  $value
-     * @return void
      */
     public function offsetSet($offset, $value): void
     {
@@ -3377,7 +3493,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      * Unset the value for a given offset.
      *
      * @param  mixed  $offset
-     * @return void
      */
     public function offsetUnset($offset): void
     {

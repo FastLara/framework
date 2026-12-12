@@ -20,6 +20,7 @@ use Illuminate\Session\NullSessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Collection;
 use Illuminate\Support\MessageBag;
+use Illuminate\Support\Uri;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Illuminate\Testing\TestResponse;
@@ -2060,6 +2061,30 @@ EOT
         $testResponse->assertInvalid('foo');
     }
 
+    public function testAssertJsonValidationErrorsWithCharsetInContentType(): void
+    {
+        app()->instance('session.store', new Store('test-session', new ArraySessionHandler(1)));
+
+        $data = [
+            'message' => 'The given data was invalid.',
+            'errors' => ['foo' => ['oops']],
+        ];
+
+        $testResponse = TestResponse::fromBaseResponse(
+            (new Response('', 422, ['Content-Type' => 'application/json; charset=utf-8']))->setContent(json_encode($data))
+        );
+
+        try {
+            $testResponse->assertValid('foo');
+            $this->fail();
+        } catch (AssertionFailedError $e) {
+            $this->assertStringContainsString('foo', $e->getMessage());
+        }
+
+        $testResponse->assertInvalid('foo');
+        $testResponse->assertOnlyInvalid('foo');
+    }
+
     public function testAssertSessionValidationErrorsUsingAssertInvalid(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
@@ -2866,6 +2891,11 @@ EOT
         );
 
         $response->assertRedirect();
+
+        app()->instance('url', $url = new UrlGenerator(new RouteCollection, new Request));
+        $uri = Uri::of('https://url.com/bar');
+        $response = TestResponse::fromBaseResponse($uri->redirect());
+        $response->assertRedirect($uri);
     }
 
     public function testAssertRedirectBack(): void

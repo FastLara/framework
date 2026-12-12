@@ -423,7 +423,11 @@ class BelongsToMany extends Relation
             return $this;
         }
 
-        $this->pivotWheres[] = func_get_args();
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
+        $this->pivotWheres[] = [$column, $operator, $value, $boolean];
 
         return $this->where($this->qualifyPivotColumn($column), $operator, $value, $boolean);
     }
@@ -432,7 +436,6 @@ class BelongsToMany extends Relation
      * Set a "where between" clause for a pivot table column.
      *
      * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
-     * @param  array  $values
      * @param  string  $boolean
      * @param  bool  $not
      * @return $this
@@ -448,7 +451,6 @@ class BelongsToMany extends Relation
      * Set a "or where between" clause for a pivot table column.
      *
      * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
-     * @param  array  $values
      * @return $this
      */
     public function orWherePivotBetween($column, array $values)
@@ -460,7 +462,6 @@ class BelongsToMany extends Relation
      * Set a "where pivot not between" clause for a pivot table column.
      *
      * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
-     * @param  array  $values
      * @param  string  $boolean
      * @return $this
      */
@@ -473,7 +474,6 @@ class BelongsToMany extends Relation
      * Set a "or where not between" clause for a pivot table column.
      *
      * @param  string|\Illuminate\Contracts\Database\Query\Expression  $column
-     * @param  array  $values
      * @return $this
      */
     public function orWherePivotNotBetween($column, array $values)
@@ -507,6 +507,10 @@ class BelongsToMany extends Relation
      */
     public function orWherePivot($column, $operator = null, $value = null)
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->wherePivot($column, $operator, $value, 'or');
     }
 
@@ -673,7 +677,6 @@ class BelongsToMany extends Relation
     /**
      * Get the first related model record matching the attributes or instantiate it.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -689,9 +692,7 @@ class BelongsToMany extends Relation
     /**
      * Get the first record matching the attributes. If the record is not found, create it.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -715,9 +716,7 @@ class BelongsToMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, attempt to find the matching record.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      *
@@ -743,9 +742,7 @@ class BelongsToMany extends Relation
     /**
      * Get the first record matching the attributes, including trashed records, and restore it. If the record is not found, create it.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -761,9 +758,7 @@ class BelongsToMany extends Relation
     /**
      * Attempt to create the record. If a unique constraint violation occurs, find the matching record, including trashed records, and restore it.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      *
@@ -781,9 +776,7 @@ class BelongsToMany extends Relation
     /**
      * Create or update a related record matching the attributes, and fill it with values.
      *
-     * @param  array  $attributes
      * @param  (\Closure(): array)|array  $values
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -801,11 +794,8 @@ class BelongsToMany extends Relation
     /**
      * Create a related record matching the attributes, or increment the existing record.
      *
-     * @param  array  $attributes
-     * @param  string  $column
      * @param  int|float  $default
      * @param  int|float  $step
-     * @param  array  $extra
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', $default = 1, $step = 1, array $extra = [])
@@ -905,7 +895,7 @@ class BelongsToMany extends Relation
             return $result;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related), $id);
+        throw (new ModelNotFoundException)->setModel($this->related::class, $id);
     }
 
     /**
@@ -958,6 +948,10 @@ class BelongsToMany extends Relation
      */
     public function firstWhere($column, $operator = null, $value = null, $boolean = 'and')
     {
+        if (func_num_args() === 2) {
+            [$value, $operator] = [$operator, '='];
+        }
+
         return $this->where($column, $operator, $value, $boolean)->first();
     }
 
@@ -988,7 +982,7 @@ class BelongsToMany extends Relation
             return $model;
         }
 
-        throw (new ModelNotFoundException)->setModel(get_class($this->related));
+        throw (new ModelNotFoundException)->setModel($this->related::class);
     }
 
     /**
@@ -1063,7 +1057,6 @@ class BelongsToMany extends Relation
     /**
      * Get the select columns for the relation query.
      *
-     * @param  array  $columns
      * @return array
      */
     protected function shouldSelect(array $columns = ['*'])
@@ -1152,7 +1145,6 @@ class BelongsToMany extends Relation
      * Chunk the results of the query.
      *
      * @param  int  $count
-     * @param  callable  $callback
      * @return bool
      */
     public function chunk($count, callable $callback)
@@ -1168,7 +1160,6 @@ class BelongsToMany extends Relation
      * Chunk the results of a query by comparing numeric IDs.
      *
      * @param  int  $count
-     * @param  callable  $callback
      * @param  string|null  $column
      * @param  string|null  $alias
      * @return bool
@@ -1182,7 +1173,6 @@ class BelongsToMany extends Relation
      * Chunk the results of a query by comparing IDs in descending order.
      *
      * @param  int  $count
-     * @param  callable  $callback
      * @param  string|null  $column
      * @param  string|null  $alias
      * @return bool
@@ -1195,7 +1185,6 @@ class BelongsToMany extends Relation
     /**
      * Execute a callback over each item while chunking by ID.
      *
-     * @param  callable  $callback
      * @param  int  $count
      * @param  string|null  $column
      * @param  string|null  $alias
@@ -1216,7 +1205,6 @@ class BelongsToMany extends Relation
      * Chunk the results of a query by comparing IDs in a given order.
      *
      * @param  int  $count
-     * @param  callable  $callback
      * @param  string|null  $column
      * @param  string|null  $alias
      * @param  SortDirection|bool  $descending
@@ -1240,7 +1228,6 @@ class BelongsToMany extends Relation
     /**
      * Execute a callback over each item while chunking.
      *
-     * @param  callable  $callback
      * @param  int  $count
      * @return bool
      */
@@ -1481,7 +1468,6 @@ class BelongsToMany extends Relation
      * Save a new model and attach it to the parent model.
      *
      * @param  TRelatedModel  $model
-     * @param  array  $pivotAttributes
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -1498,7 +1484,6 @@ class BelongsToMany extends Relation
      * Save a new model without raising any events and attach it to the parent model.
      *
      * @param  TRelatedModel  $model
-     * @param  array  $pivotAttributes
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -1515,7 +1500,6 @@ class BelongsToMany extends Relation
      * @template TContainer of \Illuminate\Support\Collection<array-key, TRelatedModel>|array<array-key, TRelatedModel>
      *
      * @param  TContainer  $models
-     * @param  array  $pivotAttributes
      * @return TContainer
      */
     public function saveMany($models, array $pivotAttributes = [])
@@ -1535,7 +1519,6 @@ class BelongsToMany extends Relation
      * @template TContainer of \Illuminate\Support\Collection<array-key, TRelatedModel>|array<array-key, TRelatedModel>
      *
      * @param  TContainer  $models
-     * @param  array  $pivotAttributes
      * @return TContainer
      */
     public function saveManyQuietly($models, array $pivotAttributes = [])
@@ -1548,8 +1531,6 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model.
      *
-     * @param  array  $attributes
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -1572,8 +1553,6 @@ class BelongsToMany extends Relation
     /**
      * Create an array of new instances of the related models.
      *
-     * @param  iterable  $records
-     * @param  array  $joinings
      * @return array<int, TRelatedModel&object{TAccessor: TPivotModel}>
      */
     public function createMany(iterable $records, array $joinings = [])
@@ -1592,8 +1571,6 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model without raising any events and attach it to the parent model.
      *
-     * @param  array  $attributes
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -1605,8 +1582,6 @@ class BelongsToMany extends Relation
     /**
      * Create an array of new instances of the related models without raising any events and attach them to the parent model.
      *
-     * @param  iterable  $records
-     * @param  array  $joinings
      * @return array<int, TRelatedModel&object{TAccessor: TPivotModel}>
      */
     public function createManyQuietly(iterable $records, array $joinings = [])
@@ -1617,8 +1592,6 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model and attach it to the parent model. Allow mass-assignment.
      *
-     * @param  array  $attributes
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */
@@ -1638,8 +1611,6 @@ class BelongsToMany extends Relation
     /**
      * Create a new instance of the related model with mass assignment without raising any events and attach it to the parent model.
      *
-     * @param  array  $attributes
-     * @param  array  $joining
      * @param  bool  $touch
      * @return TRelatedModel&object{TAccessor: TPivotModel}
      */

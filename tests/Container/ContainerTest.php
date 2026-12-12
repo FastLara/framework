@@ -78,6 +78,80 @@ class ContainerTest extends TestCase
         $this->assertSame($override, $container->makeWith(ContainerDependentStub::class, ['impl' => $override])->impl);
     }
 
+    public function testCompiledConstructorPlanHandlesOptionalClassesPrimitiveDefaultsAndBeforeResolving()
+    {
+        $container = new Container;
+        $singleton = new ContainerConcreteStub;
+        $container->instance(ContainerConcreteStub::class, $singleton);
+
+        // First build compiles the constructor plan; second build executes the compiled plan.
+        $first = $container->make(ContainerCompiledOptionalAndDefaultStub::class);
+        $second = $container->make(ContainerCompiledOptionalAndDefaultStub::class);
+
+        $this->assertSame($singleton, $first->concrete);
+        $this->assertNull($first->optional);
+        $this->assertSame('default', $first->prefix);
+        $this->assertSame([], $first->tags);
+
+        $this->assertSame($singleton, $second->concrete);
+        $this->assertNull($second->optional);
+        $this->assertSame('default', $second->prefix);
+        $this->assertSame([], $second->tags);
+
+        // Parameter overrides work through the compiled plan.
+        $override = $container->makeWith(ContainerCompiledOptionalAndDefaultStub::class, [
+            'prefix' => 'override',
+            'tags' => ['a', 'b'],
+        ]);
+        $this->assertSame('override', $override->prefix);
+        $this->assertSame(['a', 'b'], $override->tags);
+
+        // Binding an optional class dependency causes the compiled plan to resolve it instead of returning null.
+        $container->singleton(IContainerContractStub::class, ContainerImplementationStub::class);
+        $withBoundOptional = $container->make(ContainerCompiledOptionalAndDefaultStub::class);
+        $this->assertInstanceOf(ContainerImplementationStub::class, $withBoundOptional->optional);
+
+        // Contextual binding on both optional class and primitive parameters works through the compiled plan.
+        $container->when(ContainerCompiledOptionalAndDefaultStub::class)
+            ->needs(IContainerContractStub::class)
+            ->give(ContainerImplementationStubTwo::class);
+        $container->when(ContainerCompiledOptionalAndDefaultStub::class)
+            ->needs('$prefix')
+            ->give('contextual');
+
+        $contextual = $container->make(ContainerCompiledOptionalAndDefaultStub::class);
+        $this->assertInstanceOf(ContainerImplementationStubTwo::class, $contextual->optional);
+        $this->assertSame('contextual', $contextual->prefix);
+
+        // beforeResolving callbacks still fire even when resolving an already-cached singleton.
+        $beforeCount = 0;
+        $container->beforeResolving(ContainerConcreteStub::class, function () use (&$beforeCount) {
+            $beforeCount++;
+        });
+        $this->assertSame($singleton, $container->make(ContainerConcreteStub::class));
+        $this->assertSame(1, $beforeCount);
+    }
+
+    public function testCompiledConstructorPlanEvaluatesObjectDefaultsOnlyWhenNeeded()
+    {
+        $container = new Container;
+        ContainerDefaultObjectStub::$constructions = 0;
+
+        $first = $container->make(ContainerObjectDefaultStub::class);
+        $this->assertSame(1, ContainerDefaultObjectStub::$constructions);
+
+        $second = $container->make(ContainerObjectDefaultStub::class);
+        $this->assertSame(2, ContainerDefaultObjectStub::$constructions);
+        $this->assertNotSame($first->dependency, $second->dependency);
+
+        $override = $container->makeWith(ContainerObjectDefaultStub::class, ['dependency' => $first->dependency]);
+        $this->assertSame($first->dependency, $override->dependency);
+
+        $container->instance(ContainerDefaultObjectStub::class, $second->dependency);
+        $this->assertSame($second->dependency, $container->make(ContainerObjectDefaultStub::class)->dependency);
+        $this->assertSame(2, ContainerDefaultObjectStub::$constructions);
+    }
+
     public function testClosureResolution()
     {
         $container = new Container;
@@ -1182,6 +1256,34 @@ class ContainerDependentStub
     }
 }
 
+class ContainerCompiledOptionalAndDefaultStub
+{
+    public function __construct(
+        public ContainerConcreteStub $concrete,
+        public ?IContainerContractStub $optional = null,
+        public string $prefix = 'default',
+        public array $tags = [],
+    ) {
+    }
+}
+
+class ContainerDefaultObjectStub
+{
+    public static int $constructions = 0;
+
+    public function __construct()
+    {
+        self::$constructions++;
+    }
+}
+
+class ContainerObjectDefaultStub
+{
+    public function __construct(public ContainerDefaultObjectStub $dependency = new ContainerDefaultObjectStub)
+    {
+    }
+}
+
 class ContainerNestedDependentStub
 {
     public $inner;
@@ -1229,21 +1331,19 @@ class ContainerMixedPrimitiveStub
 
 class ContainerInjectVariableStub
 {
-    public $something;
-
-    public function __construct(ContainerConcreteStub $concrete, $something)
-    {
-        $this->something = $something;
+    public function __construct(
+        ContainerConcreteStub $concrete,
+        public $something,
+    ) {
     }
 }
 
 class ContainerInjectVariableStubWithInterfaceImplementation implements IContainerContractStub
 {
-    public $something;
-
-    public function __construct(ContainerConcreteStub $concrete, $something)
-    {
-        $this->something = $something;
+    public function __construct(
+        ContainerConcreteStub $concrete,
+        public $something,
+    ) {
     }
 }
 

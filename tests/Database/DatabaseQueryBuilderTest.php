@@ -8,8 +8,10 @@ use DateInterval;
 use DatePeriod;
 use DateTime;
 use ErrorException;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Database\Query\ConditionExpression;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Expression as Raw;
@@ -23,6 +25,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\Query\Processors\MySqlProcessor;
 use Illuminate\Database\Query\Processors\PostgresProcessor;
 use Illuminate\Database\Query\Processors\Processor;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Database\Schema\Builder as SchemaBuilder;
 use Illuminate\Pagination\AbstractPaginator as Paginator;
@@ -42,6 +45,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use stdClass;
@@ -3495,6 +3499,68 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals([0 => 'foo', 1 => 'bar'], $builder->getBindings());
     }
 
+    public function testWhereWithNamedValueAndNoOperator()
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', value: 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', null, 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhere('email', value: 'foo');
+        $this->assertSame('select * from "users" where "id" = ? or "email" = ?', $builder->toSql());
+        $this->assertEquals([1, 'foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', value: 'foo');
+        $this->assertSame('select * from "users" where not "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', value: null);
+        $this->assertSame('select * from "users" where "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('email', null, null);
+        $this->assertSame('select * from "users" where "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
+
+        $builder = new EloquentBuilder($this->getBuilder());
+        $builder->select('*')->from('users')->where('email', value: 'foo');
+        $this->assertSame('select * from "users" where "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+    }
+
+    public function testHavingWithNamedValueAndNoOperator()
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->groupBy('email')->having('email', value: 'foo');
+        $this->assertSame('select * from "users" group by "email" having "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->groupBy('email')->having('email', null, 'foo');
+        $this->assertSame('select * from "users" group by "email" having "email" = ?', $builder->toSql());
+        $this->assertEquals(['foo'], $builder->getBindings());
+    }
+
+    public function testWhereColumnWithNamedSecondAndNoOperator()
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereColumn('first_name', second: 'last_name');
+        $this->assertSame('select * from "users" where "first_name" = "last_name"', $builder->toSql());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereColumn('first_name', null, 'last_name');
+        $this->assertSame('select * from "users" where "first_name" = "last_name"', $builder->toSql());
+    }
+
     public function testWhereNot()
     {
         $builder = $this->getBuilder();
@@ -3517,6 +3583,60 @@ class DatabaseQueryBuilderTest extends TestCase
         });
         $this->assertSame('select * from "users" where "name" = ? or not ("email" = ?)', $builder->toSql());
         $this->assertEquals([0 => 'bar', 1 => 'foo'], $builder->getBindings());
+    }
+
+    #[DataProvider('operatorLikeValuesProvider')]
+    public function testShortFormWhereHelpersTreatSecondArgumentAsValue($value)
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', $value);
+        $this->assertSame('select * from "users" where not "email" = ?', $builder->toSql());
+        $this->assertEquals([$value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereNot('email', $value);
+        $this->assertSame('select * from "users" where "id" = ? or not "email" = ?', $builder->toSql());
+        $this->assertEquals([1, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereAll(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or ("name" = ? and "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereAny(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNone(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where not ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([$value, $value], $builder->getBindings());
+
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->where('id', 1)->orWhereNone(['name', 'email'], $value);
+        $this->assertSame('select * from "users" where "id" = ? or not ("name" = ? or "email" = ?)', $builder->toSql());
+        $this->assertEquals([1, $value, $value], $builder->getBindings());
+    }
+
+    public static function operatorLikeValuesProvider(): array
+    {
+        return [
+            '<>' => ['<>'],
+            '!=' => ['!='],
+            '=' => ['='],
+            '<=>' => ['<=>'],
+            '>' => ['>'],
+            'like' => ['like'],
+        ];
+    }
+
+    public function testShortFormWhereNotTreatsNullAsValue()
+    {
+        $builder = $this->getBuilder();
+        $builder->select('*')->from('users')->whereNot('email', null);
+        $this->assertSame('select * from "users" where not "email" is null', $builder->toSql());
+        $this->assertEquals([], $builder->getBindings());
     }
 
     public function testIncrementManyArgumentValidation1()
@@ -4542,6 +4662,37 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo']);
     }
 
+    public function testMariaDbInsertOrIgnoreReturningMethod()
+    {
+        $builder = $this->getMariaDbBuilder();
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with('insert ignore into `users` (`email`) values (?) returning `id`',
+            ['foo'])->returns([['id' => 1]]);
+        $result = $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo'], ['id']);
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertEquals([['id' => 1]], $result->all());
+    }
+
+    public function testMariaDbInsertOrIgnoreReturningMethodWithMultipleRecords()
+    {
+        $builder = $this->getMariaDbBuilder();
+        $builder->getConnection()->expects('recordsHaveBeenModified');
+        $builder->getConnection()->expects('selectFromWriteConnection')->with('insert ignore into `users` (`email`, `name`) values (?, ?), (?, ?) returning *',
+            ['foo', 'Foo', 'bar', 'Bar'])->returns([['id' => 1, 'email' => 'foo', 'name' => 'Foo']]);
+        $result = $builder->from('users')->insertOrIgnoreReturning([
+            ['name' => 'Foo', 'email' => 'foo'],
+            ['email' => 'bar', 'name' => 'Bar'],
+        ]);
+        $this->assertEquals([['id' => 1, 'email' => 'foo', 'name' => 'Foo']], $result->all());
+    }
+
+    public function testMariaDbInsertOrIgnoreReturningMethodWithUniqueByColumn()
+    {
+        $this->expectExceptionObject(new RuntimeException('does not support unique columns'));
+        $builder = $this->getMariaDbBuilder();
+        $builder->from('users')->insertOrIgnoreReturning(['email' => 'foo'], ['id'], 'email');
+    }
+
     public function testPostgresInsertOrIgnoreReturningMethod()
     {
         $builder = $this->getPostgresBuilder();
@@ -4849,6 +5000,37 @@ class DatabaseQueryBuilderTest extends TestCase
         $builder->getConnection()->expects('insert')->with('insert into "users" ("email") values (UPPER(\'Foo\')), (LOWER(\'Foo\'))', [])->returns(true);
         $result = $builder->from('users')->insert([['email' => new Raw("UPPER('Foo')")], ['email' => new Raw("LOWER('Foo')")]]);
         $this->assertTrue($result);
+    }
+
+    public function testBulkInsertBindingsPreserveOrderExpressionsEnumsAndCustomCasters()
+    {
+        $rows = [
+            ['id' => 1, 'status' => IntegerStatus::done],
+            ['status' => new Raw('DEFAULT'), 'id' => 2],
+        ];
+
+        $base = $this->getPostgresBuilder();
+        $base->getConnection()->expects('affectingStatement')->with(
+            'insert into "users" ("id", "status") values (?, ?), (?, DEFAULT) on conflict ("id") do update set "status" = ?',
+            [1, 2, 2, 'done'],
+        )->returns(2);
+
+        $this->assertSame(2, $base->from('users')->upsert($rows, ['id'], ['status' => NonBackedStatus::done]));
+
+        $base = $this->getBuilder();
+        $builder = new class($base->getConnection(), $base->getGrammar(), $base->getProcessor()) extends Builder
+        {
+            public function castBinding($value, $key = null)
+            {
+                return is_int($value) ? $value + 10 : parent::castBinding($value);
+            }
+        };
+        $base->getConnection()->expects('insert')->with(
+            'insert into "users" ("id", "status") values (?, ?), (?, DEFAULT)',
+            [11, 2, 12],
+        )->returns(true);
+
+        $this->assertTrue($builder->from('users')->insert($rows));
     }
 
     public function testUpdateMethod()
@@ -8335,6 +8517,226 @@ SQL;
         return Double::for(Builder::class)->passthru(new Builder($connection = $this->getConnection(),
             new Grammar($connection),
             new Processor));
+    }
+
+    public function testManagedPreparedReadsSupportMultiWhereOrderByLimitInRawLruInvalidationAndFibers()
+    {
+        $key = 'FASTLARA_PREPARED_READS';
+        $previousEnv = $_ENV[$key] ?? null;
+        $previousServer = $_SERVER[$key] ?? null;
+        $_ENV[$key] = $_SERVER[$key] = '1';
+
+        $connection = null;
+
+        try {
+            $connection = (new ConnectionFactory(new Container))->make([
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+            ]);
+
+            $connection->statement('create table items (id integer primary key, status text, author_id integer, score integer, deleted_at text)');
+            $connection->table('items')->insert([
+                ['id' => 1, 'status' => 'active', 'author_id' => 1, 'score' => 90, 'deleted_at' => null],
+                ['id' => 2, 'status' => 'active', 'author_id' => 1, 'score' => 60, 'deleted_at' => null],
+                ['id' => 3, 'status' => 'active', 'author_id' => 2, 'score' => 80, 'deleted_at' => null],
+                ['id' => 4, 'status' => 'draft', 'author_id' => 2, 'score' => 95, 'deleted_at' => null],
+                ['id' => 5, 'status' => 'active', 'author_id' => 3, 'score' => 70, 'deleted_at' => '2026-01-01 00:00:00'],
+                ['id' => 6, 'status' => 'active', 'author_id' => 3, 'score' => 85, 'deleted_at' => null],
+            ]);
+
+            $cache = new \ReflectionProperty(Connection::class, 'preparedReadStatements');
+
+            // 1. Multi-clause AND WHERE (+ Null/NotNull) + ORDER BY + LIMIT + OFFSET reuses cached PDOStatement.
+            $first = $connection->table('items')
+                ->where('status', '=', 'active')
+                ->where('score', '>=', 60)
+                ->where('author_id', '<>', 99)
+                ->whereNull('deleted_at')
+                ->orderBy('score', 'desc')
+                ->orderBy('id', 'asc')
+                ->limit(2)
+                ->offset(1)
+                ->get();
+            $this->assertSame([6, 3], $first->pluck('id')->all());
+            $statements = $cache->getValue($connection);
+            $this->assertCount(1, $statements);
+
+            $second = $connection->table('items')
+                ->where('status', '=', 'draft')
+                ->where('score', '>=', 50)
+                ->where('author_id', '<>', 1)
+                ->whereNull('deleted_at')
+                ->orderBy('score', 'desc')
+                ->orderBy('id', 'asc')
+                ->limit(2)
+                ->offset(0)
+                ->get();
+            $this->assertSame([4], $second->pluck('id')->all());
+            // Different OFFSET creates a distinct SQL string; same OFFSET reuses the exact statement.
+            $this->assertCount(2, $cache->getValue($connection));
+            $beforeReuse = $cache->getValue($connection);
+            $third = $connection->table('items')
+                ->where('status', '=', 'active')
+                ->where('score', '>=', 85)
+                ->where('author_id', '<>', 2)
+                ->whereNull('deleted_at')
+                ->orderBy('score', 'desc')
+                ->orderBy('id', 'asc')
+                ->limit(2)
+                ->offset(0)
+                ->get();
+            $this->assertSame([1, 6], $third->pluck('id')->all());
+            $this->assertSame($beforeReuse, $cache->getValue($connection));
+
+            // 2. whereIntegerInRaw spliced between preceding and trailing Basic WHERE bindings under cache pressure (>= 16).
+            for ($i = 0; $i < 16; $i++) {
+                $connection->table('items')->where('score', '>=', 0)->limit($i + 1)->get();
+            }
+            $this->assertGreaterThanOrEqual(16, count($cache->getValue($connection)));
+
+            $inRawA = $connection->table('items')
+                ->where('status', '=', 'active')
+                ->whereIntegerInRaw('author_id', [1, 3])
+                ->where('score', '>=', 75)
+                ->whereNull('deleted_at')
+                ->orderBy('id', 'desc')
+                ->limit(5)
+                ->get();
+            $this->assertSame([6, 1], $inRawA->pluck('id')->all());
+
+            $inRawB = $connection->table('items')
+                ->where('status', '=', 'active')
+                ->whereIntegerInRaw('author_id', [2, 3])
+                ->where('score', '>=', 75)
+                ->whereNull('deleted_at')
+                ->orderBy('id', 'desc')
+                ->limit(5)
+                ->get();
+            $this->assertSame([6, 3], $inRawB->pluck('id')->all());
+
+            $cachedSqls = array_keys($cache->getValue($connection));
+            $this->assertContains(
+                'select * from "items" where "status" = ? and "author_id" in (?, ?) and "score" >= ? and "deleted_at" is null order by "id" desc limit 5',
+                $cachedSqls
+            );
+
+            // 3. Bounded LRU eviction (MAX_PREPARED_READ_STATEMENTS = 32): hot entry survives while LRU entry is evicted.
+            $connection->select('select 1');
+            $this->assertSame([], $cache->getValue($connection));
+
+            for ($limit = 1; $limit <= 32; $limit++) {
+                $connection->table('items')->where('status', 'active')->limit($limit)->get();
+            }
+            $this->assertCount(32, $cache->getValue($connection));
+            $keys = array_keys($cache->getValue($connection));
+            $firstKey = $keys[0];
+            $secondKey = $keys[1];
+
+            // Touch the oldest entry (limit 1) so it becomes MRU; limit 2 is now LRU.
+            $connection->table('items')->where('status', 'active')->limit(1)->get();
+            // Insert entry #33 -> evicts limit 2, keeps limit 1.
+            $connection->table('items')->where('status', 'active')->limit(33)->get();
+
+            $afterEviction = array_keys($cache->getValue($connection));
+            $this->assertCount(32, $afterEviction);
+            $this->assertContains($firstKey, $afterEviction);
+            $this->assertNotContains($secondKey, $afterEviction);
+
+            // 4. Writes and DDL clear the cache without permanently disabling future caching.
+            $connection->table('items')->insert([
+                'id' => 7, 'status' => 'active', 'author_id' => 1, 'score' => 99, 'deleted_at' => null,
+            ]);
+            $this->assertSame([], $cache->getValue($connection));
+
+            $top = $connection->table('items')->where('status', 'active')->orderBy('score', 'desc')->limit(1)->first();
+            $this->assertSame(7, $top->id);
+            $this->assertCount(1, $cache->getValue($connection));
+
+            // Schema change clears cache and next read observes new column.
+            $connection->statement('alter table items add column tag text default "v2"');
+            $this->assertSame([], $cache->getValue($connection));
+            $afterAlter = $connection->table('items')->where('id', 7)->first();
+            $this->assertSame('v2', $afterAlter->tag);
+            $this->assertCount(1, $cache->getValue($connection));
+
+            // 5. Query failure clears cache cleanly.
+            try {
+                $connection->table('nonexistent_table')->where('id', 1)->get();
+                $this->fail('Expected QueryException');
+            } catch (QueryException) {
+                $this->assertSame([], $cache->getValue($connection));
+            }
+
+            // Re-warm and verify unsafe query shapes bypass cache without error.
+            $connection->table('items')->where('id', 1)->first();
+            $this->assertCount(1, $cache->getValue($connection));
+
+            $orRows = $connection->table('items')->where('id', 1)->orWhere('id', 2)->get();
+            $this->assertCount(2, $orRows);
+            $this->assertSame([], $cache->getValue($connection));
+
+            $likeRows = $connection->table('items')->where('status', 'like', 'act%')->get();
+            $this->assertGreaterThan(0, $likeRows->count());
+            $this->assertSame([], $cache->getValue($connection));
+
+            // 6. Fiber execution bypasses prepared read caching safely.
+            $connection->table('items')->where('id', 1)->first();
+            $this->assertCount(1, $cache->getValue($connection));
+            $fiber = new \Fiber(fn () => $connection->table('items')->where('id', 2)->first());
+            $fiber->start();
+            $fiberRow = $fiber->getReturn();
+            $this->assertSame(2, $fiberRow->id);
+            $this->assertSame([], $cache->getValue($connection));
+
+            // 7. Split read/write connections (via setReadPdo) safely disable prepared read caching and honor sticky reads.
+            $readWriteConnection = (new ConnectionFactory(new Container))->make([
+                'driver' => 'sqlite',
+                'sticky' => true,
+                'read' => ['database' => ':memory:'],
+                'write' => ['database' => ':memory:'],
+                'prefix' => '',
+            ]);
+            try {
+                $readPdo = $readWriteConnection->getReadPdo();
+                $readPdo->exec('create table split_items (id integer primary key, label text)');
+                $readPdo->exec("insert into split_items (id, label) values (1, 'from-read')");
+
+                $readWriteConnection->getPdo()->exec('create table split_items (id integer primary key, label text)');
+                $readWriteConnection->getPdo()->exec("insert into split_items (id, label) values (1, 'from-write')");
+
+                $this->assertSame('from-read', $readWriteConnection->table('split_items')->where('id', 1)->first()->label);
+                $this->assertSame([], $cache->getValue($readWriteConnection));
+
+                $readWriteConnection->recordsHaveBeenModified(true);
+                $this->assertSame('from-write', $readWriteConnection->table('split_items')->where('id', 1)->first()->label);
+                $this->assertSame([], $cache->getValue($readWriteConnection));
+            } finally {
+                $readWriteConnection->disconnect();
+            }
+
+            // 8. Direct getPdo() and disconnect() clear and permanently disable prepared read caching on that connection.
+            $connection->table('items')->where('id', 1)->first();
+            $this->assertCount(1, $cache->getValue($connection));
+            $connection->getPdo();
+            $this->assertSame([], $cache->getValue($connection));
+            $this->assertSame(1, $connection->table('items')->where('id', 1)->first()->id);
+            $this->assertSame([], $cache->getValue($connection));
+        } finally {
+            $connection?->disconnect();
+
+            if ($previousEnv === null) {
+                unset($_ENV[$key]);
+            } else {
+                $_ENV[$key] = $previousEnv;
+            }
+
+            if ($previousServer === null) {
+                unset($_SERVER[$key]);
+            } else {
+                $_SERVER[$key] = $previousServer;
+            }
+        }
     }
 }
 

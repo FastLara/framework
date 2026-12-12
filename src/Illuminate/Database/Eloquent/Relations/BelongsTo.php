@@ -84,7 +84,11 @@ class BelongsTo extends Relation
         return $this->query->first() ?: $this->getDefaultFor($this->parent);
     }
 
-    /** @internal */
+    /**
+     * Determine if the relation can be eager loaded through a join.
+     *
+     * @internal
+     */
     public function canUseJoinedHydration(): bool
     {
         return $this::class === self::class && ! $this->withDefault;
