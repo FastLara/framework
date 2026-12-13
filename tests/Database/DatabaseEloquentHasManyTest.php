@@ -82,6 +82,54 @@ class DatabaseEloquentHasManyTest extends TestCase
         $this->assertNull($models[2]->foo);
     }
 
+    public function testExtractDirectAttributeValuesRespectsAccessorsCastsAndHeterogeneousBatches()
+    {
+        $plainA = new EloquentDirectKeyModelStub;
+        $plainA->setRawAttributes(['id' => '1', 'parent_id' => 10]);
+        $plainB = new EloquentDirectKeyModelStub;
+        $plainB->setRawAttributes(['id' => '2', 'parent_id' => 20]);
+
+        $this->assertSame([1, 2], Model::extractDirectAttributeValues([$plainA, $plainB]));
+        $this->assertSame([10, 20], Model::extractDirectAttributeValues([$plainA, $plainB], 'parent_id'));
+
+        // Missing attribute in any model falls back cleanly.
+        $missing = new EloquentDirectKeyModelStub;
+        $missing->setRawAttributes(['id' => 3]);
+        $this->assertNull(Model::extractDirectAttributeValues([$plainA, $missing], 'parent_id'));
+
+        // Accessor on key falls back so mutators are never bypassed.
+        $accessorModel = new EloquentAccessorKeyModelStub;
+        $accessorModel->setRawAttributes(['id' => 1, 'parent_id' => 10]);
+        $this->assertNull(Model::extractDirectAttributeValues([$accessorModel], 'parent_id'));
+
+        // Runtime mergeCasts mismatch across batch falls back cleanly.
+        $customCastModel = new EloquentDirectKeyModelStub;
+        $customCastModel->setRawAttributes(['id' => 2, 'parent_id' => 20]);
+        $customCastModel->mergeCasts(['parent_id' => 'bool']);
+        $this->assertNull(Model::extractDirectAttributeValues([$plainA, $customCastModel], 'parent_id'));
+
+        // BelongsTo subclass overriding getForeignKeyFrom() is still respected.
+        $child = new EloquentDirectKeyModelStub;
+        $child->setRawAttributes(['id' => 1, 'parent_id' => 10]);
+        $parent = new EloquentDirectKeyModelStub;
+        $parent->setRawAttributes(['id' => 99]);
+
+        $connection = new Connection(new PDO('sqlite::memory:'));
+        $query = new QueryBuilder($connection, new Grammar($connection), new Processor);
+        $builder = (new Builder($query))->setModel(new EloquentDirectKeyModelStub);
+
+        $customBelongsTo = new class($builder, $child, 'parent_id', 'id', 'parent') extends \Illuminate\Database\Eloquent\Relations\BelongsTo
+        {
+            protected function getForeignKeyFrom(Model $model)
+            {
+                return 99;
+            }
+        };
+
+        $matched = $customBelongsTo->match([$child], new Collection([$parent]), 'parent');
+        $this->assertSame($parent, $matched[0]->getRelation('parent'));
+    }
+
     protected function getRelationWithRealQuery(?Model $parent = null)
     {
         $connection = new Connection(new PDO('sqlite::memory:'));
@@ -98,4 +146,16 @@ class DatabaseEloquentHasManyTest extends TestCase
 class EloquentHasManyModelStub extends Model
 {
     public $foreign_key = 'foreign.value';
+}
+
+class EloquentDirectKeyModelStub extends Model
+{
+}
+
+class EloquentAccessorKeyModelStub extends Model
+{
+    public function getParentIdAttribute($value)
+    {
+        return $value * 10;
+    }
 }

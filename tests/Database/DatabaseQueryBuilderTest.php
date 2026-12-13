@@ -8738,6 +8738,77 @@ SQL;
             }
         }
     }
+
+    public function testCachedGrammarWrappingRespectsPrefixesQuotesSubclassesAndPlainSelectClauses()
+    {
+        $mysqlConn = new \Illuminate\Database\MySqlConnection(fn () => null, 'app', '');
+        $mysqlGrammar = new MySqlGrammar($mysqlConn);
+        $mysqlBuilder = new Builder($mysqlConn, $mysqlGrammar, new MySqlProcessor);
+
+        $this->assertSame(
+            'select `posts`.`id`, `posts`.`title` from `posts` where `posts`.`status` = ? and `posts`.`deleted_at` is null and `posts`.`author_id` in (?, ?) and `posts`.`tag_id` not in (?) order by `posts`.`id` desc limit 10 offset 5',
+            $mysqlBuilder
+                ->select(['posts.id', 'posts.title'])
+                ->from('posts')
+                ->where('posts.status', '=', 'published')
+                ->whereNull('posts.deleted_at')
+                ->whereIn('posts.author_id', [1, 2])
+                ->whereNotIn('posts.tag_id', [9])
+                ->orderBy('posts.id', 'desc')
+                ->limit(10)
+                ->offset(5)
+                ->toSql()
+        );
+
+        // Changing table prefix on the same connection updates wrapped tables and columns immediately.
+        $mysqlConn->setTablePrefix('app_');
+        $this->assertSame('`app_posts`', $mysqlGrammar->wrapTable('posts'));
+        $this->assertSame('`public`.`app_posts`', $mysqlGrammar->wrapTable('public.posts'));
+        $this->assertSame('`app_posts`.`id`', $mysqlGrammar->wrap('posts.id'));
+        $this->assertSame('`id`', $mysqlGrammar->wrap('id'));
+
+        // Prefix containing quote character escapes properly via fallback.
+        $mysqlConn->setTablePrefix('a`b_');
+        $this->assertSame('`a``b_posts`', $mysqlGrammar->wrapTable('posts'));
+        $this->assertSame('`a``b_posts`.`id`', $mysqlGrammar->wrap('posts.id'));
+
+        // MySQL JSON whereNull still delegates to JSON extraction SQL.
+        $mysqlConn->setTablePrefix('');
+        $jsonSql = (new Builder($mysqlConn, $mysqlGrammar, new MySqlProcessor))
+            ->from('posts')
+            ->whereNull('meta->author')
+            ->toSql();
+        $this->assertStringContainsString('json_extract', $jsonSql);
+
+        // Empty whereIn / whereNotIn fall back to 0 = 1 / 1 = 1.
+        $emptyInSql = (new Builder($mysqlConn, $mysqlGrammar, new MySqlProcessor))
+            ->from('posts')
+            ->whereIn('id', [])
+            ->whereNotIn('author_id', [])
+            ->toSql();
+        $this->assertSame('select * from `posts` where 0 = 1 and 1 = 1', $emptyInSql);
+
+        // Postgres LIKE still casts column to ::text inside plain select.
+        $pgConn = new \Illuminate\Database\PostgresConnection(fn () => null, 'app', '');
+        $pgGrammar = new PostgresGrammar($pgConn);
+        $pgSql = (new Builder($pgConn, $pgGrammar, new PostgresProcessor))
+            ->from('posts')
+            ->where('title', 'like', '%fast%')
+            ->orderBy('id', 'asc')
+            ->toSql();
+        $this->assertSame('select * from "posts" where "title"::text like ? order by "id" asc', $pgSql);
+
+        // Grammar subclass overriding wrapValue() must not hit stock identifier cache.
+        $customGrammar = new class($mysqlConn) extends MySqlGrammar
+        {
+            protected function wrapValue($value)
+            {
+                return $value === '*' ? $value : '<'.$value.'>';
+            }
+        };
+        $this->assertSame('<posts>.<id>', $customGrammar->wrap('posts.id'));
+        $this->assertSame('<posts>', $customGrammar->wrapTable('posts'));
+    }
 }
 
 class QueryBuilderTestGetStub extends Builder

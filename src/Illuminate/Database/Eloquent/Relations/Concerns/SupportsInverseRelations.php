@@ -87,6 +87,10 @@ trait SupportsInverseRelations
      */
     protected function applyInverseRelationToCollection($models, ?Model $parent = null)
     {
+        if (! $this->getInverseRelationship()) {
+            return $models;
+        }
+
         $parent ??= $this->getParent();
 
         foreach ($models as $model) {

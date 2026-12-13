@@ -134,12 +134,19 @@ class BelongsTo extends Relation
     {
         $keys = [];
         $integerKeys = [];
+        $directForeignKeys = $this::class === self::class
+            ? Model::extractDirectAttributeValues($models, $this->foreignKey)
+            : null;
 
         // First we need to gather all of the keys from the parent models so we know what
         // to query for via the eager loading query. We will add them to an array then
         // execute a "where in" statement to gather up all of those related records.
-        foreach ($models as $model) {
-            if (! is_null($value = $this->getForeignKeyFrom($model))) {
+        foreach ($models as $index => $model) {
+            $value = $directForeignKeys !== null
+                ? $directForeignKeys[$index]
+                : $this->getForeignKeyFrom($model);
+
+            if (! is_null($value)) {
                 $keys[] = $value;
 
                 if ($integerKeys !== null) {
@@ -188,20 +195,39 @@ class BelongsTo extends Relation
         // key of the relationship, then we can easily match the children back onto
         // the parents using that dictionary and the primary key of the children.
         $dictionary = [];
+        $resultItems = $results->all();
+        $isStockBelongsTo = $this::class === self::class;
+        $directRelatedKeys = $isStockBelongsTo
+            ? Model::extractDirectAttributeValues($resultItems, $this->ownerKey)
+            : null;
 
-        foreach ($results as $result) {
-            $attribute = $this->getDictionaryKey($this->getRelatedKeyFrom($result));
+        foreach ($resultItems as $index => $result) {
+            $rawKey = $directRelatedKeys !== null
+                ? $directRelatedKeys[$index]
+                : $this->getRelatedKeyFrom($result);
+            $attribute = is_int($rawKey) || is_string($rawKey) || $rawKey === null
+                ? $rawKey
+                : $this->getDictionaryKey($rawKey);
 
             if ($attribute !== null) {
                 $dictionary[$attribute] = $result;
             }
         }
 
+        $directForeignKeys = $isStockBelongsTo
+            ? Model::extractDirectAttributeValues($models, $this->foreignKey)
+            : null;
+
         // Once we have the dictionary constructed, we can loop through all the parents
         // and match back onto their children using these keys of the dictionary and
         // the primary key of the children to map them onto the correct instances.
-        foreach ($models as $model) {
-            $attribute = $this->getDictionaryKey($this->getForeignKeyFrom($model));
+        foreach ($models as $index => $model) {
+            $rawKey = $directForeignKeys !== null
+                ? $directForeignKeys[$index]
+                : $this->getForeignKeyFrom($model);
+            $attribute = is_int($rawKey) || is_string($rawKey) || $rawKey === null
+                ? $rawKey
+                : $this->getDictionaryKey($rawKey);
 
             if ($attribute !== null && isset($dictionary[$attribute])) {
                 $model->setRelation($relation, $dictionary[$attribute]);

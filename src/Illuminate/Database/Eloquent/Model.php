@@ -1169,6 +1169,136 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Extract a plain scalar attribute from a homogeneous batch of stock models.
+     *
+     * @param  array<array-key, \Illuminate\Database\Eloquent\Model>  $models
+     * @return array<array-key, mixed>|null
+     *
+     * @internal
+     */
+    public static function extractDirectAttributeValues(array $models, ?string $key = null): ?array
+    {
+        if ($models === []) {
+            return [];
+        }
+
+        $first = reset($models);
+
+        if (! $first instanceof self) {
+            return null;
+        }
+
+        $class = $first::class;
+
+        if (! self::supportsScalarBatchHydration($class)) {
+            return null;
+        }
+
+        $resolvedKey = $key ?? $first->primaryKey;
+
+        if (! is_string($resolvedKey) || $resolvedKey === '' || is_numeric($resolvedKey)) {
+            return null;
+        }
+
+        if (! isset(static::$mutatorCache[$class])) {
+            $class::cacheMutatedAttributes($first);
+        }
+
+        $mutators = static::$mutatorCache[$class];
+
+        if ($mutators !== [] &&
+            ($mutators === ['use_factory']
+                ? (($resolvedKey[0] === 'u' || $resolvedKey[0] === 'U') && strtolower(str_replace(['_', '-', ' '], '', $resolvedKey)) === 'usefactory')
+                : self::isCachedMutatedAttribute($class, $mutators, $resolvedKey))) {
+            return null;
+        }
+
+        $expectedCasts = $first->casts;
+        $expectedIncrementing = $first->incrementing;
+        $expectedPrimaryKey = $first->primaryKey;
+        $expectedKeyType = $first->keyType;
+        $expectedTimestamps = $first->timestamps;
+        $defaultPrimitiveCasts = $class::$primitiveCastTypes === self::$primitiveCastTypes;
+
+        if (isset($expectedCasts[$resolvedKey])) {
+            $castType = $expectedCasts[$resolvedKey];
+
+            if (! is_string($castType) ||
+                (isset($class::$castTypeCache[$castType]) && $class::$castTypeCache[$castType] !== $castType) ||
+                (! $defaultPrimitiveCasts && ! in_array($castType, $class::$primitiveCastTypes, true))) {
+                return null;
+            }
+
+            if ($castType === 'int' || $castType === 'integer') {
+                $mode = 'int';
+            } elseif ($castType === 'string') {
+                $mode = 'string';
+            } else {
+                return null;
+            }
+        } elseif ($expectedIncrementing && $resolvedKey === $expectedPrimaryKey) {
+            if (($expectedKeyType === 'int' || $expectedKeyType === 'integer') &&
+                (! isset($class::$castTypeCache[$expectedKeyType]) || $class::$castTypeCache[$expectedKeyType] === $expectedKeyType) &&
+                ($defaultPrimitiveCasts || in_array($expectedKeyType, $class::$primitiveCastTypes, true))) {
+                $mode = 'pk_int';
+            } else {
+                return null;
+            }
+        } elseif (! $expectedTimestamps || ($resolvedKey != $class::CREATED_AT && $resolvedKey != $class::UPDATED_AT)) {
+            $mode = 'raw';
+        } else {
+            return null;
+        }
+
+        $values = [];
+
+        foreach ($models as $index => $model) {
+            if (! $model instanceof self ||
+                $model::class !== $class ||
+                $model->casts !== $expectedCasts ||
+                $model->incrementing !== $expectedIncrementing ||
+                $model->primaryKey !== $expectedPrimaryKey ||
+                $model->keyType !== $expectedKeyType ||
+                $model->timestamps !== $expectedTimestamps ||
+                $model->classCastCache !== [] ||
+                $model->attributeCastCache !== [] ||
+                ! array_key_exists($resolvedKey, $model->attributes)) {
+                return null;
+            }
+
+            $value = $model->attributes[$resolvedKey];
+
+            if ($value === null || $mode === 'raw') {
+                $values[$index] = $value;
+            } elseif ($mode === 'pk_int') {
+                if (is_int($value)) {
+                    $values[$index] = $value;
+                } elseif (is_string($value)) {
+                    $values[$index] = (int) $value;
+                } else {
+                    return null;
+                }
+            } elseif ($mode === 'int') {
+                if (is_int($value)) {
+                    $values[$index] = $value;
+                } elseif (is_scalar($value)) {
+                    $values[$index] = (int) $value;
+                } else {
+                    return null;
+                }
+            } elseif (is_string($value)) {
+                $values[$index] = $value;
+            } elseif (is_scalar($value)) {
+                $values[$index] = (string) $value;
+            } else {
+                return null;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
      * Direct model subclasses with stock lifecycle methods, supported scalar casts,
      * and non-mutating/known traits (e.g. HasFactory, SoftDeletes) can share a template.
      *

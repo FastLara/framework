@@ -149,12 +149,18 @@ abstract class HasOneOrMany extends Relation
     protected function matchOneOrMany(array $models, EloquentCollection $results, $relation, $type)
     {
         $dictionary = $this->buildDictionary($results);
+        $directLocalKeys = Model::extractDirectAttributeValues($models, $this->localKey);
 
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
+        foreach ($models as $index => $model) {
+            $rawKey = $directLocalKeys !== null
+                ? $directLocalKeys[$index]
+                : $model->getAttribute($this->localKey);
+            $key = is_int($rawKey) || is_string($rawKey) || $rawKey === null
+                ? $rawKey
+                : $this->getDictionaryKey($rawKey);
 
             if ($key !== null && isset($dictionary[$key])) {
                 $related = $this->getRelationValue($dictionary, $key, $type);
@@ -197,10 +203,17 @@ abstract class HasOneOrMany extends Relation
 
         $dictionary = [];
 
-        $isAssociative = Arr::isAssoc($results->all());
+        $items = $results->all();
+        $isAssociative = $items !== [] && ! array_is_list($items);
+        $directForeignValues = Model::extractDirectAttributeValues($items, $foreign);
 
-        foreach ($results as $key => $item) {
-            $pairKey = $this->getDictionaryKey($item->{$foreign});
+        foreach ($items as $key => $item) {
+            $rawKey = $directForeignValues !== null
+                ? $directForeignValues[$key]
+                : $item->{$foreign};
+            $pairKey = is_int($rawKey) || is_string($rawKey) || $rawKey === null
+                ? $rawKey
+                : $this->getDictionaryKey($rawKey);
 
             if ($pairKey === null) {
                 continue;

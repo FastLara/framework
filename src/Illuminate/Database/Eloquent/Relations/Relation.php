@@ -361,9 +361,16 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, $key = null)
     {
-        $values = [];
-        foreach ($models as $model) {
-            $values[] = $key ? $model->getAttribute($key) : $model->getKey();
+        $values = Model::extractDirectAttributeValues($models, $key);
+
+        if ($values === null) {
+            $values = [];
+
+            foreach ($models as $model) {
+                $values[] = $key ? $model->getAttribute($key) : $model->getKey();
+            }
+        } else {
+            $values = array_values($values);
         }
 
         $keys = [];
