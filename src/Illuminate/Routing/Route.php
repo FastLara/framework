@@ -107,6 +107,18 @@ class Route
     public $parameterNames;
 
     /**
+     * The URI for which optional parameter names were cached.
+     */
+    private ?string $optionalParameterNamesUri = null;
+
+    /**
+     * The cached optional parameter names for the route.
+     *
+     * @var array<string, null>
+     */
+    private array $optionalParameterNames = [];
+
+    /**
      * The array of the matched parameters' original values.
      *
      * @var array|null
@@ -544,7 +556,13 @@ class Route
      */
     protected function compileParameterNames()
     {
-        preg_match_all('/\{(.*?)\}/', $this->getDomain().$this->uri, $matches);
+        $source = $this->getDomain().$this->uri;
+
+        if (! str_contains($source, '{')) {
+            return [];
+        }
+
+        preg_match_all('/\{(.*?)\}/', $source, $matches);
 
         return array_map(fn ($m) => trim($m, '?'), $matches[1]);
     }
@@ -1537,9 +1555,21 @@ class Route
      */
     public function getOptionalParameterNames()
     {
-        preg_match_all('/\{(\w+?)\?\}/', $this->uri(), $matches);
+        $uri = $this->uri();
 
-        return isset($matches[1]) ? array_fill_keys($matches[1], null) : [];
+        if (! str_contains($uri, '?}')) {
+            return [];
+        }
+
+        if ($this->optionalParameterNamesUri === $uri) {
+            return $this->optionalParameterNames;
+        }
+
+        preg_match_all('/\{(\w+?)\?\}/', $uri, $matches);
+
+        $this->optionalParameterNamesUri = $uri;
+
+        return $this->optionalParameterNames = isset($matches[1]) ? array_fill_keys($matches[1], null) : [];
     }
 
     /**

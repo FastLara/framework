@@ -2274,6 +2274,73 @@ class RoutingUrlGeneratorTest extends TestCase
             $url->route('tenantPostUserOptionalMethod', ['concreteTenant', 'concretePost', 'concreteUser', 'concreteMethod']),
         );
     }
+
+    public function testOptionalParameterNamesCacheInvalidatesWhenUriChanges()
+    {
+        $route = new Route(['GET'], 'archive/{year}/{month?}', ['as' => 'archive', fn () => '']);
+
+        $this->assertSame(['month' => null], $route->getOptionalParameterNames());
+        $this->assertSame(['month' => null], $route->getOptionalParameterNames());
+
+        $route->setUri('archive/{year}/{month?}/{day?}');
+
+        $this->assertSame(['month' => null, 'day' => null], $route->getOptionalParameterNames());
+
+        $route->setUri('archive/static');
+
+        $this->assertSame([], $route->getOptionalParameterNames());
+    }
+
+    public function testFastUrlGenerationPathsPreserveEncodingFragmentsSubclassesAndEdgeCases()
+    {
+        $routes = new RouteCollection;
+        $routes->add(new Route(['GET'], 'static', ['as' => 'static', fn () => '']));
+        $routes->add(new Route(['GET'], 'items/{item}', ['as' => 'items.show', fn () => '']));
+        $routes->add(new Route(['GET'], 'docs/{section}#top', ['as' => 'docs.show', fn () => '']));
+        $routes->add(new Route(['GET'], 'users/{user:slug}', ['as' => 'users.show', fn () => '']));
+
+        $request = Request::create('https://www.foo.com/current', 'GET');
+        $url = new UrlGenerator($routes, $request);
+
+        $this->assertSame('https://www.foo.com/static', $url->route('static'));
+        $this->assertSame('/static', $url->route('static', [], false));
+        $this->assertSame('https://www.foo.com/items/100%25%3Fa%23b%20c', $url->route('items.show', ['item' => '100%?a#b c']));
+        $this->assertSame('https://www.foo.com/items/caf%C3%A9', $url->route('items.show', ['item' => 'café']));
+        $this->assertSame('https://www.foo.com/docs/intro?page=2#top', $url->route('docs.show', ['section' => 'intro', 'page' => 2]));
+        $this->assertSame('/docs/intro?page=2#top', $url->route('docs.show', ['section' => 'intro', 'page' => 2], false));
+
+        // Relative URL with double-slash path matches regex fallback behavior
+        $routes->add(new Route(['GET'], '//double', ['as' => 'double', fn () => '']));
+        $this->assertSame('/double', $url->route('double', [], false));
+
+        // Scheme switching via formatRoot
+        $url->forceScheme('http');
+        $this->assertSame('http://www.foo.com/static', $url->route('static'));
+        $url->forceScheme(null);
+
+        // Nested UrlRoutable returned from binding field
+        $inner = new RoutableInterfaceStub;
+        $inner->key = 'nested-key';
+        $outer = new RoutableInterfaceStub;
+        $outer->slug = $inner;
+        $this->assertSame('https://www.foo.com/users/nested-key', $url->route('users.show', ['user' => $outer]));
+
+        // Subclass overriding UrlGenerator::formatParameters() must still be invoked
+        $customUrl = new class($routes, $request) extends UrlGenerator
+        {
+            public bool $formatParametersCalled = false;
+
+            public function formatParameters($parameters)
+            {
+                $this->formatParametersCalled = true;
+
+                return parent::formatParameters($parameters);
+            }
+        };
+
+        $this->assertSame('https://www.foo.com/items/42', $customUrl->route('items.show', ['item' => 42]));
+        $this->assertTrue($customUrl->formatParametersCalled);
+    }
 }
 
 class RoutableInterfaceStub implements UrlRoutable
