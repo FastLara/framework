@@ -10633,6 +10633,77 @@ class ValidationValidatorTest extends TestCase
         $this->assertSame('whenNotPasses', $result);
     }
 
+    public function testFastNumericComparisonsMatchArbitraryPrecisionBoundaries()
+    {
+        $trans = $this->getIlluminateArrayTranslator();
+
+        $v = new Validator($trans, [
+            'huge_ok' => '99999999999999999999',
+            'huge_low' => '99999999999999999997',
+            'neg_huge' => '-99999999999999999999',
+            'decimal_ok' => '4.80',
+            'leading_zero' => '007',
+            'neg_zero' => '-0',
+            'sci_overflow' => '1e1001',
+        ], [
+            'huge_ok' => 'numeric|min:99999999999999999998|max:99999999999999999999',
+            'huge_low' => 'numeric|min:99999999999999999998',
+            'neg_huge' => 'numeric|between:-100000000000000000000,-99999999999999999998',
+            'decimal_ok' => 'numeric|between:4.79,4.81|size:4.8',
+            'leading_zero' => 'numeric|size:7|between:006,008',
+            'neg_zero' => 'numeric|size:0|min:0|max:0',
+            'sci_overflow' => 'numeric|max:10',
+        ]);
+
+        $this->assertTrue($v->fails());
+        $this->assertSame(['huge_low', 'sci_overflow'], $v->errors()->keys());
+    }
+
+    public function testValidatorFastPathsRespectImplicitExtensionsSubclassesAndPlaceholderKeys()
+    {
+        $trans = $this->getIlluminateArrayTranslator();
+
+        $v = new Validator($trans, [
+            'a.b' => 'dot-val',
+            'c*d' => 'star-val',
+            'plain' => '',
+        ], [
+            'a\.b' => 'required|string',
+            'plain' => 'custom_required',
+        ]);
+
+        $v->addImplicitExtension('custom_required', fn ($attribute, $value) => $value !== '');
+
+        $this->assertTrue($v->fails());
+        $this->assertSame(['plain'], $v->errors()->keys());
+
+        $vValid = new Validator($trans, [
+            'a.b' => 'dot-val',
+            'plain' => 'ok',
+        ], [
+            'a\.b' => 'required|string',
+            'plain' => 'custom_required',
+        ]);
+        $vValid->addImplicitExtension('custom_required', fn ($attribute, $value) => $value !== '');
+
+        $this->assertSame(['a.b' => 'dot-val', 'plain' => 'ok'], $vValid->validate());
+
+        $subclass = new class($trans, ['field' => 'non-null'], ['field' => 'required|string']) extends Validator
+        {
+            public bool $presentCalled = false;
+
+            public function validatePresent($attribute, $value)
+            {
+                $this->presentCalled = true;
+
+                return false;
+            }
+        };
+
+        $this->assertTrue($subclass->passes());
+        $this->assertTrue($subclass->presentCalled);
+    }
+
     protected function getTranslator()
     {
         return Double::for(TranslatorContract::class);

@@ -21,6 +21,13 @@ use Illuminate\Validation\Rules\Unique;
 class ValidationRuleParser
 {
     /**
+     * Bounded cache of parsed plain ASCII string rules.
+     *
+     * @var array<string, array{0: string, 1: array<int, string>}>
+     */
+    private static array $parsedStringRuleCache = [];
+
+    /**
      * The data being validated.
      *
      * @var array
@@ -159,10 +166,6 @@ class ValidationRuleParser
      */
     protected function explodeWildcardRules($results, $attribute, $rules)
     {
-        $pattern = '/^'.str_replace('\*', '[^\.]*', preg_quote($attribute, '/')).'\z/';
-
-        $data = ValidationData::initializeAndGatherData($attribute, $this->data);
-
         $prepared = null;
 
         if ($this::class === self::class && is_array($rules) && count($rules) === 1) {
@@ -172,6 +175,24 @@ class ValidationRuleParser
                 $prepared = $this->explodeExplicitRule($rule, $attribute);
             }
         }
+
+        if ($prepared !== null && ($expandedKeys = $this->expandSimpleWildcardKeys($attribute)) !== null) {
+            foreach ($expandedKeys as $key) {
+                $this->implicitAttributes[$attribute][] = $key;
+
+                if (! isset($results[$key])) {
+                    $results[$key] = $prepared;
+                } else {
+                    $this->mergeRulesForAttributeInto($results, $key, $rule);
+                }
+            }
+
+            return $results;
+        }
+
+        $pattern = '/^'.str_replace('\*', '[^\.]*', preg_quote($attribute, '/')).'\z/';
+
+        $data = ValidationData::initializeAndGatherData($attribute, $this->data);
 
         foreach ($data as $key => $value) {
             if (Str::startsWith($key, $attribute) || (bool) preg_match($pattern, $key)) {
@@ -207,6 +228,128 @@ class ValidationRuleParser
         }
 
         return $results;
+    }
+
+    /**
+     * Expand dot-separated wildcard paths directly over plain array data.
+     *
+     * @return list<int|string>|null
+     */
+    private function expandSimpleWildcardKeys(string $attribute): ?array
+    {
+        $segments = explode('.', $attribute);
+        $lastWildcardIndex = -1;
+
+        foreach ($segments as $index => $segment) {
+            if ($segment === '') {
+                return null;
+            }
+
+            if ($segment === '*') {
+                $lastWildcardIndex = $index;
+            } elseif (str_contains($segment, '*')) {
+                return null;
+            }
+        }
+
+        if ($lastWildcardIndex === -1) {
+            return null;
+        }
+
+        $keys = [];
+
+        return $this->collectSimpleWildcardKeys($segments, 0, $lastWildcardIndex, $this->data, '', $keys)
+            ? $keys
+            : null;
+    }
+
+    /**
+     * Recursively collect expanded keys for simple wildcard segments.
+     *
+     * @param  list<string>  $segments
+     * @param  list<int|string>  $keys
+     */
+    private function collectSimpleWildcardKeys(
+        array $segments,
+        int $index,
+        int $lastWildcardIndex,
+        mixed $node,
+        string $prefix,
+        array &$keys,
+    ): bool {
+        $count = count($segments);
+
+        if ($index === $count) {
+            $keys[] = $prefix;
+
+            return true;
+        }
+
+        if (! is_array($node)) {
+            if (is_object($node)) {
+                return false;
+            }
+
+            if ($index > $lastWildcardIndex) {
+                $suffix = implode('.', array_slice($segments, $index));
+                $keys[] = $prefix === '' ? $suffix : $prefix.'.'.$suffix;
+            }
+
+            return true;
+        }
+
+        $segment = $segments[$index];
+
+        if ($segment === '*') {
+            if ($index === $lastWildcardIndex) {
+                $tail = $index + 1 < $count
+                    ? '.'.implode('.', array_slice($segments, $index + 1))
+                    : '';
+
+                foreach ($node as $key => $value) {
+                    if (is_string($key) && str_contains($key, '.')) {
+                        return false;
+                    }
+
+                    if ($tail !== '' && is_object($value)) {
+                        return false;
+                    }
+
+                    $keys[] = $prefix === '' && $tail === ''
+                        ? $key
+                        : ($prefix === '' ? (string) $key : $prefix.'.'.$key).$tail;
+                }
+
+                return true;
+            }
+
+            foreach ($node as $key => $value) {
+                if (is_string($key) && str_contains($key, '.')) {
+                    return false;
+                }
+
+                $nextPrefix = $prefix === '' ? (string) $key : $prefix.'.'.$key;
+
+                if (! $this->collectSimpleWildcardKeys($segments, $index + 1, $lastWildcardIndex, $value, $nextPrefix, $keys)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if (! array_key_exists($segment, $node)) {
+            if ($index > $lastWildcardIndex) {
+                $suffix = implode('.', array_slice($segments, $index));
+                $keys[] = $prefix === '' ? $suffix : $prefix.'.'.$suffix;
+            }
+
+            return true;
+        }
+
+        $nextPrefix = $prefix === '' ? $segment : $prefix.'.'.$segment;
+
+        return $this->collectSimpleWildcardKeys($segments, $index + 1, $lastWildcardIndex, $node[$segment], $nextPrefix, $keys);
     }
 
     /**
@@ -272,6 +415,23 @@ class ValidationRuleParser
      */
     public static function parse($rule)
     {
+        if (is_string($rule) && static::class === self::class) {
+            if (isset(self::$parsedStringRuleCache[$rule])) {
+                return self::$parsedStringRuleCache[$rule];
+            }
+
+            $parsed = static::parseStringRule($rule);
+            $parsed[0] = static::normalizeRule($parsed[0]);
+
+            if (strlen($rule) <= 128 &&
+                count(self::$parsedStringRuleCache) < 512 &&
+                ! preg_match('/[^\x20-\x7E]/', $rule)) {
+                self::$parsedStringRuleCache[$rule] = $parsed;
+            }
+
+            return $parsed;
+        }
+
         if ($rule instanceof ParameterizedRule) {
             $rule = $rule->toArray();
         }
@@ -369,43 +529,51 @@ class ValidationRuleParser
      */
     public static function filterConditionalRules($rules, array $data = [])
     {
-        return (new Collection($rules))->mapWithKeys(function ($attributeRules, $attribute) use ($data) {
+        $filtered = [];
+
+        foreach ($rules as $attribute => $attributeRules) {
             if (! is_array($attributeRules) &&
                 ! $attributeRules instanceof ConditionalRules) {
-                return [$attribute => $attributeRules];
+                $filtered[$attribute] = $attributeRules;
+
+                continue;
             }
 
             if ($attributeRules instanceof ConditionalRules) {
-                return [$attribute => $attributeRules->passes($data)
+                $filtered[$attribute] = $attributeRules->passes($data)
                     ? array_filter($attributeRules->rules($data))
-                    : array_filter($attributeRules->defaultRules($data)), ];
+                    : array_filter($attributeRules->defaultRules($data));
+
+                continue;
             }
 
-            if (is_array($attributeRules)) {
-                $plain = [];
+            $hasConditional = false;
 
-                foreach ($attributeRules as $rule) {
-                    if ($rule instanceof ConditionalRules) {
-                        $plain = null;
+            foreach ($attributeRules as $rule) {
+                if ($rule instanceof ConditionalRules) {
+                    $hasConditional = true;
 
-                        break;
-                    }
-
-                    $plain[] = $rule;
-                }
-
-                if ($plain !== null) {
-                    return [$attribute => $plain];
+                    break;
                 }
             }
 
-            return [$attribute => (new Collection($attributeRules))->map(function ($rule) use ($data) {
+            if (! $hasConditional) {
+                $filtered[$attribute] = array_is_list($attributeRules)
+                    ? $attributeRules
+                    : array_values($attributeRules);
+
+                continue;
+            }
+
+            $filtered[$attribute] = (new Collection($attributeRules))->map(function ($rule) use ($data) {
                 if (! $rule instanceof ConditionalRules) {
                     return [$rule];
                 }
 
                 return $rule->passes($data) ? $rule->rules($data) : $rule->defaultRules($data);
-            })->filter()->flatten(1)->values()->all()];
-        })->all();
+            })->filter()->flatten(1)->values()->all();
+        }
+
+        return $filtered;
     }
 }

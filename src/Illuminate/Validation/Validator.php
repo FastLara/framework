@@ -2,8 +2,10 @@
 
 namespace Illuminate\Validation;
 
+use ArrayAccess;
 use BadMethodCallException;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ImplicitRule;
@@ -111,11 +113,11 @@ class Validator implements ValidatorContract
     protected $implicitAttributeKeys;
 
     /**
-     * Parsed scalar rules scoped to this validator.
+     * Lazy per-attribute parsed rule index scoped to this validator.
      *
-     * @var array<string, array>
+     * @var array<array-key, array{0: array, 1: list<array{0: string, 1: array}>, 2: array<string, int>}>
      */
-    private array $parsedScalarRules = [];
+    private array $parsedRuleIndex = [];
 
     /**
      * The callback that should be used to format the attribute.
@@ -221,11 +223,11 @@ class Validator implements ValidatorContract
     ];
 
     /**
-     * The validation rules that imply the field is required.
+     * The default implicit validation rules.
      *
-     * @var string[]
+     * @var list<string>
      */
-    protected $implicitRules = [
+    private const DEFAULT_IMPLICIT_RULES = [
         'Accepted',
         'AcceptedIf',
         'Declined',
@@ -253,11 +255,43 @@ class Validator implements ValidatorContract
     ];
 
     /**
-     * The validation rules which depend on other fields as parameters.
+     * Lookup map for default implicit validation rules.
      *
-     * @var string[]
+     * @var array<string, true>
      */
-    protected $dependentRules = [
+    private const DEFAULT_IMPLICIT_RULES_MAP = [
+        'Accepted' => true,
+        'AcceptedIf' => true,
+        'Declined' => true,
+        'DeclinedIf' => true,
+        'Filled' => true,
+        'Missing' => true,
+        'MissingIf' => true,
+        'MissingUnless' => true,
+        'MissingWith' => true,
+        'MissingWithAll' => true,
+        'Present' => true,
+        'PresentIf' => true,
+        'PresentUnless' => true,
+        'PresentWith' => true,
+        'PresentWithAll' => true,
+        'Required' => true,
+        'RequiredIf' => true,
+        'RequiredIfAccepted' => true,
+        'RequiredIfDeclined' => true,
+        'RequiredUnless' => true,
+        'RequiredWith' => true,
+        'RequiredWithAll' => true,
+        'RequiredWithout' => true,
+        'RequiredWithoutAll' => true,
+    ];
+
+    /**
+     * The default dependent validation rules.
+     *
+     * @var list<string>
+     */
+    private const DEFAULT_DEPENDENT_RULES = [
         'After',
         'AfterOrEqual',
         'Before',
@@ -301,11 +335,93 @@ class Validator implements ValidatorContract
     ];
 
     /**
+     * Lookup map for default dependent validation rules.
+     *
+     * @var array<string, true>
+     */
+    private const DEFAULT_DEPENDENT_RULES_MAP = [
+        'After' => true,
+        'AfterOrEqual' => true,
+        'Before' => true,
+        'BeforeOrEqual' => true,
+        'Confirmed' => true,
+        'Different' => true,
+        'ExcludeIf' => true,
+        'ExcludeUnless' => true,
+        'ExcludeWith' => true,
+        'ExcludeWithout' => true,
+        'Gt' => true,
+        'Gte' => true,
+        'Lt' => true,
+        'Lte' => true,
+        'AcceptedIf' => true,
+        'DeclinedIf' => true,
+        'RequiredIf' => true,
+        'RequiredIfAccepted' => true,
+        'RequiredIfDeclined' => true,
+        'RequiredUnless' => true,
+        'RequiredWith' => true,
+        'RequiredWithAll' => true,
+        'RequiredWithout' => true,
+        'RequiredWithoutAll' => true,
+        'PresentIf' => true,
+        'PresentUnless' => true,
+        'PresentWith' => true,
+        'PresentWithAll' => true,
+        'Prohibited' => true,
+        'ProhibitedIf' => true,
+        'ProhibitedIfAccepted' => true,
+        'ProhibitedIfDeclined' => true,
+        'ProhibitedUnless' => true,
+        'Prohibits' => true,
+        'MissingIf' => true,
+        'MissingUnless' => true,
+        'MissingWith' => true,
+        'MissingWithAll' => true,
+        'Same' => true,
+        'Unique' => true,
+    ];
+
+    /**
+     * The default exclude validation rules.
+     *
+     * @var list<string>
+     */
+    private const DEFAULT_EXCLUDE_RULES = ['Exclude', 'ExcludeIf', 'ExcludeUnless', 'ExcludeWith', 'ExcludeWithout'];
+
+    /**
+     * Lookup map for default exclude validation rules.
+     *
+     * @var array<string, true>
+     */
+    private const DEFAULT_EXCLUDE_RULES_MAP = [
+        'Exclude' => true,
+        'ExcludeIf' => true,
+        'ExcludeUnless' => true,
+        'ExcludeWith' => true,
+        'ExcludeWithout' => true,
+    ];
+
+    /**
+     * The validation rules that imply the field is required.
+     *
+     * @var string[]
+     */
+    protected $implicitRules = self::DEFAULT_IMPLICIT_RULES;
+
+    /**
+     * The validation rules which depend on other fields as parameters.
+     *
+     * @var string[]
+     */
+    protected $dependentRules = self::DEFAULT_DEPENDENT_RULES;
+
+    /**
      * The validation rules that can exclude an attribute.
      *
      * @var string[]
      */
-    protected $excludeRules = ['Exclude', 'ExcludeIf', 'ExcludeUnless', 'ExcludeWith', 'ExcludeWithout'];
+    protected $excludeRules = self::DEFAULT_EXCLUDE_RULES;
 
     /**
      * The size related validation rules.
@@ -386,23 +502,43 @@ class Validator implements ValidatorContract
      */
     public function parseData(array $data)
     {
-        $newData = [];
+        $newData = null;
+        $dotPlaceholder = null;
+        $asteriskPlaceholder = null;
 
         foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                $value = $this->parseData($value);
+            $parsedValue = is_array($value) ? $this->parseData($value) : $value;
+            $parsedKey = $key;
+
+            if (is_string($key) && (str_contains($key, '.') || str_contains($key, '*'))) {
+                $dotPlaceholder ??= '__dot__'.static::$placeholderHash;
+                $asteriskPlaceholder ??= '__asterisk__'.static::$placeholderHash;
+
+                $parsedKey = str_replace(
+                    ['.', '*'],
+                    [$dotPlaceholder, $asteriskPlaceholder],
+                    $key
+                );
             }
 
-            $key = str_replace(
-                ['.', '*'],
-                ['__dot__'.static::$placeholderHash, '__asterisk__'.static::$placeholderHash],
-                $key
-            );
+            if ($newData !== null) {
+                $newData[$parsedKey] = $parsedValue;
+            } elseif ($parsedKey !== $key || $parsedValue !== $value) {
+                $newData = [];
 
-            $newData[$key] = $value;
+                foreach ($data as $prevKey => $prevValue) {
+                    if ($prevKey === $key) {
+                        break;
+                    }
+
+                    $newData[$prevKey] = $prevValue;
+                }
+
+                $newData[$parsedKey] = $parsedValue;
+            }
         }
 
-        return $newData;
+        return $newData ?? $data;
     }
 
     /**
@@ -413,15 +549,32 @@ class Validator implements ValidatorContract
      */
     protected function replacePlaceholders($data)
     {
-        $originalData = [];
+        $originalData = null;
 
         foreach ($data as $key => $value) {
-            $originalData[$this->replacePlaceholderInString($key)] = is_array($value)
-                ? $this->replacePlaceholders($value)
-                : $value;
+            $parsedValue = is_array($value) ? $this->replacePlaceholders($value) : $value;
+            $parsedKey = is_string($key) && str_contains($key, '__')
+                ? $this->replacePlaceholderInString($key)
+                : ($this::class === self::class ? $key : $this->replacePlaceholderInString((string) $key));
+
+            if ($originalData !== null) {
+                $originalData[$parsedKey] = $parsedValue;
+            } elseif ($parsedKey !== $key || $parsedValue !== $value) {
+                $originalData = [];
+
+                foreach ($data as $prevKey => $prevValue) {
+                    if ($prevKey === $key) {
+                        break;
+                    }
+
+                    $originalData[$prevKey] = $prevValue;
+                }
+
+                $originalData[$parsedKey] = $parsedValue;
+            }
         }
 
-        return $originalData;
+        return $originalData ?? $data;
     }
 
     /**
@@ -431,6 +584,10 @@ class Validator implements ValidatorContract
      */
     protected function replacePlaceholderInString(string $value)
     {
+        if (! str_contains($value, '__')) {
+            return $value;
+        }
+
         return str_replace(
             ['__dot__'.static::$placeholderHash, '__asterisk__'.static::$placeholderHash],
             ['.', '*'],
@@ -612,6 +769,8 @@ class Validator implements ValidatorContract
     {
         Arr::forget($this->data, $attribute);
         Arr::forget($this->rules, $attribute);
+
+        $this->parsedRuleIndex = [];
     }
 
     /**
@@ -685,9 +844,23 @@ class Validator implements ValidatorContract
         $missingValue = new stdClass;
 
         $parentKeys = $this->excludeUnvalidatedArrayKeys ? $this->parentRuleKeys() : [];
+        $data = $this->getData();
 
         foreach ($this->getRules() as $key => $rules) {
-            $value = data_get($this->getData(), $key, $missingValue);
+            $segments = null;
+
+            if (is_int($key) || (! str_contains($key, '.') && ! str_contains($key, '*'))) {
+                $value = array_key_exists($key, $data) ? $data[$key] : $missingValue;
+            } elseif (! str_contains($key, '*')) {
+                if (array_key_exists($key, $data)) {
+                    $value = $data[$key];
+                } else {
+                    $segments = explode('.', $key);
+                    $value = $this->getValidatedDotValue($data, $key, $segments, $missingValue);
+                }
+            } else {
+                $value = data_get($data, $key, $missingValue);
+            }
 
             if ($this->excludeUnvalidatedArrayKeys &&
                 (in_array('array', $rules) || in_array('list', $rules)) &&
@@ -697,11 +870,57 @@ class Validator implements ValidatorContract
             }
 
             if ($value !== $missingValue) {
-                Arr::set($results, $key, $value);
+                if ($segments !== null) {
+                    $target = &$results;
+                    $lastIndex = count($segments) - 1;
+
+                    for ($i = 0; $i < $lastIndex; $i++) {
+                        $segment = $segments[$i];
+
+                        if (! isset($target[$segment]) || ! is_array($target[$segment])) {
+                            $target[$segment] = [];
+                        }
+
+                        $target = &$target[$segment];
+                    }
+
+                    $target[$segments[$lastIndex]] = $value;
+                    unset($target);
+                } elseif (is_int($key) || ! str_contains($key, '.')) {
+                    $results[$key] = $value;
+                } else {
+                    Arr::set($results, $key, $value);
+                }
             }
         }
 
         return $this->replacePlaceholders($results);
+    }
+
+    /**
+     * Read a dot-notated value from plain arrays, falling back to data_get for objects.
+     *
+     * @param  list<string>  $segments
+     */
+    private function getValidatedDotValue(array $data, string $key, array $segments, mixed $missingValue): mixed
+    {
+        $current = $data;
+
+        foreach ($segments as $segment) {
+            if (is_array($current)) {
+                if (! array_key_exists($segment, $current)) {
+                    return $missingValue;
+                }
+
+                $current = $current[$segment];
+            } elseif (is_object($current)) {
+                return data_get($data, $key, $missingValue);
+            } else {
+                return $missingValue;
+            }
+        }
+
+        return $current;
     }
 
     /**
@@ -735,7 +954,7 @@ class Validator implements ValidatorContract
     {
         $this->currentRule = $rule;
 
-        [$rule, $parameters] = $this->parseRule($rule);
+        [$rule, $parameters] = ValidationRuleParser::parse($rule);
 
         if ($rule === '') {
             return;
@@ -791,6 +1010,10 @@ class Validator implements ValidatorContract
      */
     protected function dependsOnOtherFields($rule)
     {
+        if ($this->dependentRules === self::DEFAULT_DEPENDENT_RULES) {
+            return is_string($rule) && isset(self::DEFAULT_DEPENDENT_RULES_MAP[$rule]);
+        }
+
         return in_array($rule, $this->dependentRules);
     }
 
@@ -876,13 +1099,15 @@ class Validator implements ValidatorContract
      */
     protected function isValidatable($rule, $attribute, $value)
     {
-        if (in_array($rule, $this->excludeRules)) {
+        if ($this->excludeRules === self::DEFAULT_EXCLUDE_RULES
+            ? (is_string($rule) && isset(self::DEFAULT_EXCLUDE_RULES_MAP[$rule]))
+            : in_array($rule, $this->excludeRules)) {
             return true;
         }
 
         return $this->presentOrRuleIsImplicit($rule, $attribute, $value) &&
                $this->passesOptionalCheck($attribute) &&
-               $this->isNotNullIfMarkedAsNullable($rule, $attribute) &&
+               (($value !== null && $this::class === self::class) || $this->isNotNullIfMarkedAsNullable($rule, $attribute)) &&
                $this->hasNotFailedPreviousRuleIfPresenceRule($rule, $attribute);
     }
 
@@ -900,6 +1125,10 @@ class Validator implements ValidatorContract
             return $this->isImplicit($rule);
         }
 
+        if ($value !== null && $this::class === self::class) {
+            return true;
+        }
+
         return $this->validatePresent($attribute, $value) ||
                $this->isImplicit($rule);
     }
@@ -912,8 +1141,15 @@ class Validator implements ValidatorContract
      */
     protected function isImplicit($rule)
     {
-        return $rule instanceof ImplicitRule ||
-               in_array($rule, $this->implicitRules);
+        if ($rule instanceof ImplicitRule) {
+            return true;
+        }
+
+        if ($this->implicitRules === self::DEFAULT_IMPLICIT_RULES) {
+            return is_string($rule) && isset(self::DEFAULT_IMPLICIT_RULES_MAP[$rule]);
+        }
+
+        return in_array($rule, $this->implicitRules);
     }
 
     /**
@@ -924,7 +1160,7 @@ class Validator implements ValidatorContract
      */
     protected function passesOptionalCheck($attribute)
     {
-        if (! $this->hasRule($attribute, ['Sometimes'])) {
+        if (! $this->hasRule($attribute, 'Sometimes')) {
             return true;
         }
 
@@ -943,7 +1179,15 @@ class Validator implements ValidatorContract
      */
     protected function isNotNullIfMarkedAsNullable($rule, $attribute)
     {
-        if ($this->isImplicit($rule) || ! $this->hasRule($attribute, ['Nullable'])) {
+        if ($this->isImplicit($rule) || ! $this->hasRule($attribute, 'Nullable')) {
+            return true;
+        }
+
+        if ((is_string($attribute) || is_int($attribute)) && array_key_exists($attribute, $this->data)) {
+            return ! is_null($this->data[$attribute]);
+        }
+
+        if (is_string($attribute) && ! str_contains($attribute, '.')) {
             return true;
         }
 
@@ -961,7 +1205,7 @@ class Validator implements ValidatorContract
      */
     protected function hasNotFailedPreviousRuleIfPresenceRule($rule, $attribute)
     {
-        return in_array($rule, ['Unique', 'Exists']) ? ! $this->messages->has($attribute) : true;
+        return ($rule === 'Unique' || $rule === 'Exists') ? ! $this->messages->has($attribute) : true;
     }
 
     /**
@@ -1028,14 +1272,21 @@ class Validator implements ValidatorContract
      */
     protected function shouldStopValidating($attribute)
     {
-        $cleanedAttribute = $this->replacePlaceholderInString($attribute);
-
-        if ($this->hasRule($attribute, ['Bail'])) {
-            return $this->messages->has($cleanedAttribute);
+        if ($this->failedRules === [] && $this->messages->isEmpty()) {
+            return false;
         }
 
-        if (isset($this->failedRules[$cleanedAttribute]) &&
-            array_key_exists('uploaded', $this->failedRules[$cleanedAttribute])) {
+        $cleanedAttribute = $this->replacePlaceholderInString($attribute);
+
+        if ($this->messages->has($cleanedAttribute) && $this->hasRule($attribute, ['Bail'])) {
+            return true;
+        }
+
+        if (! isset($this->failedRules[$cleanedAttribute])) {
+            return false;
+        }
+
+        if (array_key_exists('uploaded', $this->failedRules[$cleanedAttribute])) {
             return true;
         }
 
@@ -1043,7 +1294,6 @@ class Validator implements ValidatorContract
         // and that rule already failed then we should stop validation at this point
         // as now there is no point in calling other rules with this field empty.
         return $this->hasRule($attribute, $this->implicitRules) &&
-               isset($this->failedRules[$cleanedAttribute]) &&
                array_intersect(array_keys($this->failedRules[$cleanedAttribute]), $this->implicitRules);
     }
 
@@ -1215,10 +1465,55 @@ class Validator implements ValidatorContract
             return;
         }
 
+        $indexed = $this->getParsedStringRulesForAttribute($attribute);
+
+        if ($indexed !== null) {
+            [, $parsedPairs, $nameToFirstIndex] = $indexed;
+
+            if (is_string($rules)) {
+                return isset($nameToFirstIndex[$rules]) ? $parsedPairs[$nameToFirstIndex[$rules]] : null;
+            }
+
+            if (is_array($rules)) {
+                if (count($rules) === 1 && isset($rules[0]) && is_string($rules[0])) {
+                    return isset($nameToFirstIndex[$rules[0]]) ? $parsedPairs[$nameToFirstIndex[$rules[0]]] : null;
+                }
+
+                $bestIndex = null;
+
+                foreach ($rules as $candidate) {
+                    if (! is_string($candidate)) {
+                        $bestIndex = -1;
+
+                        break;
+                    }
+
+                    if (isset($nameToFirstIndex[$candidate]) &&
+                        ($bestIndex === null || $nameToFirstIndex[$candidate] < $bestIndex)) {
+                        $bestIndex = $nameToFirstIndex[$candidate];
+                    }
+                }
+
+                if ($bestIndex !== -1) {
+                    return $bestIndex !== null ? $parsedPairs[$bestIndex] : null;
+                }
+            }
+
+            $rules = (array) $rules;
+
+            foreach ($parsedPairs as [$rule, $parameters]) {
+                if (in_array($rule, $rules)) {
+                    return [$rule, $parameters];
+                }
+            }
+
+            return;
+        }
+
         $rules = (array) $rules;
 
         foreach ($this->rules[$attribute] as $rule) {
-            [$rule, $parameters] = $this->parseRule($rule);
+            [$rule, $parameters] = ValidationRuleParser::parse($rule);
 
             if (in_array($rule, $rules)) {
                 return [$rule, $parameters];
@@ -1227,31 +1522,42 @@ class Validator implements ValidatorContract
     }
 
     /**
-     * Reuse plain ASCII rule literals without caching custom rules or callbacks.
+     * Get the lazily parsed rule pairs and lookup index for a pure string-rule attribute.
+     *
+     * @return array{0: array, 1: list<array{0: string, 1: array}>, 2: array<string, int>}|null
      */
-    private function parseRule($rule): array
+    private function getParsedStringRulesForAttribute(string|int $attribute): ?array
     {
-        if (! is_string($rule) || mb_internal_encoding() !== 'UTF-8') {
-            return ValidationRuleParser::parse($rule);
+        $rawRules = $this->rules[$attribute];
+
+        if (isset($this->parsedRuleIndex[$attribute]) && $this->parsedRuleIndex[$attribute][0] === $rawRules) {
+            return $this->parsedRuleIndex[$attribute];
         }
 
-        if (isset($this->parsedScalarRules[$rule])) {
-            [$parsed, $name, $studly] = $this->parsedScalarRules[$rule];
+        $parsedPairs = [];
+        $nameToFirstIndex = [];
 
-            if (Str::studly($name) === $studly) {
-                return $parsed;
+        foreach ($rawRules as $rawRule) {
+            if (! is_string($rawRule)) {
+                return null;
+            }
+
+            $parsed = ValidationRuleParser::parse($rawRule);
+            $name = $parsed[0];
+
+            if (! is_string($name) || $name === '' || is_numeric($name)) {
+                return null;
+            }
+
+            $index = count($parsedPairs);
+            $parsedPairs[] = $parsed;
+
+            if (! isset($nameToFirstIndex[$name])) {
+                $nameToFirstIndex[$name] = $index;
             }
         }
 
-        $parsed = ValidationRuleParser::parse($rule);
-
-        if (count($this->parsedScalarRules) < 256 &&
-            preg_match('/\A[a-z_]+(?::[0-9]+(?:,[0-9]+)*)?\z/', $rule)) {
-            $name = explode(':', $rule, 2)[0];
-            $this->parsedScalarRules[$rule] = [$parsed, $name, Str::studly($name)];
-        }
-
-        return $parsed;
+        return $this->parsedRuleIndex[$attribute] = [$rawRules, $parsedPairs, $nameToFirstIndex];
     }
 
     /**
@@ -1296,6 +1602,30 @@ class Validator implements ValidatorContract
      */
     public function getValue($attribute)
     {
+        if ((is_string($attribute) || is_int($attribute)) && array_key_exists($attribute, $this->data)) {
+            return $this->data[$attribute];
+        }
+
+        if (is_string($attribute) && str_contains($attribute, '.')) {
+            $current = $this->data;
+
+            foreach (explode('.', $attribute) as $segment) {
+                if (is_array($current)) {
+                    if (! array_key_exists($segment, $current)) {
+                        return null;
+                    }
+
+                    $current = $current[$segment];
+                } elseif ($current instanceof ArrayAccess && $current->offsetExists($segment)) {
+                    $current = $current[$segment];
+                } else {
+                    return null;
+                }
+            }
+
+            return $current;
+        }
+
         return Arr::get($this->data, $attribute);
     }
 
@@ -1342,19 +1672,23 @@ class Validator implements ValidatorContract
      */
     public function setRules(array $rules)
     {
-        $this->parsedScalarRules = [];
+        $this->parsedRuleIndex = [];
 
-        $rules = (new Collection($rules))
-            ->mapWithKeys(function ($value, $key) {
-                return [static::encodeAttributeWithPlaceholder($key) => $value];
-            })
-            ->toArray();
+        $encodedRules = [];
 
-        $this->initialRules = $rules;
+        foreach ($rules as $key => $value) {
+            $encodedKey = is_string($key) && str_contains($key, '\.')
+                ? static::encodeAttributeWithPlaceholder($key)
+                : (static::class === self::class ? $key : static::encodeAttributeWithPlaceholder((string) $key));
+
+            $encodedRules[$encodedKey] = $value instanceof Arrayable ? $value->toArray() : $value;
+        }
+
+        $this->initialRules = $encodedRules;
 
         $this->rules = [];
 
-        $this->addRules($rules);
+        $this->addRules($encodedRules);
 
         return $this;
     }
@@ -1400,6 +1734,7 @@ class Validator implements ValidatorContract
         );
 
         $this->implicitAttributeKeys = null;
+        $this->parsedRuleIndex = [];
     }
 
     /**
@@ -1799,6 +2134,10 @@ class Validator implements ValidatorContract
      */
     protected static function encodeAttributeWithPlaceholder(string $attribute)
     {
+        if (! str_contains($attribute, '\.')) {
+            return $attribute;
+        }
+
         return str_replace('\.', '__dot__'.static::$placeholderHash, $attribute);
     }
 
@@ -1809,6 +2148,10 @@ class Validator implements ValidatorContract
      */
     protected static function decodeAttributeWithPlaceholder(string $attribute)
     {
+        if (! str_contains($attribute, '__dot__')) {
+            return $attribute;
+        }
+
         return str_replace('__dot__'.static::$placeholderHash, '\\.', $attribute);
     }
 

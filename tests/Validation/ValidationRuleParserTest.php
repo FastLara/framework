@@ -555,4 +555,67 @@ class ValidationRuleParserTest extends TestCase
             ],
         ], $results->rules);
     }
+
+    public function testParseStringRuleCacheRespectsSubclassesAndRegexColons()
+    {
+        $this->assertSame(['In', ['draft', 'published']], ValidationRuleParser::parse('in:draft,published'));
+        $this->assertSame(['In', ['draft', 'published']], ValidationRuleParser::parse('in:draft,published'));
+        $this->assertSame(['Regex', ['/^[a-z]+:[0-9]+$/']], ValidationRuleParser::parse('regex:/^[a-z]+:[0-9]+$/'));
+        $this->assertSame(['NotRegex', ['/a,b/']], ValidationRuleParser::parse('not_regex:/a,b/'));
+        $this->assertSame(['In', ['café', 'naïve']], ValidationRuleParser::parse('in:café,naïve'));
+
+        $subclass = new class([]) extends ValidationRuleParser
+        {
+            protected static function normalizeRule($rule)
+            {
+                return $rule === 'In' ? 'CustomIn' : parent::normalizeRule($rule);
+            }
+        };
+
+        $this->assertSame(['CustomIn', ['draft', 'published']], $subclass::parse('in:draft,published'));
+    }
+
+    public function testFilterConditionalRulesReindexesPlainAssociativeRuleArrays()
+    {
+        $filtered = ValidationRuleParser::filterConditionalRules([
+            'title' => ['first' => 'required', 'second' => 'string'],
+            'slug' => ['required', 'string'],
+            'body' => 'nullable|string',
+        ]);
+
+        $this->assertSame([
+            'title' => ['required', 'string'],
+            'slug' => ['required', 'string'],
+            'body' => 'nullable|string',
+        ], $filtered);
+    }
+
+    public function testSimpleWildcardExpansionHandlesEdgeCases()
+    {
+        $parser = new ValidationRuleParser([
+            'items' => [
+                ['sku' => 'A'],
+                ['qty' => 2],
+                'scalar-entry',
+            ],
+            'nested' => [
+                ['groups' => [['code' => 'X'], []]],
+                ['groups' => 'not-an-array'],
+            ],
+            'objects' => [
+                new \ArrayObject(['name' => 'obj']),
+            ],
+        ]);
+
+        $result = $parser->explode([
+            'items.*.sku' => 'required|string',
+            'nested.*.groups.*.code' => 'required|string',
+            'objects.*.name' => 'required|string',
+        ]);
+
+        $this->assertSame(['items.0.sku', 'items.1.sku', 'items.2.sku'], $result->implicitAttributes['items.*.sku']);
+        $this->assertSame(['nested.0.groups.0.code', 'nested.0.groups.1.code'], $result->implicitAttributes['nested.*.groups.*.code']);
+        $this->assertArrayNotHasKey('objects.*.name', $result->implicitAttributes);
+        $this->assertArrayNotHasKey('objects.0.name', $result->rules);
+    }
 }
