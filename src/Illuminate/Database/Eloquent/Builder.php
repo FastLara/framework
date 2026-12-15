@@ -518,17 +518,22 @@ class Builder implements BuilderContract
         $instance = $this->newModelInstance();
         $multiple = count($items) > 1;
 
-        if ($multiple && $this->usesScalarHydration() &&
+        if (! $multiple) {
+            foreach ($items as $key => $item) {
+                return $instance->newCollection([$key => $instance->newFromBuilder($item)]);
+            }
+
+            return $instance->newCollection([]);
+        }
+
+        if ($this->usesScalarHydration() &&
             ($models = Model::hydrateScalarBatch($instance, $items)) !== null) {
             return $instance->newCollection($models);
         }
 
-        return $instance->newCollection(array_map(function ($item) use ($multiple, $instance) {
+        return $instance->newCollection(array_map(function ($item) use ($instance) {
             $model = $instance->newFromBuilder($item);
-
-            if ($multiple) {
-                $model->preventsLazyLoading = Model::preventsLazyLoading();
-            }
+            $model->preventsLazyLoading = Model::preventsLazyLoading();
 
             return $model;
         }, $items));
@@ -1881,6 +1886,13 @@ class Builder implements BuilderContract
     {
         if ($relations === []) {
             return [];
+        }
+
+        // A single plain relation has neither nested constraints nor a column list.
+        if (static::class === self::class && count($relations) === 1 &&
+            is_string($name = $relations[0] ?? null) && $name !== '' &&
+            ! is_numeric($name) && ! str_contains($name, '.') && ! str_contains($name, ':')) {
+            return [$name => static fn ($builder) => $builder];
         }
 
         $results = [];

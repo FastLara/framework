@@ -455,6 +455,14 @@ class DatabaseEloquentModelTest extends TestCase
             $models[1]->setRawAttributes(['id' => 2, 'created_at' => $date, 'updated_at' => '2026-01-02 00:00:00']);
             $this->assertSame(array_map(fn ($item) => $item->toArray(), $models), Model::serializeScalarCollection($models));
 
+            $models[2] = $model->newFromBuilder(['id' => 3, 'created_at' => '2026-01-02 00:00:00', 'updated_at' => $date]);
+            $expected = array_map(fn ($item) => $item->toArray(), $models);
+            $this->assertSame($expected, Model::serializeScalarCollection($models));
+            $this->assertSame($date, $models[2]->getRawOriginal('updated_at'));
+
+            $models[2]->mergeCasts(['id' => 'string']);
+            $this->assertSame('3', Model::serializeScalarCollection($models)[2]['id']);
+
             $models[1]->setRawAttributes(['id' => 2, 'created_at' => &$date, 'updated_at' => $date]);
             $this->assertNull(Model::serializeScalarCollection($models));
         } finally {

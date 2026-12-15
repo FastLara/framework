@@ -46,6 +46,34 @@ class DatabaseEloquentBuilderTest extends TestCase
         $this->useInMemoryConnection();
     }
 
+    public function testSingleHydratedRowRetainsItsKeyAndModelDefaults()
+    {
+        $model = new class extends Model
+        {
+            protected $table = 'posts';
+            public $preventsLazyLoading = true;
+        };
+
+        $query = $model->newQuery();
+        $rows = $query->hydrate(['first' => (object) ['id' => 42]]);
+
+        $this->assertSame(['first'], array_keys($rows->all()));
+        $this->assertTrue($rows['first']->preventsLazyLoading);
+        $this->assertSame(42, $rows['first']->getRawOriginal('id'));
+        $this->assertSame([], $query->hydrate([])->all());
+    }
+
+    public function testPlainEagerLoadCanBeReplacedWithAConstraint()
+    {
+        $builder = new Builder($this->getMockQueryBuilder());
+        $builder->with('author');
+        $this->assertSame($builder, $builder->getEagerLoads()['author']($builder));
+
+        $builder->with('author', fn ($query) => $query->with('posts'));
+        $builder->getEagerLoads()['author']($builder);
+        $this->assertSame(['author', 'posts'], array_keys($builder->getEagerLoads()));
+    }
+
     public function testFindMethod()
     {
         $builder = Double::for(Builder::class)->passthru(new Builder($this->getMockQueryBuilder()));

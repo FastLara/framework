@@ -412,6 +412,28 @@ trait HasAttributes
             ? $batch['defaultPrimitiveCasts']
             : static::$primitiveCastTypes === self::$primitiveCastTypes;
 
+        // Reuse only dates already validated in this batch. Check the live key,
+        // casts and connection on every row, including rows of the same class.
+        if ($batch !== null && $this->casts === [] && $this->timestamps &&
+            $defaultPrimitiveCasts && $this->keyType === 'int' &&
+            (static::$castTypeCache['int'] ?? 'int') === 'int' &&
+            is_string($this->primaryKey) && ! is_numeric($this->primaryKey) &&
+            is_int($attributes[$this->primaryKey] ?? null) &&
+            is_string($created = static::CREATED_AT) && is_string($updated = static::UPDATED_AT) &&
+            $created !== $updated && is_string($first = $attributes[$created] ?? null) &&
+            is_string($last = $attributes[$updated] ?? null) &&
+            isset($batch['dates'][$first], $batch['dates'][$last]) &&
+            ($this->dateFormat === 'Y-m-d H:i:s' || (! $this->dateFormat &&
+                ($this->connection === null || is_string($this->connection)) &&
+                ($batch['formats'][$class."\0".($this->connection ?? '')] ?? null) === true)) &&
+            ReflectionReference::fromArrayElement($attributes, $created) === null &&
+            ReflectionReference::fromArrayElement($attributes, $updated) === null) {
+            $attributes[$created] = $batch['dates'][$first];
+            $attributes[$updated] = $batch['dates'][$last];
+
+            return $attributes;
+        }
+
         $scalarCasts = [];
         $dateCasts = [];
 
