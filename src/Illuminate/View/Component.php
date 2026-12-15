@@ -4,17 +4,13 @@ namespace Illuminate\View;
 
 use Closure;
 use Illuminate\Container\Container;
-use Illuminate\Container\Util;
-use Illuminate\Contracts\Container\SelfBuilding;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
 use ReflectionClass;
-use ReflectionIntersectionType;
 use ReflectionMethod;
 use ReflectionProperty;
-use ReflectionUnionType;
 
 abstract class Component
 {
@@ -84,7 +80,7 @@ abstract class Component
     /**
      * The cache of constructor resolution plans, keyed by class.
      *
-     * @var array<class-string, array{params: array<string, bool>, allowDirect: bool}|false>
+     * @var array<class-string, array<string, int>|false>
      */
     protected static $constructorPlanCache = [];
 
@@ -143,7 +139,10 @@ abstract class Component
         }
 
         if (! isset(static::$constructorPlanCache[static::class])) {
-            static::compileConstructorPlan();
+            static::$constructorPlanCache[static::class] =
+                (new ReflectionMethod(static::class, 'extractConstructorParameters'))->getDeclaringClass()->getName() === self::class
+                    ? array_flip(static::extractConstructorParameters())
+                    : false;
         }
 
         $plan = static::$constructorPlanCache[static::class];
@@ -160,90 +159,16 @@ abstract class Component
             return Container::getInstance()->make(static::class, $data);
         }
 
-        if ($plan['params'] === []) {
+        if ($plan === []) {
             return new static;
         }
 
-        $args = [];
-        $allProvided = true;
+        // Preserve references and let the container supply omitted defaults.
+        $args = array_intersect_key($data, $plan);
 
-        foreach ($plan['params'] as $name => $mustProvide) {
-            if (array_key_exists($name, $data)) {
-                $args[$name] = $data[$name];
-            } else {
-                $allProvided = false;
-
-                if ($mustProvide) {
-                    return Container::getInstance()->make(static::class, $data);
-                }
-            }
-        }
-
-        if ($allProvided) {
-            return new static(...$args);
-        }
-
-        $container = Container::getInstance();
-
-        if ($plan['allowDirect'] && $container->canInstantiateDirectly(static::class)) {
-            return new static(...$args);
-        }
-
-        return $container->make(static::class, $data);
-    }
-
-    /**
-     * Compile and cache the constructor resolution plan for the component.
-     *
-     * @return void
-     */
-    protected static function compileConstructorPlan()
-    {
-        $class = new ReflectionClass(static::class);
-
-        if ($class->getMethod('extractConstructorParameters')->getDeclaringClass()->getName() !== self::class) {
-            static::$constructorPlanCache[static::class] = false;
-
-            return;
-        }
-
-        $constructor = $class->getConstructor();
-
-        if (! $constructor) {
-            static::$constructorParametersCache[static::class] = [];
-            static::$constructorPlanCache[static::class] = ['params' => [], 'allowDirect' => true];
-
-            return;
-        }
-
-        $names = [];
-        $params = [];
-
-        foreach ($constructor->getParameters() as $parameter) {
-            $name = $parameter->getName();
-            $names[] = $name;
-
-            $type = $parameter->getType();
-
-            $params[$name] = ! $parameter->isDefaultValueAvailable() ||
-                $parameter->isVariadic() ||
-                $parameter->isPassedByReference() ||
-                $parameter->getAttributes() !== [] ||
-                Util::getParameterClassName($parameter) !== null ||
-                $type instanceof ReflectionUnionType ||
-                $type instanceof ReflectionIntersectionType;
-        }
-
-        $allowDirect = $class->isInstantiable() &&
-            $class->getAttributes() === [] &&
-            ! $class->implementsInterface(SelfBuilding::class) &&
-            $constructor->isPublic();
-
-        static::$constructorParametersCache[static::class] = $names;
-        static::$constructorPlanCache[static::class] = [
-            'params' => $params,
-            'allowDirect' => $allowDirect,
-        ];
+        return count($args) === count($plan)
+            ? new static(...$args)
+            : Container::getInstance()->make(static::class, $data);
     }
 
     /**
@@ -397,8 +322,7 @@ abstract class Component
         }
 
         if (! isset(static::$propertyCache[$class], static::$methodParameterCache[$class])) {
-            $this->extractPublicProperties();
-            $this->extractPublicMethods();
+            return array_merge($this->extractPublicProperties(), $this->extractPublicMethods());
         }
 
         $data = [];

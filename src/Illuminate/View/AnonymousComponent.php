@@ -70,13 +70,6 @@ class AnonymousComponent extends Component
         $parentAttributes = ($this->data['attributes'] ?? null)?->getAttributes();
         $ownAttributes = $this->attributes->getAttributes();
 
-        if (! $parentAttributes && $ownAttributes === []) {
-            $data = $this->data;
-            $data['attributes'] = $this->attributes;
-
-            return $data;
-        }
-
         if (! $parentAttributes) {
             return array_merge(
                 $ownAttributes,

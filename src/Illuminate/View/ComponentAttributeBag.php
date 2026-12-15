@@ -351,13 +351,15 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
         $isStock = $this::class === self::class;
         $merged = [];
 
+        foreach ($attributeDefaults as $value) {
+            if ($value instanceof AppendableAttributeValue) {
+                return $this->mergeWithAppendableDefaults($attributeDefaults, $escape);
+            }
+        }
+
         foreach ($attributeDefaults as $key => $value) {
             if ($isStock && is_string($value)) {
                 $resolved = $escape ? e($value) : $value;
-            } elseif ($value instanceof AppendableAttributeValue) {
-                $resolved = $isStock
-                    ? ($escape && $value->value !== null && ! is_bool($value->value) && ! $value->value instanceof Htmlable && ! $value->value instanceof Closure ? e($value->value) : $value->value)
-                    : $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape);
             } elseif ($isStock
                 ? ($escape && $value !== null && ! is_bool($value) && ! $value instanceof Htmlable && ! $value instanceof Closure)
                 : $this->shouldEscapeAttributeValue($escape, $value)
@@ -394,9 +396,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
                     continue;
                 }
 
-                $isAppendableDefault = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue;
-
-                if ($key === 'class' || $key === 'style' || $isAppendableDefault) {
+                if ($key === 'class' || $key === 'style') {
                     $defaultsValue = $merged[$key];
 
                     if ($key === 'style') {
@@ -428,12 +428,8 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
         $nonAppendable = [];
 
         foreach ($this->attributes as $key => $value) {
-            $isAppendableDefault = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue;
-
-            if ($key === 'class' || $key === 'style' || $isAppendableDefault) {
-                $defaultsValue = $isAppendableDefault
-                    ? $merged[$key]
-                    : ($merged[$key] ?? '');
+            if ($key === 'class' || $key === 'style') {
+                $defaultsValue = $merged[$key] ?? '';
 
                 if ($key === 'style') {
                     $value = rtrim((string) $value, ';').';';
@@ -478,6 +474,46 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
         }
 
         return new static($merged);
+    }
+
+    private function mergeWithAppendableDefaults(array $defaults, $escape)
+    {
+        // Hooks receive escaped defaults, first for matching attributes and
+        // then for all defaults, in the original iteration order.
+        $defaults = array_map(fn ($value) => ! $value instanceof AppendableAttributeValue &&
+            $this->shouldEscapeAttributeValue($escape, $value) ? e($value) : $value, $defaults);
+
+        $appendable = $other = [];
+
+        foreach ($this->attributes as $key => $value) {
+            if (($defaults[$key] ?? null) instanceof AppendableAttributeValue) {
+                $default = $this->resolveAppendableAttributeDefault($defaults, $key, $escape);
+            } elseif ($key === 'class' || $key === 'style') {
+                $default = $defaults[$key] ?? '';
+            } else {
+                $other[$key] = $value;
+
+                continue;
+            }
+
+            if ($key === 'style') {
+                $value = Str::finish($value, ';');
+
+                if (is_string($default) && $default !== '') {
+                    $default = Str::finish($default, ';');
+                }
+            }
+
+            $appendable[$key] = implode(' ', array_unique(array_filter([$default, $value])));
+        }
+
+        foreach ($defaults as $key => $value) {
+            if ($value instanceof AppendableAttributeValue) {
+                $defaults[$key] = $this->resolveAppendableAttributeDefault($defaults, $key, $escape);
+            }
+        }
+
+        return new static(array_merge($defaults, $appendable, $other));
     }
 
     /**

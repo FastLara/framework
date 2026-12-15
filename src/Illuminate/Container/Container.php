@@ -1128,23 +1128,6 @@ class Container implements ArrayAccess, ContainerContract
             ($this::class !== \Illuminate\Foundation\Application::class || ! $this->isDeferredService($abstract));
     }
 
-    /**
-     * Determine whether an unbound class has no bindings, contextual rules, or resolution hooks.
-     *
-     * @internal
-     */
-    public function canInstantiateDirectly(string $abstract): bool
-    {
-        return ($this::class === self::class || $this::class === \Illuminate\Foundation\Application::class) &&
-            $this->with === [] &&
-            ! isset($this->aliases[$abstract]) && ! isset($this->bindings[$abstract]) &&
-            ! isset($this->instances[$abstract]) && empty($this->extenders[$abstract]) &&
-            ! isset($this->contextual[$abstract]) &&
-            ($this->buildStack === [] || ! isset($this->contextual[end($this->buildStack)][$abstract])) &&
-            ($this::class !== \Illuminate\Foundation\Application::class || ! $this->isDeferredService($abstract)) &&
-            ! $this->plainClassHasResolutionHooks($abstract);
-    }
-
     private function markPlainClassResolved(string $abstract): void
     {
         $this->checkedForAttributeBindings[$abstract] = true;

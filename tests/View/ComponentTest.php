@@ -474,7 +474,32 @@ class ComponentTest extends TestCase
         $this->assertArrayNotHasKey('__hidden', $data);
     }
 
-    public function testResolveDirectPathWithOmittedScalarDefaultsAndExplicitNull(): void
+    public function testOmittedArgumentsKeepContainerResolutionAndConstructorArity(): void
+    {
+        $resolved = TestOptionalScalarDefaultsComponent::resolve([]);
+
+        $this->assertTrue(Container::getInstance()->resolved(TestOptionalScalarDefaultsComponent::class));
+        $this->assertSame(3, $resolved->argumentCount);
+    }
+
+    public function testDirectResolutionPreservesConstructorReferences(): void
+    {
+        $value = 'before';
+        TestReferenceComponent::resolve(['value' => &$value]);
+
+        $this->assertSame('after', $value);
+    }
+
+    public function testAnonymousDataRenumbersNumericKeysAndDoesNotOverwriteReferences(): void
+    {
+        $attributes = null;
+        $component = new AnonymousComponent('card', [7 => 'label', 'attributes' => &$attributes]);
+
+        $this->assertSame([0, 'attributes'], array_keys($component->data()));
+        $this->assertNull($attributes);
+    }
+
+    public function testResolveWithOmittedScalarDefaultsAndExplicitNull(): void
     {
         $component = TestOptionalScalarDefaultsComponent::resolve(['variant' => 'danger', 'ignored' => 'extra']);
 
@@ -542,6 +567,9 @@ class ComponentTest extends TestCase
         $customVar = new TestCustomCreateVariableComponent;
         $data = $customVar->data();
         $this->assertSame('custom:greet', $data['greet']);
+        $this->assertSame(1, $customVar->greetExtractions);
+        $customVar->data();
+        $this->assertSame(2, $customVar->greetExtractions);
 
         $customExtractors = new TestCustomExtractorsComponent;
         $this->assertSame(['from_props' => 1, 'from_methods' => 2], $customExtractors->data());
@@ -569,13 +597,29 @@ class ComponentTest extends TestCase
     }
 }
 
+class TestReferenceComponent extends Component
+{
+    public function __construct(&$value)
+    {
+        $value = 'after';
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
 class TestOptionalScalarDefaultsComponent extends Component
 {
+    public int $argumentCount;
+
     public function __construct(
         public string $variant = 'primary',
         public ?string $title = 'default',
         public bool $disabled = false,
     ) {
+        $this->argumentCount = func_num_args();
     }
 
     public function render()
@@ -641,6 +685,8 @@ class TestCustomConstructorParamsComponent extends Component
 
 class TestCustomCreateVariableComponent extends Component
 {
+    public int $greetExtractions = 0;
+
     public function greet(): string
     {
         return 'hi';
@@ -648,6 +694,10 @@ class TestCustomCreateVariableComponent extends Component
 
     protected function createVariableFromMethod(ReflectionMethod $method)
     {
+        if ($method->getName() === 'greet') {
+            $this->greetExtractions++;
+        }
+
         return 'custom:'.$method->getName();
     }
 

@@ -126,11 +126,7 @@ class Factory implements FactoryContract
      */
     public function file($path, $data = [], $mergeData = [])
     {
-        $data = $this->parseData($data);
-
-        if ($mergeData !== []) {
-            $data = array_merge($mergeData, $data);
-        }
+        $data = array_merge($mergeData, $this->parseData($data));
 
         $view = $this->viewInstance($path, $path, $data);
 
@@ -156,11 +152,7 @@ class Factory implements FactoryContract
         // Next, we will create the view instance and call the view creator for the view
         // which can set any data, etc. Then we will return the view instance back to
         // the caller for rendering or performing other view manipulations on this.
-        $data = $this->parseData($data);
-
-        if ($mergeData !== []) {
-            $data = array_merge($mergeData, $data);
-        }
+        $data = array_merge($mergeData, $this->parseData($data));
 
         $view = $this->viewInstance($view, $path, $data);
 

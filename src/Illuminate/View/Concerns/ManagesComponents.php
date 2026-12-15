@@ -90,9 +90,7 @@ trait ManagesComponents
         $previousComponentData = $this->currentComponentData;
         $data = $this->componentData();
 
-        $this->currentComponentData = $previousComponentData === []
-            ? $data
-            : array_merge($previousComponentData, $data);
+        $this->currentComponentData = array_merge($previousComponentData, $data);
 
         try {
             if ($view instanceof Closure) {
@@ -124,11 +122,10 @@ trait ManagesComponents
         $componentSlots = $this->slots[$index];
 
         if ($componentSlots === []) {
-            $data = $this->componentData[$index];
-            $data['slot'] = $defaultSlot;
-            $data['__laravel_slots'] = ['__default' => $defaultSlot];
-
-            return $data;
+            return array_merge($this->componentData[$index], [
+                'slot' => $defaultSlot,
+                '__laravel_slots' => ['__default' => $defaultSlot],
+            ]);
         }
 
         $slots = array_merge([

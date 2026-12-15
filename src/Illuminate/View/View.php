@@ -210,8 +210,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function gatherData()
     {
-        $shared = $this->factory->getShared();
-        $data = $this->data === [] ? $shared : ($shared === [] ? $this->data : array_merge($shared, $this->data));
+        $data = array_merge($this->factory->getShared(), $this->data);
 
         foreach ($data as $key => $value) {
             if ($value instanceof Renderable) {

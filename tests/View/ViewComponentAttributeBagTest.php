@@ -506,6 +506,25 @@ class ViewComponentAttributeBagTest extends TestCase
         );
     }
 
+    public function testAppendableDefaultsObserveEscapedSiblingsAndOriginalResolutionOrder()
+    {
+        $bag = new class(['data-x' => 'orig']) extends ComponentAttributeBag
+        {
+            public $calls = [];
+
+            protected function resolveAppendableAttributeDefault($attributeDefaults, $key, $escape)
+            {
+                $this->calls[] = $attributeDefaults['title'];
+
+                return count($this->calls);
+            }
+        };
+
+        $merged = $bag->merge(['data-x' => $bag->prepends('pre'), 'title' => '<']);
+        $this->assertSame(['&lt;', '&lt;'], $bag->calls);
+        $this->assertSame('1 orig', $merged->get('data-x'));
+    }
+
     public function testSubclassEscapingAndPrependsHooksAreRespectedInMerge()
     {
         $bag = new class(['data-x' => 'orig']) extends ComponentAttributeBag
