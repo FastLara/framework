@@ -13,6 +13,7 @@ use Illuminate\Contracts\Database\Query\ConditionExpression;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Expression as Raw;
 use Illuminate\Database\Query\Grammars\Grammar;
@@ -3737,6 +3738,39 @@ class DatabaseQueryBuilderTest extends TestCase
             (new EloquentBuilder($this->getBuilder()))->select('*')->from('products')->where('products.id', '=', new Raw('"orders"."id"'))
         );
         $this->assertSame('select * from "orders" where exists (select * from "products" where "products"."id" = "orders"."id")', $builder->toSql());
+    }
+
+    public function testJoinedProjectionKeepsLiveBindingsPrefixesAndJoinConditions()
+    {
+        $connection = new PostgresConnection(new PDO('sqlite::memory:'));
+        $make = fn ($id) => $connection->table('users')
+            ->join('members', 'users.id', '=', 'members.user_id')
+            ->select('users.*', 'members.role as pivot_role')
+            ->where('members.team_id', $id);
+
+        $first = $make(1);
+        $column = 'members.role as pivot_role';
+        $first->columns[1] = &$column;
+        $sql = $first->toSql();
+        $column = 'members.name';
+        $this->assertSame($sql, $make(2)->toSql());
+        $this->assertSame([2], $make(2)->getBindings());
+        $this->assertSame($sql.' and "users"."deleted_at" is null', $make(2)->whereNull('users.deleted_at')->toSql());
+        $this->assertSame($sql.' and "users"."archived_at" is null', $make(3)->whereNull('users.archived_at')->toSql());
+        $this->assertSame($sql, $make(4)->toSql());
+        $this->assertStringEndsWith(' = 42', $make(new Raw('42'))->toSql());
+        $this->assertStringContainsString('"members"."name" from', $first->toSql());
+        $this->assertStringContainsString('and "users"."active" = ?', $make(2)->where('users.active', true)->toSql());
+
+        $changed = $make(3);
+        $changed->joins[0]->wheres[0]['second'] = 'members.owner_id';
+        $this->assertStringContainsString('on "users"."id" = "members"."owner_id"', $changed->toSql());
+        $changed->joins[0]->where('members.active', true);
+        $this->assertStringContainsString('and "members"."active" = ?', $changed->toSql());
+
+        $make(4)->toSql();
+        $connection->setTablePrefix('tenant_');
+        $this->assertStringContainsString('from "tenant_users" inner join "tenant_members"', $make(4)->toSql());
     }
 
     public function testBasicJoins()

@@ -22,7 +22,6 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 trait HasRelationships
@@ -924,14 +923,23 @@ trait HasRelationships
      */
     protected function guessBelongsToManyRelation()
     {
-        $caller = Arr::first(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), function ($trace) {
-            return ! in_array(
-                $trace['function'],
-                array_merge(static::$manyMethods, ['guessBelongsToManyRelation'])
-            );
-        });
+        // Most declarations resolve in three frames. Keep walking for wrappers.
+        foreach ([4, 0] as $limit) {
+            $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, $limit);
 
-        return $caller['function'] ?? null;
+            foreach ($trace as $frame) {
+                if ($frame['function'] !== 'guessBelongsToManyRelation' &&
+                    ! in_array($frame['function'], static::$manyMethods)) {
+                    return $frame['function'];
+                }
+            }
+
+            if (count($trace) < $limit) {
+                break;
+            }
+        }
+
+        return null;
     }
 
     /**

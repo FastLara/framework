@@ -12,7 +12,11 @@ use Illuminate\Database\Eloquent\Relations\Concerns\AsPivot;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithPivotTable;
 use Illuminate\Database\Eloquent\Relations\Concerns\SupportsPivotInverseRelations;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Grammars\MariaDbGrammar;
 use Illuminate\Database\Query\Grammars\MySqlGrammar;
+use Illuminate\Database\Query\Grammars\PostgresGrammar;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as BaseCollection;
@@ -1077,11 +1081,46 @@ class BelongsToMany extends Relation
      */
     protected function aliasedPivotColumns()
     {
-        return (new BaseCollection([
+        static $last = null;
+
+        $columns = [
             $this->foreignPivotKey,
             $this->relatedPivotKey,
             ...$this->pivotColumns,
-        ]))
+        ];
+
+        // Cache only the last stock projection. Never hold a relation, builder,
+        // expression or reference to the caller's mutable pivot columns.
+        if (static::class === self::class && $this->query::class === Builder::class &&
+            ($query = $this->query->getQuery())::class === QueryBuilder::class &&
+            in_array($query->getGrammar()::class, [MySqlGrammar::class, MariaDbGrammar::class, SQLiteGrammar::class, PostgresGrammar::class], true) &&
+            is_string($this->table) && strlen($this->table) <= 128 &&
+            count($columns) <= 24 && array_is_list($columns)) {
+            if ($last !== null && $last[0] === $this->table && $last[1] === $columns) {
+                return $last[2];
+            }
+
+            $names = $aliases = [];
+
+            foreach ($columns as $column) {
+                if (! is_string($column) || strlen($column) > 128) {
+                    $names = null;
+
+                    break;
+                }
+
+                $names[] = $column;
+                $aliases[] = $this->qualifyPivotColumn($column).' as pivot_'.$column;
+            }
+
+            if ($names !== null && ! preg_match('/[^a-zA-Z0-9_.]/', $this->table.implode('', $names))) {
+                $last = [$this->table, $names, array_unique($aliases, SORT_REGULAR)];
+
+                return $last[2];
+            }
+        }
+
+        return (new BaseCollection($columns))
             ->map(fn ($column) => $this->qualifyPivotColumn($column).' as pivot_'.$column)
             ->unique()
             ->all();

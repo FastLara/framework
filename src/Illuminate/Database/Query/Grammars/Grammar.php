@@ -21,6 +21,9 @@ class Grammar extends BaseGrammar
 {
     use CompilesJsonPaths;
 
+    /** @var array{list<string>, list<string>, string}|null */
+    private ?array $joinedLookup = null;
+
     /**
      * The grammar specific operators.
      *
@@ -120,10 +123,14 @@ class Grammar extends BaseGrammar
             ! in_array($this->connection::class, [MySqlConnection::class, MariaDbConnection::class, SQLiteConnection::class, PostgresConnection::class], true) ||
             ! is_string($query->from) || $query->distinct ||
             ($query->aggregate !== null && $query->aggregate !== ['function' => 'count', 'columns' => ['*']]) ||
-            $query->indexHint !== null || $query->joins !== null || $query->groups !== null ||
+            $query->indexHint !== null || $query->groups !== null ||
             $query->havings !== null || $query->unions !== null || $query->groupLimit !== null ||
             $query->lock !== null) {
             return null;
+        }
+
+        if ($query->joins !== null) {
+            return $this->compileJoinedLookup($query);
         }
 
         if ($query->aggregate !== null) {
@@ -242,6 +249,76 @@ class Grammar extends BaseGrammar
                 $sql[$component] = $this->$method($query, $query->$component);
             }
         }
+
+        return $sql;
+    }
+
+    /**
+     * Reuse one stock pivot lookup with a bound equality and optional
+     * soft-delete filter. Only identifiers and the SQL template are retained.
+     */
+    private function compileJoinedLookup(Builder $query): ?string
+    {
+        if ($query->aggregate !== null || $query->distinct !== false ||
+            $query->orders !== null || $query->limit !== null || $query->offset !== null ||
+            ! is_array($query->columns) || count($query->columns) > 24 ||
+            ! is_array($query->joins) || count($query->joins) !== 1 ||
+            ! ($join = $query->joins[0] ?? null) instanceof JoinClause || $join::class !== JoinClause::class ||
+            $join->type !== 'inner' || ! is_string($join->table) || $join->joins !== null ||
+            ! is_array($join->wheres) || count($join->wheres) !== 1 ||
+            ! is_array($query->wheres) || ! array_is_list($query->wheres) || count($query->wheres) > 2) {
+            return null;
+        }
+
+        $on = $join->wheres[0] ?? null;
+        $where = $query->wheres[0] ?? null;
+
+        if (! is_array($on) || ($on['type'] ?? null) !== 'Column' || ($on['operator'] ?? null) !== '=' ||
+            ($on['boolean'] ?? null) !== 'and' || ! is_string($on['first'] ?? null) || ! is_string($on['second'] ?? null) ||
+            ! is_array($where) || ($where['type'] ?? null) !== 'Basic' || ($where['operator'] ?? null) !== '=' ||
+            ($where['boolean'] ?? null) !== 'and' || ! is_string($where['column'] ?? null) ||
+            ! is_scalar($where['value'] ?? null)) {
+            return null;
+        }
+
+        $shape = [$this->connection->getTablePrefix(), $query->from, $join->table, $on['first'], $on['second'], $where['column']];
+
+        if (count($query->wheres) === 2) {
+            $null = $query->wheres[1];
+
+            if (! is_array($null) || ($null['type'] ?? null) !== 'Null' ||
+                ($null['boolean'] ?? null) !== 'and' || ! is_string($null['column'] ?? null)) {
+                return null;
+            }
+
+            $shape[] = $null['column'];
+        }
+
+        if ($this->joinedLookup !== null && $this->joinedLookup[0] === $shape &&
+            $this->joinedLookup[1] === $query->columns) {
+            return $this->joinedLookup[2];
+        }
+
+        foreach ($shape as $identifier) {
+            if (! is_string($identifier) || strlen($identifier) > 128 || preg_match('/[^a-zA-Z0-9_.]/', $identifier)) {
+                return null;
+            }
+        }
+
+        // Copy strings by value: a column can be a reference in the builder.
+        $columns = [];
+
+        foreach ($query->columns as $column) {
+            if (! is_string($column) || strlen($column) > 192 ||
+                ! preg_match('/\A[a-zA-Z0-9_.*]+(?: as [a-zA-Z0-9_]+)?\z/i', $column)) {
+                return null;
+            }
+
+            $columns[] = $column;
+        }
+
+        $sql = trim($this->concatenate($this->compileComponents($query)));
+        $this->joinedLookup = [$shape, $columns, $sql];
 
         return $sql;
     }

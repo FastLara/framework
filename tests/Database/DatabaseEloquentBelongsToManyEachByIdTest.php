@@ -49,6 +49,18 @@ class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
         });
     }
 
+    public function testPivotProjectionFollowsCurrentColumnsAndParent()
+    {
+        $this->seedData();
+        $user = BelongsToManyEachByIdTestTestUser::query()->first();
+        $relation = $user->articles()->withPivot('id', 'id');
+        $this->assertSame('articles', $relation->getRelationName());
+        $this->assertNotNull($relation->first()->pivot->id);
+        $this->assertNotNull($user->articles()->withPivot('id', 'id')->first()->pivot->id);
+        $this->assertArrayNotHasKey('id', $user->articles()->first()->pivot->getAttributes());
+        $this->assertNull((new BelongsToManyEachByIdTestTestUser(['id' => 99]))->articles()->first());
+    }
+
     public function testBelongsToEachById()
     {
         $this->seedData();
