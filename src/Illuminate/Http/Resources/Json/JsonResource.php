@@ -77,17 +77,19 @@ class JsonResource implements ArrayAccess, JsonSerializable, Responsable, UrlRou
      */
     public static function collection($resource)
     {
-        return tap(static::newCollection($resource), function ($collection) {
-            if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
-                static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass(static::class))->getAttributes(PreserveKeys::class) !== [];
-            }
+        $collection = static::newCollection($resource);
 
-            if (static::$cachedPreserveKeysAttributes[static::class]) {
-                $collection->preserveKeys = true;
-            } elseif (property_exists(static::class, 'preserveKeys')) {
-                $collection->preserveKeys = (new static([]))->preserveKeys === true;
-            }
-        });
+        if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
+            static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass(static::class))->getAttributes(PreserveKeys::class) !== [];
+        }
+
+        if (static::$cachedPreserveKeysAttributes[static::class]) {
+            $collection->preserveKeys = true;
+        } elseif (property_exists(static::class, 'preserveKeys')) {
+            $collection->preserveKeys = (new static([]))->preserveKeys === true;
+        }
+
+        return $collection;
     }
 
     /**

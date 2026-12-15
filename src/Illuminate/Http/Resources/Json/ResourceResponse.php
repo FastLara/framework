@@ -61,6 +61,24 @@ class ResourceResponse implements Responsable
             $data = [($this->wrapper() ?? 'data') => $data];
         }
 
+        if ($with === [] && $additional === [] && is_array($data)) {
+            $hasNonSequentialNumericKey = false;
+
+            if (! array_is_list($data)) {
+                foreach ($data as $key => $value) {
+                    if (is_int($key)) {
+                        $hasNonSequentialNumericKey = true;
+
+                        break;
+                    }
+                }
+            }
+
+            if (! $hasNonSequentialNumericKey) {
+                return $data;
+            }
+        }
+
         return array_merge_recursive($data, $with, $additional);
     }
 

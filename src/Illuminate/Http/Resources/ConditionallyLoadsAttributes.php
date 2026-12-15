@@ -2,6 +2,7 @@
 
 namespace Illuminate\Http\Resources;
 
+use Closure;
 use Illuminate\Http\Resources\Attributes\PreserveKeys;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Stringable;
@@ -19,12 +20,34 @@ trait ConditionallyLoadsAttributes
     protected static $cachedPreserveKeysAttributes = [];
 
     /**
+     * Cached check for classes using stock filter/mergeData/removeMissingValues.
+     *
+     * @var array<class-string, bool>
+     */
+    private static array $standardFilterClasses = [];
+
+    /**
      * Filter the given data, removing any optional values.
      *
      * @param  array  $data
      * @return array
      */
     protected function filter($data)
+    {
+        if (is_array($data) && $this->usesStandardFilterMethods()) {
+            return $this->filterStandard($data);
+        }
+
+        return $this->filterLegacy($data);
+    }
+
+    /**
+     * Filter the given data using the original multi-pass implementation.
+     *
+     * @param  array  $data
+     * @return array
+     */
+    private function filterLegacy($data)
     {
         $index = -1;
 
@@ -59,6 +82,142 @@ trait ConditionallyLoadsAttributes
     }
 
     /**
+     * Filter plain resource arrays in a single pass when stock methods are intact.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function filterStandard(array $data): array
+    {
+        $result = null;
+        $numericKeys = true;
+        $index = -1;
+
+        // Merge precedence and numeric reindexing depend on the filtered prefix and tail.
+        foreach ($data as $key => $value) {
+            if ($value instanceof MergeValue && is_numeric($key)) {
+                return $this->filterLegacy($data);
+            }
+        }
+
+        foreach ($data as $key => $value) {
+            $index++;
+
+            if (is_scalar($value) || $value === null) {
+                $numericKeys = $numericKeys && is_numeric($key);
+
+                if ($result !== null) {
+                    $result[$key] = $value;
+                }
+
+                continue;
+            }
+
+            if (is_array($value)) {
+                $filteredValue = $this->filterStandard($value);
+                $numericKeys = $numericKeys && is_numeric($key);
+
+                if ($result !== null) {
+                    $result[$key] = $filteredValue;
+                } elseif ($filteredValue !== $value) {
+                    $result = array_slice($data, 0, $index, true);
+                    $result[$key] = $filteredValue;
+                }
+
+                continue;
+            }
+
+            if ($value instanceof self) {
+                if (is_null($value->resource)) {
+                    $result ??= array_slice($data, 0, $index, true);
+                    $result[$key] = null;
+                    $numericKeys = $numericKeys && is_numeric($key);
+
+                    continue;
+                }
+
+                if ($value->resource instanceof PotentiallyMissing && $value->isMissing()) {
+                    $result ??= array_slice($data, 0, $index, true);
+
+                    continue;
+                }
+
+                $numericKeys = $numericKeys && is_numeric($key);
+
+                if ($result !== null) {
+                    $result[$key] = $value;
+                }
+
+                continue;
+            }
+
+            if ($value instanceof PotentiallyMissing && $value->isMissing()) {
+                $result ??= array_slice($data, 0, $index, true);
+
+                continue;
+            }
+
+            $numericKeys = $numericKeys && is_numeric($key);
+
+            if ($result !== null) {
+                $result[$key] = $value;
+            }
+        }
+
+        $final = $result ?? $data;
+
+        if (! $numericKeys || array_is_list($final)) {
+            return $final;
+        }
+
+        return $this->shouldPreserveKeys() ? $final : array_values($final);
+    }
+
+    /**
+     * Determine whether this class uses stock filter, mergeData, and removeMissingValues methods.
+     */
+    private function usesStandardFilterMethods(): bool
+    {
+        $class = static::class;
+
+        if (isset(self::$standardFilterClasses[$class])) {
+            return self::$standardFilterClasses[$class];
+        }
+
+        $usesStandard = true;
+
+        foreach (['filter', 'mergeData', 'removeMissingValues'] as $method) {
+            if ((new ReflectionMethod($class, $method))->getDeclaringClass()->getName() !== self::class) {
+                $usesStandard = false;
+
+                break;
+            }
+        }
+
+        if (count(self::$standardFilterClasses) < 256) {
+            self::$standardFilterClasses[$class] = $usesStandard;
+        }
+
+        return $usesStandard;
+    }
+
+    /**
+     * Determine whether numeric array keys should be preserved for this resource.
+     */
+    protected function shouldPreserveKeys(): bool
+    {
+        if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
+            static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass($this))->getAttributes(PreserveKeys::class) !== [];
+        }
+
+        if (static::$cachedPreserveKeysAttributes[static::class]) {
+            return true;
+        }
+
+        return property_exists($this, 'preserveKeys') && $this->preserveKeys === true;
+    }
+
+    /**
      * Flatten plain numeric merge blocks without recursively copying the remaining list.
      */
     private function mergePlainResourceList(array $data): ?array
@@ -87,29 +246,7 @@ trait ConditionallyLoadsAttributes
             }
         }
 
-        static $standard = [];
-
-        $class = static::class;
-
-        if (! isset($standard[$class])) {
-            $usesStandardMethods = true;
-
-            foreach (['filter', 'mergeData', 'removeMissingValues'] as $method) {
-                if ((new ReflectionMethod($class, $method))->getDeclaringClass()->getName() !== self::class) {
-                    $usesStandardMethods = false;
-
-                    break;
-                }
-            }
-
-            if (count($standard) < 256) {
-                $standard[$class] = $usesStandardMethods;
-            }
-        } else {
-            $usesStandardMethods = $standard[$class];
-        }
-
-        return $usesStandardMethods ? $this->removeMissingValues($result) : null;
+        return $this->usesStandardFilterMethods() ? $this->removeMissingValues($result) : null;
     }
 
     /**
@@ -156,19 +293,11 @@ trait ConditionallyLoadsAttributes
             }
         }
 
-        if (! array_key_exists(static::class, static::$cachedPreserveKeysAttributes)) {
-            static::$cachedPreserveKeysAttributes[static::class] = (new ReflectionClass($this))->getAttributes(PreserveKeys::class) !== [];
-        }
-
-        if (static::$cachedPreserveKeysAttributes[static::class]) {
+        if (! $numericKeys || array_is_list($data)) {
             return $data;
         }
 
-        if (property_exists($this, 'preserveKeys') && $this->preserveKeys === true) {
-            return $data;
-        }
-
-        return $numericKeys ? array_values($data) : $data;
+        return $this->shouldPreserveKeys() ? $data : array_values($data);
     }
 
     /**
@@ -182,10 +311,10 @@ trait ConditionallyLoadsAttributes
     protected function when($condition, $value, $default = new MissingValue)
     {
         if ($condition) {
-            return value($value);
+            return $value instanceof Closure ? $value() : $value;
         }
 
-        return func_num_args() === 3 ? value($default) : $default;
+        return func_num_args() === 3 ? ($default instanceof Closure ? $default() : $default) : $default;
     }
 
     /**
@@ -225,10 +354,10 @@ trait ConditionallyLoadsAttributes
     protected function mergeWhen($condition, $value, $default = new MissingValue)
     {
         if ($condition) {
-            return new MergeValue(value($value));
+            return new MergeValue($value instanceof Closure ? $value() : $value);
         }
 
-        return func_num_args() === 3 ? new MergeValue(value($default)) : $default;
+        return func_num_args() === 3 ? new MergeValue($default instanceof Closure ? $default() : $default) : $default;
     }
 
     /**
