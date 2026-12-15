@@ -264,6 +264,8 @@ class Connection implements ConnectionInterface
      */
     protected $latestPdoTypeRetrieved = null;
 
+    private bool $singleRoundTripReads = false;
+
     /**
      * Create a new database connection instance.
      *
@@ -274,6 +276,12 @@ class Connection implements ConnectionInterface
     public function __construct($pdo, $database = '', $tablePrefix = '', array $config = [])
     {
         $this->pdo = $pdo;
+
+        if ($this::class === PostgresConnection::class) {
+            $this->singleRoundTripReads = in_array(
+                $config['single_round_trip_reads'] ?? Env::get('FASTLARA_PG_SINGLE_READS', false), [true, 1, '1'], true
+            );
+        }
 
         if ($this::class === MySqlConnection::class || $this::class === SQLiteConnection::class) {
             $driver = $this::class === MySqlConnection::class ? 'mysql' : 'sqlite';
@@ -780,9 +788,20 @@ class Connection implements ConnectionInterface
      */
     private function executeSelectStatement($query, $bindings, $useReadPdo)
     {
-        $statement = $this->prepared(
-            $this->getPdoForSelect($useReadPdo)->prepare($query)
-        );
+        $pdo = $this->getPdoForSelect($useReadPdo);
+
+        // PQexecParams sends parameters separately without creating a named
+        // server statement. Do not alter the connection's PDO settings.
+        if ($this->singleRoundTripReads && $this->transactions === 0 &&
+            ($pdo::class === \Pdo\Pgsql::class || ($pdo::class === PDO::class && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql')) &&
+            strncasecmp($query, 'select ', 7) === 0 && ! $pdo->inTransaction() &&
+            ($this->events === null || ($this->events::class === \Illuminate\Events\Dispatcher::class &&
+                $this->events->canReuseUnobservedStatement()))) {
+            $option = PHP_VERSION_ID >= 80400 ? \Pdo\Pgsql::ATTR_DISABLE_PREPARES : PDO::PGSQL_ATTR_DISABLE_PREPARES;
+            $statement = $this->prepared($pdo->prepare($query, [$option => true]));
+        } else {
+            $statement = $this->prepared($pdo->prepare($query));
+        }
 
         $this->bindValues($statement, $this->prepareBindings($bindings));
         $statement->execute();
