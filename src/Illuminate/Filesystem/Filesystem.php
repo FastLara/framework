@@ -117,14 +117,7 @@ class Filesystem
     public function getRequire($path, array $data = [])
     {
         if ($this->isFile($path)) {
-            $__path = $path;
-            $__data = $data;
-
-            return (static function () use ($__path, $__data) {
-                extract($__data, EXTR_SKIP);
-
-                return require $__path;
-            })();
+            return self::requireFile($path, $data);
         }
 
         throw new FileNotFoundException("File does not exist at path {$path}.");
@@ -141,17 +134,38 @@ class Filesystem
     public function requireOnce($path, array $data = [])
     {
         if ($this->isFile($path)) {
-            $__path = $path;
-            $__data = $data;
-
-            return (static function () use ($__path, $__data) {
-                extract($__data, EXTR_SKIP);
-
-                return require_once $__path;
-            })();
+            return self::requireFileOnce($path, $data);
         }
 
         throw new FileNotFoundException("File does not exist at path {$path}.");
+    }
+
+    /**
+     * Require the given file in an isolated static scope.
+     *
+     * @param  string  $__path
+     * @param  array  $__data
+     * @return mixed
+     */
+    private static function requireFile($__path, array $__data)
+    {
+        extract($__data, EXTR_SKIP);
+
+        return require $__path;
+    }
+
+    /**
+     * Require the given file once in an isolated static scope.
+     *
+     * @param  string  $__path
+     * @param  array  $__data
+     * @return mixed
+     */
+    private static function requireFileOnce($__path, array $__data)
+    {
+        extract($__data, EXTR_SKIP);
+
+        return require_once $__path;
     }
 
     /**

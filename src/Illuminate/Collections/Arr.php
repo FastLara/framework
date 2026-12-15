@@ -1288,9 +1288,9 @@ class Arr
 
         foreach ($styleList as $class => $constraint) {
             if (is_numeric($class)) {
-                $styles[] = Str::finish($constraint, ';');
+                $styles[] = rtrim((string) $constraint, ';').';';
             } elseif ($constraint) {
-                $styles[] = Str::finish($class, ';');
+                $styles[] = rtrim((string) $class, ';').';';
             }
         }
 

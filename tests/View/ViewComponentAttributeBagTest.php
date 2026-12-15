@@ -432,4 +432,120 @@ class ViewComponentAttributeBagTest extends TestCase
         $bag = $bag->merge(['class' => $bag->prepends(new HtmlString('<em>safe</em>'))]);
         $this->assertStringContainsString('<em>safe</em>', (string) $bag);
     }
+
+    public function testMergePreservesKeyOrderAndStyleSemicolonsAcrossPaths()
+    {
+        // Both class and style in defaults and bag.
+        $bag = new ComponentAttributeBag(['id' => 'el', 'class' => 'b', 'style' => 'color: red;;', 'data-x' => '1']);
+        $merged = $bag->merge(['type' => 'button', 'class' => 'a', 'style' => 'display: flex']);
+        $this->assertSame(
+            ['type' => 'button', 'class' => 'a b', 'style' => 'display: flex; color: red;', 'id' => 'el', 'data-x' => '1'],
+            $merged->getAttributes()
+        );
+
+        // class() with unmerged style in bag preserves defaults -> style -> non-appendable order.
+        $withClass = $bag->class(['font-bold' => true, 'hidden' => false]);
+        $this->assertSame(
+            ['class' => 'font-bold b', 'style' => 'color: red;', 'id' => 'el', 'data-x' => '1'],
+            $withClass->getAttributes()
+        );
+
+        // style() with unmerged class in bag preserves defaults -> class -> non-appendable order.
+        $withStyle = $bag->style(['margin: 0' => true]);
+        $this->assertSame(
+            ['style' => 'margin: 0; color: red;', 'class' => 'b', 'id' => 'el', 'data-x' => '1'],
+            $withStyle->getAttributes()
+        );
+
+        // Neither class nor style in defaults: preserves bag's relative style-before-class order.
+        $styleFirst = new ComponentAttributeBag(['id' => 'el', 'style' => 'color: blue', 'class' => 'c', 'data-x' => '1']);
+        $mergedBothExtra = $styleFirst->merge(['type' => 'submit']);
+        $this->assertSame(
+            ['type' => 'submit', 'style' => 'color: blue;', 'class' => 'c', 'id' => 'el', 'data-x' => '1'],
+            $mergedBothExtra->getAttributes()
+        );
+
+        // Empty string style produces single semicolon.
+        $this->assertSame(['style' => ';'], (new ComponentAttributeBag)->style('')->getAttributes());
+    }
+
+    public function testWhereStartsWithEmptyNeedleAndSubclassFilterHook()
+    {
+        $bag = new ComponentAttributeBag(['data-a' => '1', 'id' => '2']);
+        $this->assertSame([], $bag->whereStartsWith('')->getAttributes());
+        $this->assertSame(['data-a' => '1', 'id' => '2'], $bag->whereDoesntStartWith('')->getAttributes());
+
+        $customBag = new class(['data-a' => '1', 'id' => '2']) extends ComponentAttributeBag
+        {
+            public int $filterCalls = 0;
+
+            public function filter($callback)
+            {
+                $this->filterCalls++;
+
+                return parent::filter($callback);
+            }
+        };
+
+        $this->assertSame(['data-a' => '1'], $customBag->whereStartsWith('data-')->getAttributes());
+        $this->assertSame(['id' => '2'], $customBag->whereDoesntStartWith('data-')->getAttributes());
+        $this->assertSame(2, $customBag->filterCalls);
+    }
+
+    public function testExceptSupportsFlatAndDotNotationKeys()
+    {
+        $bag = new ComponentAttributeBag([
+            'id' => '1',
+            'nested' => ['keep' => 'yes', 'drop' => 'no'],
+            'other' => 'ok',
+        ]);
+
+        $this->assertSame(
+            ['nested' => ['keep' => 'yes'], 'other' => 'ok'],
+            $bag->except(['id', 'nested.drop'])->getAttributes()
+        );
+    }
+
+    public function testAppendableDefaultsObserveEscapedSiblingsAndOriginalResolutionOrder()
+    {
+        $bag = new class(['data-x' => 'orig']) extends ComponentAttributeBag
+        {
+            public $calls = [];
+
+            protected function resolveAppendableAttributeDefault($attributeDefaults, $key, $escape)
+            {
+                $this->calls[] = $attributeDefaults['title'];
+
+                return count($this->calls);
+            }
+        };
+
+        $merged = $bag->merge(['data-x' => $bag->prepends('pre'), 'title' => '<']);
+        $this->assertSame(['&lt;', '&lt;'], $bag->calls);
+        $this->assertSame('1 orig', $merged->get('data-x'));
+    }
+
+    public function testSubclassEscapingAndPrependsHooksAreRespectedInMerge()
+    {
+        $bag = new class(['data-x' => 'orig']) extends ComponentAttributeBag
+        {
+            protected function shouldEscapeAttributeValue($escape, $value)
+            {
+                return false;
+            }
+
+            protected function resolveAppendableAttributeDefault($attributeDefaults, $key, $escape)
+            {
+                return 'custom:'.$attributeDefaults[$key]->value;
+            }
+        };
+
+        $merged = $bag->merge([
+            'title' => '<b>raw</b>',
+            'data-x' => $bag->prepends('pre'),
+        ]);
+
+        $this->assertSame('<b>raw</b>', $merged->get('title'));
+        $this->assertSame('custom:pre orig', $merged->get('data-x'));
+    }
 }
