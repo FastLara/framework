@@ -91,16 +91,17 @@ trait ConditionallyLoadsAttributes
     {
         $result = null;
         $numericKeys = true;
-        $removedKeys = [];
-        $mergedAssociative = false;
         $index = -1;
+
+        // Merge precedence and numeric reindexing depend on the filtered prefix and tail.
+        foreach ($data as $key => $value) {
+            if ($value instanceof MergeValue && is_numeric($key)) {
+                return $this->filterLegacy($data);
+            }
+        }
 
         foreach ($data as $key => $value) {
             $index++;
-
-            if ($mergedAssociative && array_key_exists($key, $result)) {
-                continue;
-            }
 
             if (is_scalar($value) || $value === null) {
                 $numericKeys = $numericKeys && is_numeric($key);
@@ -126,37 +127,6 @@ trait ConditionallyLoadsAttributes
                 continue;
             }
 
-            if (is_numeric($key) && $value instanceof MergeValue) {
-                if ($index === 0 && count($data) >= 8 && array_is_list($data) &&
-                    ! property_exists($this, 'preserveKeys') &&
-                    ($merged = $this->mergePlainResourceList($data)) !== null) {
-                    return $merged;
-                }
-
-                if (is_array($value->data) && ! array_is_list($value->data)) {
-                    $result ??= array_slice($data, 0, $index, true);
-                    $mergedAssociative = true;
-
-                    foreach ($this->filterStandard($value->data) as $mergeKey => $mergeValue) {
-                        if (! array_key_exists($mergeKey, $result) && ! isset($removedKeys[$mergeKey])) {
-                            $result[$mergeKey] = $mergeValue;
-                            $numericKeys = $numericKeys && is_numeric($mergeKey);
-                        }
-                    }
-
-                    continue;
-                }
-
-                if ($mergedAssociative) {
-                    return $this->filterLegacy($data);
-                }
-
-                return $this->mergeData(
-                    $data, $index, $this->filterStandard($value->data),
-                    array_is_list($value->data)
-                );
-            }
-
             if ($value instanceof self) {
                 if (is_null($value->resource)) {
                     $result ??= array_slice($data, 0, $index, true);
@@ -168,7 +138,6 @@ trait ConditionallyLoadsAttributes
 
                 if ($value->resource instanceof PotentiallyMissing && $value->isMissing()) {
                     $result ??= array_slice($data, 0, $index, true);
-                    $removedKeys[$key] = true;
 
                     continue;
                 }
@@ -184,7 +153,6 @@ trait ConditionallyLoadsAttributes
 
             if ($value instanceof PotentiallyMissing && $value->isMissing()) {
                 $result ??= array_slice($data, 0, $index, true);
-                $removedKeys[$key] = true;
 
                 continue;
             }

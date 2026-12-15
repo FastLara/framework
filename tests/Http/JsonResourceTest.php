@@ -14,6 +14,16 @@ use PHPUnit\Framework\TestCase;
 
 class JsonResourceTest extends TestCase
 {
+    public function testListMergeKeepsFilteredNestedAttributes()
+    {
+        $resource = new JsonResource([
+            'nested' => ['omit' => new MissingValue, 'id' => 1],
+            new MergeValue([2]),
+        ]);
+
+        $this->assertSame(['nested' => ['id' => 1], 0 => 2], $resource->resolve(Request::create('/')));
+    }
+
     public function testPlainMergeBlocksPreserveOrderAndReferencedValues()
     {
         $data = [];
@@ -58,7 +68,8 @@ class JsonResourceTest extends TestCase
 
     public function testJsonResourceNullAttributes()
     {
-        $model = new class extends Model {
+        $model = new class extends Model
+        {
         };
 
         $model->setAttribute('relation_sum_column', null);
