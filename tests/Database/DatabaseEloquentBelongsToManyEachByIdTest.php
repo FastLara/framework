@@ -5,6 +5,7 @@ namespace Illuminate\Tests\Database;
 use Illuminate\Database\Capsule\Manager as DB;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use PHPUnit\Framework\TestCase;
+use WeakReference;
 
 class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
 {
@@ -59,6 +60,47 @@ class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
         $this->assertNotNull($user->articles()->withPivot('id', 'id')->first()->pivot->id);
         $this->assertArrayNotHasKey('id', $user->articles()->first()->pivot->getAttributes());
         $this->assertNull((new BelongsToManyEachByIdTestTestUser(['id' => 99]))->articles()->first());
+    }
+
+    public function testRelationBatchesLoadOnlyMissingSiblingsFromTheSameQueryOnFirstAccess()
+    {
+        $this->seedData();
+        $class = BelongsToManyEachByIdTestTestUser::class;
+        $class::create(['id' => 2, 'email' => 'second@example.com']);
+        $class::create(['id' => 3, 'email' => 'third@example.com']);
+        $plain = $class::all();
+        $plain[0]->articles;
+        $this->assertFalse($plain[1]->relationLoaded('articles'));
+
+        $connection = new \Illuminate\Database\SQLiteConnection($this->connection()->getPdo(), config: [
+            'relation_batches' => [$class => ['articles']],
+        ]);
+        $resolver = Eloquent::getConnectionResolver();
+        Eloquent::setConnectionResolver(new \Illuminate\Database\ConnectionResolver(['default' => $connection]));
+        Eloquent::getConnectionResolver()->setDefaultConnection('default');
+
+        try {
+            $users = $class::orderBy('id')->get();
+            $other = $class::all();
+            $users[2]->setRelation('articles', null);
+            $connection->enableQueryLog();
+
+            $this->assertFalse($users[0]->relationLoaded('articles'));
+            $this->assertCount(3, $users[0]->articles);
+            $this->assertTrue($users[1]->relationLoaded('articles'));
+            $this->assertCount(0, $users[1]->articles);
+            $this->assertNull($users[2]->articles);
+            $this->assertFalse($other[0]->relationLoaded('articles'));
+            $this->assertCount(1, $connection->getQueryLog());
+
+            $first = $other[0];
+            $sibling = WeakReference::create($other[1]);
+            unset($other);
+            $this->assertNull($sibling->get());
+            $this->assertCount(3, $first->articles);
+        } finally {
+            Eloquent::setConnectionResolver($resolver);
+        }
     }
 
     public function testBelongsToEachById()

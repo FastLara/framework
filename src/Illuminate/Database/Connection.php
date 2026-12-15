@@ -2046,6 +2046,18 @@ class Connection implements ConnectionInterface
     }
 
     /**
+     * Explicitly opted-in first-level relations, grouped by model class.
+     *
+     * @internal
+     */
+    public function relationBatchFor(string $model): array
+    {
+        $relations = $this->config['relation_batches'][$model] ?? [];
+
+        return is_array($relations) ? $relations : [];
+    }
+
+    /**
      * Get the basic connection information as an array for debugging.
      *
      * @return array

@@ -10,6 +10,7 @@ use Illuminate\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Concerns\BuildsQueries;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Concerns\LoadsJoinedRelations;
 use Illuminate\Database\Eloquent\Concerns\QueriesRelationships;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -951,9 +952,17 @@ class Builder implements BuilderContract
                     array_first($builder->eagerLoad), $joinedRelation);
         }
 
-        return $this->applyAfterQueryCallbacks(
-            $builder->getModel()->newCollection($models)
-        );
+        $collection = $builder->getModel()->newCollection($models);
+
+        if (static::class === self::class && is_array($models) && count($models) > 1 &&
+            $collection::class === Collection::class && ! Model::isAutomaticallyEagerLoadingRelationships() &&
+            $builder->query::class === QueryBuilder::class &&
+            ($connection = $builder->query->getConnection()) instanceof Connection &&
+            ($relations = $connection->relationBatchFor($builder->model::class))) {
+            RelationBatch::register($models, $relations, $connection);
+        }
+
+        return $this->applyAfterQueryCallbacks($collection);
     }
 
     /**

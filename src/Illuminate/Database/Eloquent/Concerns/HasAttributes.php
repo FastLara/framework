@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\InvalidCastException;
 use Illuminate\Database\Eloquent\JsonEncodingException;
 use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\RelationBatch;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Database\MariaDbConnection;
@@ -1425,6 +1426,8 @@ trait HasAttributes
 
         if ($this->preventsLazyLoading) {
             $this->handleLazyLoadingViolation($key);
+        } elseif ($this instanceof Model && RelationBatch::load($this, $key)) {
+            return $this->relations[$key];
         }
 
         // If the "attribute" exists as a method on the model, we will just assume
