@@ -331,7 +331,6 @@ class Grammar extends BaseGrammar
     /**
      * Compile a "lateral join" clause.
      *
-     *
      * @throws \RuntimeException
      */
     public function compileJoinLateral(JoinLateralClause $join, string $expression): string
