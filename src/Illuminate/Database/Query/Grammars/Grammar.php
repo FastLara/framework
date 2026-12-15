@@ -118,8 +118,6 @@ class Grammar extends BaseGrammar
         if ($query::class !== Builder::class ||
             ! in_array($this::class, [MySqlGrammar::class, MariaDbGrammar::class, SQLiteGrammar::class, PostgresGrammar::class], true) ||
             ! in_array($this->connection::class, [MySqlConnection::class, MariaDbConnection::class, SQLiteConnection::class, PostgresConnection::class], true) ||
-            ($query->columns !== null && $query->columns !== ['*'] &&
-                array_any($query->columns, static fn ($column) => ! is_string($column))) ||
             ! is_string($query->from) || $query->distinct ||
             ($query->aggregate !== null && $query->aggregate !== ['function' => 'count', 'columns' => ['*']]) ||
             $query->indexHint !== null || $query->joins !== null || $query->groups !== null ||
@@ -130,44 +128,91 @@ class Grammar extends BaseGrammar
 
         if ($query->aggregate !== null) {
             $sql = $this->compileAggregate($query, $query->aggregate);
+        } elseif ($query->columns === null || $query->columns === ['*']) {
+            $sql = 'select *';
         } else {
-            $sql = 'select '.($query->columns === null || $query->columns === ['*']
-                ? '*' : $this->columnize($query->columns));
+            $wrappedColumns = [];
+
+            foreach ($query->columns as $column) {
+                if (! is_string($column)) {
+                    return null;
+                }
+
+                $wrappedColumns[] = $this->wrap($column);
+            }
+
+            $sql = 'select '.implode(', ', $wrappedColumns);
         }
 
         $sql .= ' from '.$this->wrapTable($query->from);
 
         if ($query->wheres) {
             $clauses = [];
+            $isPostgres = $this::class === PostgresGrammar::class;
 
             foreach ($query->wheres as $where) {
+                $type = $where['type'];
+                $valuesCount = null;
+
                 if (($where['boolean'] ?? null) !== 'and' || ! is_string($where['column'] ?? null) ||
-                    ! in_array($where['type'], ['Basic', 'Null', 'NotNull', 'In', 'NotIn', 'InRaw', 'NotInRaw'], true)) {
+                    ! in_array($type, ['Basic', 'Null', 'NotNull', 'In', 'NotIn', 'InRaw', 'NotInRaw'], true)) {
                     return null;
                 }
 
                 // Raw expressions can inspect the builder's temporary columns
                 // during compilation, so leave them to the general compiler.
-                if (($where['value'] ?? null) instanceof Expression ||
-                    (isset($where['values']) && (count($where['values']) > 64 ||
-                        array_any($where['values'], static fn ($value) => $value instanceof Expression)))) {
+                if (($where['value'] ?? null) instanceof Expression) {
                     return null;
                 }
 
-                $clauses[] = $this->{"where{$where['type']}"}($query, $where);
+                if (isset($where['values'])) {
+                    $valuesCount = count($where['values']);
+
+                    if ($valuesCount > 64) {
+                        return null;
+                    }
+
+                    foreach ($where['values'] as $value) {
+                        if ($value instanceof Expression) {
+                            return null;
+                        }
+                    }
+                }
+
+                if ($type === 'Basic' && (! $isPostgres || stripos($where['operator'], 'like') === false)) {
+                    $operator = str_contains($where['operator'], '?')
+                        ? str_replace('?', '??', $where['operator'])
+                        : $where['operator'];
+
+                    $clauses[] = $this->wrap($where['column']).' '.$operator.' ?';
+                } elseif ($type === 'Null' && ! str_contains($where['column'], '->')) {
+                    $clauses[] = $this->wrap($where['column']).' is null';
+                } elseif ($type === 'NotNull' && ! str_contains($where['column'], '->')) {
+                    $clauses[] = $this->wrap($where['column']).' is not null';
+                } elseif ($type === 'In' && isset($valuesCount) && $valuesCount > 0) {
+                    $clauses[] = $this->wrap($where['column']).' in ('.($valuesCount === 1 ? '?' : str_repeat('?, ', $valuesCount - 1).'?').')';
+                } elseif ($type === 'NotIn' && isset($valuesCount) && $valuesCount > 0) {
+                    $clauses[] = $this->wrap($where['column']).' not in ('.($valuesCount === 1 ? '?' : str_repeat('?, ', $valuesCount - 1).'?').')';
+                } else {
+                    $clauses[] = $this->{"where{$type}"}($query, $where);
+                }
             }
 
             $sql .= ' where '.implode(' and ', $clauses);
         }
 
         if ($query->orders) {
+            $orderClauses = [];
+
             foreach ($query->orders as $order) {
                 if (isset($order['sql']) || isset($order['type']) || ! is_string($order['column'] ?? null)) {
                     return null;
                 }
+
+                $orderClauses[] = $this->wrap($order['column']).' '.$order['direction'];
             }
 
-            $sql .= ' '.$this->compileOrders($query, $query->orders);
+            $sql .= ' order by '.implode(', ', $orderClauses);
         }
 
         if ($query->limit !== null) {

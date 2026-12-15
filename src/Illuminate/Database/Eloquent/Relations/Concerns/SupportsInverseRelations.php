@@ -4,6 +4,7 @@ namespace Illuminate\Database\Eloquent\Relations\Concerns;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\RelationNotFoundException;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -87,6 +88,10 @@ trait SupportsInverseRelations
      */
     protected function applyInverseRelationToCollection($models, ?Model $parent = null)
     {
+        if (static::class === HasMany::class && ! $this->getInverseRelationship()) {
+            return $models;
+        }
+
         $parent ??= $this->getParent();
 
         foreach ($models as $model) {
