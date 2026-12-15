@@ -41,6 +41,7 @@ use WeakMap;
 
 use function count;
 use function gettype;
+use function in_array;
 use function is_null;
 use function is_string;
 use function Orchestra\Testbench\php_version_compare;
@@ -2889,10 +2890,12 @@ class SupportCollectionTest extends TestCase
     #[DataProvider('collectionClassProvider')]
     public function testImplodeModels($collection)
     {
-        $model = new class extends Model {
+        $model = new class extends Model
+        {
         };
         $model->setAttribute('email', 'foo');
-        $modelTwo = new class extends Model {
+        $modelTwo = new class extends Model
+        {
         };
         $modelTwo->setAttribute('email', 'bar');
         $data = new $collection([$model, $modelTwo]);

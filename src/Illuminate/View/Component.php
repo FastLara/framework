@@ -13,9 +13,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 use function call_user_func;
+use function count;
 use function in_array;
 use function is_null;
-use function sprintf;
 
 abstract class Component
 {

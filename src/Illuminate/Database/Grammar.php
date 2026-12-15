@@ -13,6 +13,8 @@ use RuntimeException;
 
 use function count;
 use function is_array;
+use function is_string;
+use function strlen;
 
 abstract class Grammar
 {

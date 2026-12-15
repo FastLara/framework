@@ -28,9 +28,11 @@ use function count;
 use function func_get_args;
 use function func_num_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
 use function is_array;
 use function is_null;
 use function is_string;
+use function strlen;
 
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model

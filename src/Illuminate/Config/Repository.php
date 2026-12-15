@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Traits\Macroable;
 use InvalidArgumentException;
 
+use function array_key_exists;
 use function gettype;
 use function is_array;
 use function is_bool;

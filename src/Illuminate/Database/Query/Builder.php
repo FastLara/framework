@@ -44,6 +44,7 @@ use UnitEnum;
 use function array_key_exists;
 use function array_slice;
 use function count;
+use function dirname;
 use function func_get_args;
 use function func_num_args;
 use function Illuminate\Support\enum_value;
@@ -54,6 +55,7 @@ use function is_float;
 use function is_int;
 use function is_null;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function sprintf;
 

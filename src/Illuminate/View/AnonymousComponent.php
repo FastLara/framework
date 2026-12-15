@@ -2,6 +2,9 @@
 
 namespace Illuminate\View;
 
+use function array_key_exists;
+use function call_user_func;
+
 class AnonymousComponent extends Component
 {
     /**

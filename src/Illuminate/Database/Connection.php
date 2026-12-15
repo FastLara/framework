@@ -29,7 +29,9 @@ use RuntimeException;
 
 use function call_user_func;
 use function count;
+use function extension_loaded;
 use function Illuminate\Support\enum_value;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function is_callable;

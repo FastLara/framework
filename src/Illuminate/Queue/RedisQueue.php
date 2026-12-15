@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 
 use function defined;
 use function Illuminate\Support\enum_value;
+use function in_array;
 use function is_array;
 use function is_null;
 use function is_object;

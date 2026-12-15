@@ -46,6 +46,7 @@ use ReflectionClass;
 use Throwable;
 
 use function call_user_func;
+use function count;
 use function func_get_args;
 use function Illuminate\Support\enum_value;
 use function in_array;

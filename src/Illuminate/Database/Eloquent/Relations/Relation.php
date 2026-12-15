@@ -15,7 +15,9 @@ use Illuminate\Support\Traits\Macroable;
 
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_null;
+use function is_string;
 
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model

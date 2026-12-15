@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 use function array_key_exists;
+use function is_array;
+use function is_int;
 
 class ResourceResponse implements Responsable
 {

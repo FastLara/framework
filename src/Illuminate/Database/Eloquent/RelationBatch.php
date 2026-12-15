@@ -6,6 +6,9 @@ use Illuminate\Database\Connection;
 use WeakMap;
 use WeakReference;
 
+use function count;
+use function is_string;
+
 /**
  * Opt-in, first-access eager loading for explicitly configured relations.
  * Both indexes are weak so a retained model cannot keep its siblings alive.

@@ -27,6 +27,7 @@ use function array_key_exists;
 use function array_slice;
 use function call_user_func;
 use function count;
+use function dirname;
 use function func_get_args;
 use function in_array;
 use function is_array;
@@ -34,6 +35,7 @@ use function is_callable;
 use function is_int;
 use function is_null;
 use function is_string;
+use function strlen;
 
 class Container implements ArrayAccess, ContainerContract
 {

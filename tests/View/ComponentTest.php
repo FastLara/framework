@@ -23,6 +23,8 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
+use function func_num_args;
+
 class ComponentTest extends TestCase
 {
     use VerifiesDoubles;

@@ -47,14 +47,17 @@ use ReflectionNamedType;
 use Stringable;
 
 use function array_key_exists;
+use function array_slice;
 use function call_user_func;
 use function count;
 use function func_get_args;
 use function Illuminate\Support\enum_value;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_null;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function sprintf;
 

@@ -9,6 +9,8 @@ use Illuminate\Tests\Support\Concerns\TestsInteractsWithDataContract;
 use Illuminate\View\ComponentAttributeBag;
 use PHPUnit\Framework\TestCase;
 
+use function count;
+
 class ViewComponentAttributeBagTest extends TestCase
 {
     use TestsInteractsWithDataContract;

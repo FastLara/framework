@@ -35,12 +35,15 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 use function array_key_exists;
 use function call_user_func;
+use function count;
+use function dirname;
 use function func_get_args;
 use function in_array;
 use function is_array;
 use function is_object;
 use function is_string;
 use function spl_object_id;
+use function strlen;
 
 /**
  * @mixin \Illuminate\Routing\RouteRegistrar

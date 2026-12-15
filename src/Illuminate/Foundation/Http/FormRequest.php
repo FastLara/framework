@@ -21,7 +21,9 @@ use Illuminate\Validation\ValidatesWhenResolvedTrait;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_key_exists;
 use function is_array;
+use function is_string;
 
 class FormRequest extends Request implements ValidatesWhenResolved
 {

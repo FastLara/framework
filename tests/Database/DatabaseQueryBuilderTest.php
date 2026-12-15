@@ -52,6 +52,7 @@ use RuntimeException;
 use stdClass;
 
 use function count;
+use function is_int;
 
 include_once 'Fixtures/Enums/Enums.php';
 

@@ -6,6 +6,8 @@ use BackedEnum;
 use Illuminate\Contracts\Support\DeferringDisplayableValue;
 use Illuminate\Contracts\Support\Htmlable;
 
+use function is_object;
+
 class EncodedHtmlString extends HtmlString
 {
     /**

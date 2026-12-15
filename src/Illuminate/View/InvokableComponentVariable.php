@@ -10,8 +10,6 @@ use IteratorAggregate;
 use Stringable;
 use Traversable;
 
-use function call_user_func;
-
 /**
  * @template-covariant TValue = mixed
  *

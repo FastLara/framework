@@ -18,6 +18,7 @@ use ReflectionFunction;
 use UnitEnum;
 use WeakMap;
 
+use function array_key_exists;
 use function array_slice;
 use function call_user_func;
 use function count;

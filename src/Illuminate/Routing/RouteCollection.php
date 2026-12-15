@@ -11,7 +11,11 @@ use Illuminate\Routing\Matching\UriValidator;
 use Symfony\Component\Routing\CompiledRoute;
 
 use function array_key_exists;
+use function array_slice;
+use function count;
+use function is_array;
 use function is_null;
+use function strlen;
 
 class RouteCollection extends AbstractRouteCollection
 {

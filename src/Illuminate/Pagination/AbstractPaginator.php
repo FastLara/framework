@@ -16,7 +16,9 @@ use Traversable;
 use function call_user_func;
 use function count;
 use function is_array;
+use function is_int;
 use function is_null;
+use function is_string;
 
 /**
  * @template TKey of array-key

@@ -9,8 +9,11 @@ use Illuminate\Database\Eloquent\Relations\Concerns\ComparesRelatedModels;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Illuminate\Database\Eloquent\Relations\Concerns\SupportsDefaultModels;
 
+use function count;
 use function Illuminate\Support\enum_value;
 use function in_array;
+use function is_array;
+use function is_int;
 use function is_null;
 
 /**

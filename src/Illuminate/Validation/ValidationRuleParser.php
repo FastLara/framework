@@ -18,11 +18,14 @@ use Illuminate\Validation\Rules\Numeric;
 use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\Rules\Unique;
 
+use function array_key_exists;
 use function array_slice;
+use function count;
 use function in_array;
 use function is_array;
 use function is_object;
 use function is_string;
+use function strlen;
 
 class ValidationRuleParser
 {

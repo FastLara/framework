@@ -24,12 +24,15 @@ use stdClass;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 use function array_key_exists;
+use function count;
 use function get_class;
 use function gettype;
 use function in_array;
 use function is_array;
 use function is_callable;
+use function is_int;
 use function is_null;
+use function is_object;
 use function is_string;
 use function sprintf;
 

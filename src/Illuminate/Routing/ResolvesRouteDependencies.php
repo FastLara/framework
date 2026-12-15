@@ -12,6 +12,8 @@ use ReflectionParameter;
 use stdClass;
 
 use function is_null;
+use function is_object;
+use function is_string;
 
 trait ResolvesRouteDependencies
 {

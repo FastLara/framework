@@ -31,6 +31,7 @@ use ReflectionException;
 use Symfony\Component\Routing\Route as SymfonyRoute;
 
 use function array_key_exists;
+use function count;
 use function func_get_args;
 use function Illuminate\Support\enum_value;
 use function in_array;

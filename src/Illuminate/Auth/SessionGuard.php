@@ -27,6 +27,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function count;
 use function is_null;
 use function is_string;
 

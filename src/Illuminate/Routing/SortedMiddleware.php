@@ -8,7 +8,9 @@ use ReflectionClass;
 use ReflectionFunction;
 use ReflectionReference;
 
-use function is_null;
+use function array_key_exists;
+use function count;
+use function dirname;
 use function is_string;
 
 class SortedMiddleware extends Collection
