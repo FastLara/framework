@@ -104,6 +104,7 @@ abstract class Compiler
      */
     public function getCompiledPath($path)
     {
+        $pathKey = (string) $path;
         $cacheKey = $this->cachePath."\0".$this->basePath."\0".$this->compiledExtension;
 
         if ($this->compiledPathCacheKey !== $cacheKey) {
@@ -111,8 +112,8 @@ abstract class Compiler
             $this->compiledPathCacheKey = $cacheKey;
         }
 
-        if (isset($this->compiledPathCache[$path])) {
-            return $this->compiledPathCache[$path];
+        if (isset($this->compiledPathCache[$pathKey])) {
+            return $this->compiledPathCache[$pathKey];
         }
 
         $compiled = $this->cachePath.'/'.hash('xxh128', 'v2'.Str::after($path, $this->basePath)).'.'.$this->compiledExtension;
@@ -121,7 +122,7 @@ abstract class Compiler
             $this->compiledPathCache = [];
         }
 
-        return $this->compiledPathCache[$path] = $compiled;
+        return $this->compiledPathCache[$pathKey] = $compiled;
     }
 
     /**

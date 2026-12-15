@@ -152,7 +152,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
                 $dotted = [];
 
                 foreach ($keys as $key) {
-                    if (array_key_exists($key, $values)) {
+                    if ((is_string($key) || is_int($key)) && array_key_exists($key, $values)) {
                         unset($values[$key]);
                     } elseif (is_string($key) && str_contains($key, '.')) {
                         $dotted[] = $key;
