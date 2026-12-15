@@ -195,9 +195,9 @@ class BelongsTo extends Relation
         // key of the relationship, then we can easily match the children back onto
         // the parents using that dictionary and the primary key of the children.
         $dictionary = [];
-        $resultItems = $results->all();
+        $resultItems = $results::class === EloquentCollection::class ? $results->all() : $results;
         $isStockBelongsTo = $this::class === self::class;
-        $directRelatedKeys = $isStockBelongsTo
+        $directRelatedKeys = $isStockBelongsTo && is_array($resultItems)
             ? Model::extractDirectAttributeValues($resultItems, $this->ownerKey)
             : null;
 
@@ -205,9 +205,7 @@ class BelongsTo extends Relation
             $rawKey = $directRelatedKeys !== null
                 ? $directRelatedKeys[$index]
                 : $this->getRelatedKeyFrom($result);
-            $attribute = is_int($rawKey) || is_string($rawKey) || $rawKey === null
-                ? $rawKey
-                : $this->getDictionaryKey($rawKey);
+            $attribute = $this->getDictionaryKey($rawKey);
 
             if ($attribute !== null) {
                 $dictionary[$attribute] = $result;
@@ -225,9 +223,7 @@ class BelongsTo extends Relation
             $rawKey = $directForeignKeys !== null
                 ? $directForeignKeys[$index]
                 : $this->getForeignKeyFrom($model);
-            $attribute = is_int($rawKey) || is_string($rawKey) || $rawKey === null
-                ? $rawKey
-                : $this->getDictionaryKey($rawKey);
+            $attribute = $this->getDictionaryKey($rawKey);
 
             if ($attribute !== null && isset($dictionary[$attribute])) {
                 $model->setRelation($relation, $dictionary[$attribute]);

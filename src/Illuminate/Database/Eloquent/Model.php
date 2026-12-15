@@ -1196,7 +1196,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $resolvedKey = $key ?? $first->primaryKey;
 
-        if (! is_string($resolvedKey) || $resolvedKey === '' || is_numeric($resolvedKey)) {
+        if (! is_string($resolvedKey) || $resolvedKey === '' || is_numeric($resolvedKey) ||
+            property_exists($class, $resolvedKey)) {
             return null;
         }
 
@@ -1255,6 +1256,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         foreach ($models as $index => $model) {
             if (! $model instanceof self ||
                 $model::class !== $class ||
+                property_exists($model, $resolvedKey) ||
                 $model->casts !== $expectedCasts ||
                 $model->incrementing !== $expectedIncrementing ||
                 $model->primaryKey !== $expectedPrimaryKey ||

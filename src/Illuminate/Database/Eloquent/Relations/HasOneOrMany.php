@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Illuminate\Database\Eloquent\Relations\Concerns\SupportsInverseRelations;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Arr;
 
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
@@ -149,7 +148,9 @@ abstract class HasOneOrMany extends Relation
     protected function matchOneOrMany(array $models, EloquentCollection $results, $relation, $type)
     {
         $dictionary = $this->buildDictionary($results);
-        $directLocalKeys = Model::extractDirectAttributeValues($models, $this->localKey);
+        $directLocalKeys = in_array(static::class, [HasOne::class, HasMany::class], true)
+            ? Model::extractDirectAttributeValues($models, $this->localKey)
+            : null;
 
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
@@ -158,9 +159,7 @@ abstract class HasOneOrMany extends Relation
             $rawKey = $directLocalKeys !== null
                 ? $directLocalKeys[$index]
                 : $model->getAttribute($this->localKey);
-            $key = is_int($rawKey) || is_string($rawKey) || $rawKey === null
-                ? $rawKey
-                : $this->getDictionaryKey($rawKey);
+            $key = $this->getDictionaryKey($rawKey);
 
             if ($key !== null && isset($dictionary[$key])) {
                 $related = $this->getRelationValue($dictionary, $key, $type);
@@ -205,15 +204,16 @@ abstract class HasOneOrMany extends Relation
 
         $items = $results->all();
         $isAssociative = $items !== [] && ! array_is_list($items);
-        $directForeignValues = Model::extractDirectAttributeValues($items, $foreign);
+        $stockCollection = $results::class === EloquentCollection::class;
+        $directForeignValues = $stockCollection && in_array(static::class, [HasOne::class, HasMany::class], true)
+            ? Model::extractDirectAttributeValues($items, $foreign)
+            : null;
 
-        foreach ($items as $key => $item) {
+        foreach ($stockCollection ? $items : $results as $key => $item) {
             $rawKey = $directForeignValues !== null
                 ? $directForeignValues[$key]
                 : $item->{$foreign};
-            $pairKey = is_int($rawKey) || is_string($rawKey) || $rawKey === null
-                ? $rawKey
-                : $this->getDictionaryKey($rawKey);
+            $pairKey = $this->getDictionaryKey($rawKey);
 
             if ($pairKey === null) {
                 continue;

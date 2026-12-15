@@ -15,6 +15,34 @@ use PHPUnit\Framework\TestCase;
 
 class DatabaseEloquentHasManyTest extends TestCase
 {
+    public function testCustomDictionaryKeysAreUsedForScalarAttributes()
+    {
+        $parent = new EloquentDirectKeyModelStub;
+        $parent->setRawAttributes(['id' => 1, 'code' => 'ABC']);
+        $child = new EloquentDirectKeyModelStub;
+        $child->setRawAttributes(['parent_code' => 'abc']);
+        $query = $this->getRelationWithRealQuery()->getQuery();
+        $relation = new class($query, $parent, 'parent_code', 'code') extends HasMany
+        {
+            protected function getDictionaryKey($attribute)
+            {
+                return strtolower($attribute);
+            }
+        };
+
+        $relation->match([$parent], new Collection([$child]), 'children');
+
+        $this->assertSame([$child], $parent->getRelation('children')->all());
+    }
+
+    public function testDirectKeysDoNotShadowDeclaredModelProperties()
+    {
+        $model = new EloquentHasManyModelStub;
+        $model->setRawAttributes(['foreign_key' => 'different']);
+
+        $this->assertNull(Model::extractDirectAttributeValues([$model], 'foreign_key'));
+    }
+
     public function testRelationIsProperlyInitialized()
     {
         $relation = $this->getRelationWithRealQuery();
