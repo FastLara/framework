@@ -2490,7 +2490,7 @@ trait ValidatesAttributes
                     }
 
                     $current = $current[$segment];
-                } elseif ($current instanceof ArrayAccess && $current->offsetExists($segment)) {
+                } elseif ($current instanceof ArrayAccess && Arr::exists($current, $segment)) {
                     $current = $current[$segment];
                 } else {
                     return false;

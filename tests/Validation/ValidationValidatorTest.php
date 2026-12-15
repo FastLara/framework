@@ -47,6 +47,15 @@ class ValidationValidatorTest extends TestCase
 {
     use VerifiesDoubles;
 
+    public function testPresentDistinguishesNullFromMissingInsideCollection()
+    {
+        $validator = new Validator(new Translator(new ArrayLoader, 'en'), [
+            'profile' => collect(['name' => null]),
+        ], ['profile.name' => 'present', 'profile.email' => 'present']);
+
+        $this->assertSame(['profile.email'], $validator->errors()->keys());
+    }
+
     public function testParsedRuleCacheDoesNotFreezeParameterizedRules()
     {
         $rule = new class implements ParameterizedRule
@@ -1234,7 +1243,8 @@ class ValidationValidatorTest extends TestCase
 
         $v = new Validator($trans, ['name' => ''], ['name' => 'required']);
 
-        $exception = new class($v) extends ValidationException {
+        $exception = new class($v) extends ValidationException
+        {
         };
         $v->setException($exception);
 
