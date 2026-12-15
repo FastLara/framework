@@ -409,6 +409,27 @@ class FilesystemTest extends TestCase
         $this->assertSame('Howdy?', $files->getRequire(self::$tempDir.'/file.php'));
     }
 
+    public function testGetRequireAndRequireOnceIsolateScopeAndPreserveInternalVariables()
+    {
+        $path = self::$tempDir.'/scoped.php';
+        file_put_contents($path, '<?php return ["has_this" => isset($this), "greeting" => $greeting, "path" => $__path];');
+
+        $files = new Filesystem;
+        $result = $files->getRequire($path, ['greeting' => 'hello', '__path' => 'overwritten']);
+
+        $this->assertFalse($result['has_this']);
+        $this->assertSame('hello', $result['greeting']);
+        $this->assertSame($path, $result['path']);
+
+        $oncePath = self::$tempDir.'/scoped_once.php';
+        file_put_contents($oncePath, '<?php return ["has_this" => isset($this), "greeting" => $greeting, "path" => $__path];');
+
+        $onceResult = $files->requireOnce($oncePath, ['greeting' => 'once', '__path' => 'overwritten']);
+        $this->assertFalse($onceResult['has_this']);
+        $this->assertSame('once', $onceResult['greeting']);
+        $this->assertSame($oncePath, $onceResult['path']);
+    }
+
     public function testGetRequireThrowsExceptionNonExistingFile()
     {
         $this->expectExceptionObject(new FileNotFoundException('File does not exist at path '.self::$tempDir.'/unknown-file.txt.'));

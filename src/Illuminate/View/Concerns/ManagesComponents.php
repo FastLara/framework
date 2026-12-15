@@ -2,6 +2,7 @@
 
 namespace Illuminate\View\Concerns;
 
+use Closure;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Arr;
@@ -55,9 +56,11 @@ trait ManagesComponents
         if (ob_start()) {
             $this->componentStack[] = $view;
 
-            $this->componentData[$this->currentComponent()] = $data;
+            $index = $this->currentComponent();
 
-            $this->slots[$this->currentComponent()] = [];
+            $this->componentData[$index] = $data;
+
+            $this->slots[$index] = [];
         }
     }
 
@@ -84,13 +87,15 @@ trait ManagesComponents
     {
         $view = array_pop($this->componentStack);
 
-        $this->currentComponentData = array_merge(
-            $previousComponentData = $this->currentComponentData,
-            $data = $this->componentData()
-        );
+        $previousComponentData = $this->currentComponentData;
+        $data = $this->componentData();
+
+        $this->currentComponentData = array_merge($previousComponentData, $data);
 
         try {
-            $view = value($view, $data);
+            if ($view instanceof Closure) {
+                $view = $view($data);
+            }
 
             if ($view instanceof View) {
                 return $view->with($data)->render();
@@ -113,14 +118,24 @@ trait ManagesComponents
     {
         $defaultSlot = new ComponentSlot(trim(ob_get_clean()));
 
+        $index = count($this->componentStack);
+        $componentSlots = $this->slots[$index];
+
+        if ($componentSlots === []) {
+            return array_merge($this->componentData[$index], [
+                'slot' => $defaultSlot,
+                '__laravel_slots' => ['__default' => $defaultSlot],
+            ]);
+        }
+
         $slots = array_merge([
             '__default' => $defaultSlot,
-        ], $this->slots[count($this->componentStack)]);
+        ], $componentSlots);
 
         return array_merge(
-            $this->componentData[count($this->componentStack)],
+            $this->componentData[$index],
             ['slot' => $defaultSlot],
-            $this->slots[count($this->componentStack)],
+            $componentSlots,
             ['__laravel_slots' => $slots]
         );
     }
@@ -183,13 +198,13 @@ trait ManagesComponents
     {
         last($this->componentStack);
 
-        $currentSlot = array_pop(
-            $this->slotStack[$this->currentComponent()]
-        );
+        $index = $this->currentComponent();
+
+        $currentSlot = array_pop($this->slotStack[$index]);
 
         [$currentName, $currentAttributes] = $currentSlot;
 
-        $this->slots[$this->currentComponent()][$currentName] = new ComponentSlot(
+        $this->slots[$index][$currentName] = new ComponentSlot(
             trim(ob_get_clean()), $currentAttributes
         );
     }

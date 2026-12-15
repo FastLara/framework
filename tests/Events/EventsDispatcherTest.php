@@ -813,6 +813,30 @@ class EventsDispatcherTest extends TestCase
             Container::setInstance($originalContainer);
         }
     }
+
+    public function testHasWildcardListenersCachesMissesAndInvalidatesOnListenAndForget()
+    {
+        $d = new Dispatcher;
+        $d->listen('foo.*', fn () => 'foo');
+
+        $this->assertFalse($d->hasListeners('bar.baz'));
+        $this->assertFalse($d->hasWildcardListeners('bar.baz'));
+        $this->assertSame([], $d->getListeners('bar.baz'));
+
+        $d->listen('bar.*', fn ($event, $payload) => 'bar:'.$event);
+
+        $this->assertTrue($d->hasWildcardListeners('bar.baz'));
+        $this->assertTrue($d->hasListeners('bar.baz'));
+        $this->assertSame(['bar:bar.baz'], $d->dispatch('bar.baz'));
+
+        $d->listen('bar.baz', fn () => 'direct');
+        $this->assertSame(['direct', 'bar:bar.baz'], $d->dispatch('bar.baz'));
+
+        $d->forget('bar.*');
+        $this->assertFalse($d->hasWildcardListeners('bar.baz'));
+        $this->assertTrue($d->hasListeners('bar.baz'));
+        $this->assertSame(['direct'], $d->dispatch('bar.baz'));
+    }
 }
 
 class TestListenerLean

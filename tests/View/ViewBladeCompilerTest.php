@@ -338,6 +338,29 @@ class ViewBladeCompilerTest extends TestCase
         $this->assertEquals(['frontend.auth' => 'frontend.auth'], $compiler->getAnonymousComponentNamespaces());
     }
 
+    public function testCompiledPathCacheInvalidatesWhenConfigurationChanges()
+    {
+        $compiler = new class($this->getFiles(), __DIR__, '/base/a', true, 'php') extends BladeCompiler
+        {
+            public function setCacheConfig(string $cachePath, string $basePath, string $extension): void
+            {
+                $this->cachePath = $cachePath;
+                $this->basePath = $basePath;
+                $this->compiledExtension = $extension;
+            }
+        };
+
+        $first = $compiler->getCompiledPath('/base/a/views/home.blade.php');
+        $this->assertSame($first, $compiler->getCompiledPath('/base/a/views/home.blade.php'));
+        $this->assertStringEndsWith('.php', $first);
+
+        $compiler->setCacheConfig(__DIR__, '/base/b', 'phtml');
+        $second = $compiler->getCompiledPath('/base/a/views/home.blade.php');
+
+        $this->assertNotSame($first, $second);
+        $this->assertStringEndsWith('.phtml', $second);
+    }
+
     protected function getFiles()
     {
         return Double::for(Filesystem::class);

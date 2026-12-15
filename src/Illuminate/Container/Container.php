@@ -1146,6 +1146,11 @@ class Container implements ArrayAccess, ContainerContract
             return true;
         }
 
+        if ($this->beforeResolvingCallbacks === [] &&
+            $this->resolvingCallbacks === [] && $this->afterResolvingCallbacks === []) {
+            return false;
+        }
+
         static $metadata = [];
 
         $key = $this->resolutionCallbackRevision."\0".$abstract;

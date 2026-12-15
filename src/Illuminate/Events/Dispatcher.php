@@ -186,7 +186,7 @@ class Dispatcher implements DispatcherContract
     {
         return isset($this->listeners[$eventName]) ||
                isset($this->wildcards[$eventName]) ||
-               $this->hasWildcardListeners($eventName);
+               (($this->wildcards !== [] || $this::class !== self::class) && $this->hasWildcardListeners($eventName));
     }
 
     /**
@@ -231,7 +231,29 @@ class Dispatcher implements DispatcherContract
      */
     public function hasWildcardListeners($eventName)
     {
-        return array_any($this->wildcards, fn ($listeners, $key) => Str::is($key, $eventName));
+        if ($this->wildcards === []) {
+            return false;
+        }
+
+        if (isset($this->wildcardsCache[$eventName])) {
+            return $this->wildcardsCache[$eventName] !== [];
+        }
+
+        foreach ($this->wildcards as $key => $listeners) {
+            if (Str::is($key, $eventName)) {
+                return true;
+            }
+        }
+
+        if ($this::class === self::class) {
+            if (count($this->wildcardsCache) >= 1024) {
+                $this->wildcardsCache = [];
+            }
+
+            $this->wildcardsCache[$eventName] = [];
+        }
+
+        return false;
     }
 
     /**
@@ -527,10 +549,26 @@ class Dispatcher implements DispatcherContract
      */
     public function getListeners($eventName)
     {
-        $listeners = array_merge(
-            $this->prepareListeners($eventName),
-            $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName)
-        );
+        if ($this::class === self::class) {
+            if (! isset($this->listeners[$eventName])) {
+                $listeners = $this->wildcards === []
+                    ? []
+                    : ($this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName));
+            } elseif ($this->wildcards === []) {
+                $listeners = $this->prepareListeners($eventName);
+            } else {
+                $wildcards = $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName);
+
+                $listeners = $wildcards === []
+                    ? $this->prepareListeners($eventName)
+                    : array_merge($this->prepareListeners($eventName), $wildcards);
+            }
+        } else {
+            $listeners = array_merge(
+                $this->prepareListeners($eventName),
+                $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName)
+            );
+        }
 
         return class_exists($eventName, false)
             ? $this->addInterfaceListeners($eventName, $listeners)
