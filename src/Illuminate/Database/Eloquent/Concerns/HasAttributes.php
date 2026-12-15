@@ -1024,24 +1024,48 @@ trait HasAttributes
      */
     protected function addCastAttributesToArray(array $attributes, array $mutatedAttributes)
     {
+        $standard = null;
+
         foreach ($this->getCasts() as $key => $value) {
-            if (! array_key_exists($key, $attributes) ||
-                in_array($key, $mutatedAttributes)) {
+            if (! array_key_exists($key, $attributes)) {
                 continue;
             }
 
-            if (in_array($value, ['int', 'integer', 'bool', 'boolean'], true) &&
-                (is_scalar($attributes[$key]) || $attributes[$key] === null) &&
+            // Native values need no conversion, even when they came from a
+            // mutator. Recheck the live declaration after any earlier caster.
+            if (($attributes[$key] === null || is_scalar($attributes[$key])) &&
+                is_string($value) && is_string($key) && ! is_numeric($key) &&
                 (static::$castTypeCache[$value] ?? null) === $value &&
-                in_array($value, static::$primitiveCastTypes, true) &&
-                $this->usesStandardCastingMethods() &&
-                ($this->castsForAttribute($key)[$key] ?? null) === $value) {
-                if ($attributes[$key] !== null) {
-                    $attributes[$key] = $value === 'bool' || $value === 'boolean'
-                        ? (bool) $attributes[$key]
-                        : (int) $attributes[$key];
+                ($standard ??= $this->usesStandardCastingMethods()) &&
+                (($this->casts[$key] ?? null) === $value ||
+                    ($this->primaryKey === $key && $this->incrementing && $this->keyType === $value &&
+                        ! array_key_exists($key, $this->casts))) &&
+                in_array($value, static::$primitiveCastTypes, true)) {
+                $raw = $attributes[$key];
+
+                if ($raw === null || match ($value) {
+                    'bool', 'boolean' => is_bool($raw),
+                    'int', 'integer' => is_int($raw),
+                    'string' => is_string($raw),
+                    default => false,
+                }) {
+                    continue;
                 }
 
+                if (in_array($value, ['int', 'integer', 'bool', 'boolean', 'string'], true)) {
+                    if (! in_array($key, $mutatedAttributes)) {
+                        $attributes[$key] = match ($value) {
+                            'bool', 'boolean' => (bool) $raw,
+                            'string' => (string) $raw,
+                            default => (int) $raw,
+                        };
+                    }
+
+                    continue;
+                }
+            }
+
+            if (in_array($key, $mutatedAttributes)) {
                 continue;
             }
 
@@ -1074,7 +1098,7 @@ trait HasAttributes
             }
 
             if ($this->isEnumCastable($key) && (! ($attributes[$key] ?? null) instanceof Arrayable)) {
-                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->getCasts()[$key], $attributes[$key]) : null;
+                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->castsForAttribute($key)[$key], $attributes[$key]) : null;
             }
 
             if ($attributes[$key] instanceof Arrayable) {
@@ -1102,10 +1126,9 @@ trait HasAttributes
             return $standard[$class];
         }
 
-        $result = true;
+        $result = $this->usesPlainCastMap();
 
         foreach ([
-            'getCasts', 'getIncrementing', 'getKeyName', 'getKeyType',
             'getCastType', 'castAttribute', 'fromFloat', 'hasCast', 'isEncryptedCastable',
             'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
             'isClassSerializable', 'isClassCastable', 'isEnumCastable', 'parseCasterClass',
@@ -1828,7 +1851,7 @@ trait HasAttributes
             return;
         }
 
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         if ($value instanceof $castType) {
             return $value;
@@ -3573,17 +3596,18 @@ trait HasAttributes
     {
         $instance = is_object($class) ? $class : new $class;
 
-        return (new Collection((new ReflectionClass($instance))->getMethods()))->filter(function ($method) use ($instance) {
+        $mutators = [];
+
+        foreach ((new ReflectionClass($instance))->getMethods() as $method) {
             $returnType = $method->getReturnType();
 
             if ($returnType instanceof ReflectionNamedType &&
-                $returnType->getName() === Attribute::class) {
-                if (is_callable($method->invoke($instance)->get)) {
-                    return true;
-                }
+                $returnType->getName() === Attribute::class &&
+                is_callable($method->invoke($instance)->get)) {
+                $mutators[] = $method->name;
             }
+        }
 
-            return false;
-        })->map->name->values()->all();
+        return $mutators;
     }
 }

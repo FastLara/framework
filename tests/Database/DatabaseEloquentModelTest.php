@@ -333,6 +333,33 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame(['id' => '7', 'active' => 0, 'optional' => null, 'payload' => '[1]'], $model->toArray());
     }
 
+    public function testMixedCastsRecheckLiveTypesAndRespectMutatedValuesDuringSerialization()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+
+            protected $casts = [
+                'trigger' => EloquentModelChangingCast::class,
+                'active' => 'boolean',
+                'label' => 'string',
+                'payload' => 'array',
+                'amount' => 'integer',
+            ];
+
+            public function getAmountAttribute($value)
+            {
+                return '000'.$value;
+            }
+        };
+
+        $model->setRawAttributes(['active' => true, 'payload' => null, 'label' => 7, 'amount' => 2]);
+        $this->assertSame(['active' => true, 'payload' => null, 'label' => '7', 'amount' => '0002'], $model->toArray());
+
+        $model->setRawAttributes(['trigger' => 'change', 'active' => true, 'payload' => null]);
+        $this->assertSame(['trigger' => 'change', 'active' => 1, 'payload' => null], $model->toArray());
+    }
+
     public function testBooleanSerializationUsesTheCurrentCustomCastDefinition()
     {
         $model = new class extends Model
@@ -5584,6 +5611,21 @@ class EloquentModelScalarTestWithInitTrait extends Model
     use EloquentModelScalarInitTrait;
 
     public $timestamps = false;
+}
+
+class EloquentModelChangingCast implements CastsAttributes
+{
+    public function get($model, $key, $value, $attributes)
+    {
+        $model->mergeCasts(['active' => 'integer']);
+
+        return $value;
+    }
+
+    public function set($model, $key, $value, $attributes)
+    {
+        return $value;
+    }
 }
 
 class EloquentModelScalarCustomCast implements CastsAttributes
