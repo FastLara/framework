@@ -1,0 +1,28 @@
+name: FastLara version
+
+on:
+  pull_request:
+  push:
+    branches: ['release/next', '*.x']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Laravel replacements and release tag
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            php bin/fastlara-version.php --check "$GITHUB_REF_NAME"
+          else
+            php bin/fastlara-version.php --check
+            echo "Next tag: $(php bin/fastlara-version.php --next)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          composer validate --no-check-lock --no-check-all
