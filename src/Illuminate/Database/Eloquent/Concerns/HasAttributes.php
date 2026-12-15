@@ -1029,12 +1029,17 @@ trait HasAttributes
                 continue;
             }
 
-            if (($value === 'int' || $value === 'integer') &&
-                (is_int($attributes[$key]) || is_string($attributes[$key])) &&
+            if (in_array($value, ['int', 'integer', 'bool', 'boolean'], true) &&
+                (is_scalar($attributes[$key]) || $attributes[$key] === null) &&
                 (static::$castTypeCache[$value] ?? null) === $value &&
                 in_array($value, static::$primitiveCastTypes, true) &&
-                $this->usesStandardCastingMethods()) {
-                $attributes[$key] = (int) $attributes[$key];
+                $this->usesStandardCastingMethods() &&
+                ($this->castsForAttribute($key)[$key] ?? null) === $value) {
+                if ($attributes[$key] !== null) {
+                    $attributes[$key] = $value === 'bool' || $value === 'boolean'
+                        ? (bool) $attributes[$key]
+                        : (int) $attributes[$key];
+                }
 
                 continue;
             }
@@ -1837,7 +1842,7 @@ trait HasAttributes
      */
     protected function getCastType($key)
     {
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         if (isset(static::$castTypeCache[$castType])) {
             return static::$castTypeCache[$castType];
@@ -2616,6 +2621,54 @@ trait HasAttributes
     }
 
     /**
+     * Read a single named cast without merging the implicit primary key into
+     * the entire map. Numeric keys need array_merge's reindexing semantics.
+     */
+    private function castsForAttribute($key)
+    {
+        static $standard = [];
+
+        $class = static::class;
+
+        if (! isset($standard[$class]) && count($standard) < 256) {
+            $standard[$class] = $this->usesPlainCastMap();
+        }
+
+        if (($standard[$class] ?? false) && is_string($key) && ! is_numeric($key) &&
+            isset($this->primaryKey, $this->incrementing, $this->keyType, $this->casts) &&
+            is_string($this->primaryKey) && is_array($this->casts) && $key !== $this->primaryKey) {
+            return $this->casts;
+        }
+
+        return $this->getCasts();
+    }
+
+    private function usesPlainCastMap(): bool
+    {
+        if (! $this instanceof Model) {
+            return false;
+        }
+
+        $reflection = new ReflectionClass($this);
+
+        foreach (['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType'] as $method) {
+            if ($reflection->getMethod($method)->getDeclaringClass()->getName() !== Model::class) {
+                return false;
+            }
+        }
+
+        if (PHP_VERSION_ID >= 80400) {
+            foreach (['casts', 'incrementing', 'primaryKey', 'keyType'] as $property) {
+                if ($reflection->getProperty($property)->getHooks() !== []) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array
@@ -2723,7 +2776,7 @@ trait HasAttributes
      */
     protected function isClassCastable($key)
     {
-        $casts = $this->getCasts();
+        $casts = $this->castsForAttribute($key);
 
         if (! array_key_exists($key, $casts)) {
             return false;
@@ -2750,7 +2803,7 @@ trait HasAttributes
      */
     protected function isEnumCastable($key)
     {
-        $casts = $this->getCasts();
+        $casts = $this->castsForAttribute($key);
 
         if (! array_key_exists($key, $casts)) {
             return false;
@@ -2824,7 +2877,7 @@ trait HasAttributes
      */
     protected function resolveCasterClass($key)
     {
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         $arguments = [];
 

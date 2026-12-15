@@ -313,6 +313,43 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('custom', $custom->name);
     }
 
+    public function testNamedCastsFollowChangesToThePrimaryKeyAndLiveCastMap()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean', 'optional' => 'bool', 'payload' => 'array'];
+        };
+        $model->setRawAttributes(['id' => '7', 'active' => '0', 'optional' => null, 'payload' => '[1]']);
+        $expected = ['id' => 7, 'active' => false, 'optional' => null, 'payload' => [1]];
+        $this->assertSame($expected, $model->toArray());
+        $this->assertSame($expected, $model->toArray());
+
+        $model->setKeyName('active');
+        $this->assertFalse($model->hasCast('id'));
+        $this->assertTrue($model->hasCast('active', 'boolean'));
+        $this->assertFalse($model->active);
+
+        $model->mergeCasts(['active' => 'integer', 'payload' => 'string']);
+        $this->assertSame(['id' => '7', 'active' => 0, 'optional' => null, 'payload' => '[1]'], $model->toArray());
+    }
+
+    public function testBooleanSerializationUsesTheCurrentCustomCastDefinition()
+    {
+        $model = new class extends Model
+        {
+            public $type = 'boolean';
+
+            public function getCasts()
+            {
+                return ['active' => $this->type];
+            }
+        };
+        $model->setRawAttributes(['active' => '0']);
+        $this->assertSame(['active' => false], $model->toArray());
+        $model->type = 'string';
+        $this->assertSame(['active' => '0'], $model->toArray());
+    }
+
     public function testHydrationModeIsSelectedByConfigurationAndPreservesRetrievedEvents()
     {
         $previous = Container::getInstance();
