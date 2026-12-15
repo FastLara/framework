@@ -8,6 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Pipeline\Pipeline as BasePipeline;
 use Throwable;
 
+use function is_callable;
+use function is_object;
+use function is_string;
+
 /**
  * This extended pipeline catches any exceptions that occur during each slice.
  *

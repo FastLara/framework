@@ -3,14 +3,36 @@
 namespace Illuminate\Database;
 
 use Illuminate\Contracts\Database\Query\Expression;
-use Illuminate\Support\Stringable;
+use Illuminate\Database\Query\Grammars\MariaDbGrammar as QueryMariaDbGrammar;
+use Illuminate\Database\Query\Grammars\MySqlGrammar as QueryMySqlGrammar;
+use Illuminate\Database\Query\Grammars\PostgresGrammar as QueryPostgresGrammar;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar as QuerySQLiteGrammar;
 use Illuminate\Support\Traits\Macroable;
 use ReflectionMethod;
 use RuntimeException;
 
+use function count;
+use function is_array;
+use function is_string;
+use function strlen;
+
 abstract class Grammar
 {
     use Macroable;
+
+    /**
+     * Bounded cache of wrapped column identifiers for stock query grammars.
+     *
+     * @var array<string, string>
+     */
+    private static array $wrappedColumnCache = [];
+
+    /**
+     * Bounded cache of wrapped table identifiers for stock query grammars.
+     *
+     * @var array<string, string>
+     */
+    private static array $wrappedTableCache = [];
 
     /**
      * The connection used for escaping values.
@@ -47,6 +69,38 @@ abstract class Grammar
      */
     public function wrapTable($table, $prefix = null)
     {
+        if (is_string($table) && ($quote = $this->standardIdentifierQuote()) !== null) {
+            $prefix ??= $this->connection->getTablePrefix() ?? '';
+            $cacheKey = ($prefix === '' ? $quote : $quote.$prefix."\0").$table;
+
+            if (isset(self::$wrappedTableCache[$cacheKey])) {
+                return self::$wrappedTableCache[$cacheKey];
+            }
+
+            if (strlen($table) <= 96 && ! str_contains($table, ' ') && ! str_contains($table, $quote) &&
+                ($prefix === '' || ! str_contains($prefix, $quote))) {
+                if (! str_contains($table, '.')) {
+                    $prefixed = $prefix.$table;
+                    $wrapped = $prefixed === '*' ? '*' : $quote.$prefixed.$quote;
+                } else {
+                    $prefixed = substr_replace($table, '.'.$prefix, strrpos($table, '.'), 1);
+                    $parts = [];
+
+                    foreach (explode('.', $prefixed) as $segment) {
+                        $parts[] = $segment === '*' ? '*' : $quote.$segment.$quote;
+                    }
+
+                    $wrapped = implode('.', $parts);
+                }
+
+                if (count(self::$wrappedTableCache) < 256) {
+                    self::$wrappedTableCache[$cacheKey] = $wrapped;
+                }
+
+                return $wrapped;
+            }
+        }
+
         if ($this->isExpression($table)) {
             return $this->getValue($table);
         }
@@ -66,9 +120,7 @@ abstract class Grammar
         if (str_contains($table, '.')) {
             $table = substr_replace($table, '.'.$prefix, strrpos($table, '.'), 1);
 
-            return (new Stringable($table))->explode('.')
-                ->map($this->wrapValue(...))
-                ->implode('.');
+            return implode('.', array_map($this->wrapValue(...), explode('.', $table)));
         }
 
         return $this->wrapValue($prefix.$table);
@@ -82,6 +134,43 @@ abstract class Grammar
      */
     public function wrap($value)
     {
+        if (is_string($value) && ($quote = $this->standardIdentifierQuote()) !== null) {
+            $hasDot = str_contains($value, '.');
+            $prefix = $hasDot ? ($this->connection->getTablePrefix() ?? '') : '';
+            $cacheKey = ($prefix === '' ? $quote : $quote.$prefix."\0").$value;
+
+            if (isset(self::$wrappedColumnCache[$cacheKey])) {
+                return self::$wrappedColumnCache[$cacheKey];
+            }
+
+            if (strlen($value) <= 96 && ! str_contains($value, ' ') && ! str_contains($value, '->') &&
+                ! str_contains($value, $quote) && ($prefix === '' || ! str_contains($prefix, $quote))) {
+                if (! $hasDot) {
+                    $wrapped = $value === '*' ? '*' : $quote.$value.$quote;
+                } else {
+                    $segments = explode('.', $value);
+                    $parts = [];
+
+                    foreach ($segments as $index => $segment) {
+                        if ($index === 0) {
+                            $prefixed = $prefix.$segment;
+                            $parts[] = $prefixed === '*' ? '*' : $quote.$prefixed.$quote;
+                        } else {
+                            $parts[] = $segment === '*' ? '*' : $quote.$segment.$quote;
+                        }
+                    }
+
+                    $wrapped = implode('.', $parts);
+                }
+
+                if (count(self::$wrappedColumnCache) < 512) {
+                    self::$wrappedColumnCache[$cacheKey] = $wrapped;
+                }
+
+                return $wrapped;
+            }
+        }
+
         if ($this->isExpression($value)) {
             return $this->getValue($value);
         }
@@ -101,6 +190,18 @@ abstract class Grammar
         }
 
         return $this->wrapSegments(explode('.', $value));
+    }
+
+    /**
+     * Get the identifier quote character for stock query grammars that do not override wrapping.
+     */
+    private function standardIdentifierQuote(): ?string
+    {
+        return match ($this::class) {
+            QueryMySqlGrammar::class, QueryMariaDbGrammar::class => '`',
+            QuerySQLiteGrammar::class, QueryPostgresGrammar::class => '"',
+            default => null,
+        };
     }
 
     /**
@@ -198,7 +299,13 @@ abstract class Grammar
      */
     public function columnize(array $columns)
     {
-        return implode(', ', array_map($this->wrap(...), $columns));
+        $wrapped = [];
+
+        foreach ($columns as $column) {
+            $wrapped[] = $this->wrap($column);
+        }
+
+        return implode(', ', $wrapped);
     }
 
     /**
@@ -209,14 +316,16 @@ abstract class Grammar
      */
     public function parameterize(array $values)
     {
-        if (count($values) >= 8 && $this->usesStandardParameterMethods()) {
+        $count = count($values);
+
+        if ($count > 0 && $this->usesStandardParameterMethods()) {
             foreach ($values as $value) {
                 if ($value instanceof Expression) {
                     return implode(', ', array_map($this->parameter(...), $values));
                 }
             }
 
-            return str_repeat('?, ', count($values) - 1).'?';
+            return $count === 1 ? '?' : str_repeat('?, ', $count - 1).'?';
         }
 
         return implode(', ', array_map($this->parameter(...), $values));

@@ -7,6 +7,9 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Container\Container;
 use Throwable;
 
+use function call_user_func;
+use function is_string;
+
 class ThrottlesExceptions
 {
     /**
@@ -148,7 +151,7 @@ class ThrottlesExceptions
     public function deleteWhen(callable|string $callback)
     {
         $this->deleteWhenCallbacks[] = is_string($callback)
-            ? fn (Throwable $e) => $e instanceof $callback
+            ? fn (Throwable $e): bool => $e instanceof $callback
             : $callback;
 
         return $this;
@@ -162,7 +165,7 @@ class ThrottlesExceptions
     public function failWhen(callable|string $callback)
     {
         $this->failWhenCallbacks[] = is_string($callback)
-            ? fn (Throwable $e) => $e instanceof $callback
+            ? fn (Throwable $e): bool => $e instanceof $callback
             : $callback;
 
         return $this;
@@ -276,7 +279,7 @@ class ThrottlesExceptions
      */
     public function report(?callable $callback = null)
     {
-        $this->reportCallback = $callback ?? fn () => true;
+        $this->reportCallback = $callback ?? fn (): bool => true;
 
         return $this;
     }

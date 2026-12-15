@@ -4,6 +4,10 @@ namespace Illuminate\Process;
 
 use Illuminate\Contracts\Process\InvokedProcess as InvokedProcessContract;
 
+use function call_user_func;
+use function count;
+use function in_array;
+
 class FakeInvokedProcess implements InvokedProcessContract
 {
     /**
@@ -309,7 +313,7 @@ class FakeInvokedProcess implements InvokedProcessContract
         $shouldStop = false;
 
         $this->outputHandler = $output
-            ? function ($type, $buffer) use ($output, &$shouldStop) {
+            ? function ($type, $buffer) use ($output, &$shouldStop): void {
                 $shouldStop = call_user_func($output, $type, $buffer);
             }
         : $this->outputHandler;

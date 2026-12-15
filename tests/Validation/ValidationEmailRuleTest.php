@@ -15,10 +15,12 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
+use function is_object;
+
 class ValidationEmailRuleTest extends TestCase
 {
-    private const ATTRIBUTE = 'my_email';
-    private const ATTRIBUTE_REPLACED = 'my email';
+    private const string ATTRIBUTE = 'my_email';
+    private const string ATTRIBUTE_REPLACED = 'my email';
 
     public function testBasic()
     {

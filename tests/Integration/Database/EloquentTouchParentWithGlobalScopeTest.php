@@ -10,15 +10,15 @@ use Illuminate\Tests\Integration\Database\DatabaseTestCase;
 
 class EloquentTouchParentWithGlobalScopeTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('posts', function (Blueprint $table) {
+        Schema::create('posts', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('title');
             $table->timestamps();
         });
 
-        Schema::create('comments', function (Blueprint $table) {
+        Schema::create('comments', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('post_id');
             $table->string('title');
@@ -53,7 +53,7 @@ class Post extends Model
     {
         parent::boot();
 
-        static::addGlobalScope('age', function ($builder) {
+        static::addGlobalScope('age', function ($builder): void {
             $builder->join('comments', 'comments.post_id', '=', 'posts.id');
         });
     }

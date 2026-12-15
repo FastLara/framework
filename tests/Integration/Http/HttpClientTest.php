@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Http;
 use Orchestra\Testbench\TestCase;
 use RuntimeException;
 
+use function strlen;
+
 class HttpClientTest extends TestCase
 {
     public function testGlobalMiddlewarePersistsBeforeWeDispatchEvent(): void
@@ -50,7 +52,7 @@ class HttpClientTest extends TestCase
             'https://nightwatch.laravel.com*' => Http::response('Tim n Jess'),
         ]);
 
-        $responses = Http::pool(function (Pool $pool) {
+        $responses = Http::pool(function (Pool $pool): void {
             $pool->as('laravel')->get('https://laravel.com');
 
             $pool->as('forge')

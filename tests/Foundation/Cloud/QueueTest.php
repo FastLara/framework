@@ -51,6 +51,8 @@ use Ramsey\Uuid\Uuid;
 use RuntimeException;
 use Throwable;
 
+use function strlen;
+
 #[WithMigration]
 #[WithMigration('laravel', 'queue')]
 class QueueTest extends TestCase
@@ -378,7 +380,7 @@ class QueueTest extends TestCase
             'timeout' => 30,
         ]);
         Http::globalRequestMiddleware(fn ($request) => $request->withHeader('X-Global', 'Foo'));
-        Http::fake(function ($request, $requestOptions) use (&$options, &$hasGlobalHeader) {
+        Http::fake(function ($request, $requestOptions) use (&$options, &$hasGlobalHeader): void {
             if (str_ends_with($request->url(), '/next')) {
                 $options = $requestOptions;
                 $hasGlobalHeader = $request->hasHeader('X-Global');
@@ -927,7 +929,7 @@ class QueueTest extends TestCase
         $this->fakeEvents();
 
         $mock = new MockHandler();
-        $mock->append(fn (CommandInterface $cmd) => new Result([
+        $mock->append(fn (CommandInterface $cmd): Result => new Result([
             'Messages' => [[
                 'MessageId' => 'message-id',
                 'ReceiptHandle' => 'receipt-handle',
@@ -952,7 +954,7 @@ class QueueTest extends TestCase
         $this->fakeEvents();
 
         $mock = new MockHandler();
-        $mock->append(fn (CommandInterface $cmd) => new Result(['Messages' => null]));
+        $mock->append(fn (CommandInterface $cmd): Result => new Result(['Messages' => null]));
 
         $queue = $this->getRealQueue($mock);
 
@@ -1349,8 +1351,8 @@ class QueueTest extends TestCase
         $eventsFake = $this->fakeEvents();
         [$queue] = $this->mockedQueue([
             ...array_fill(0, 5, new Result()),
-            fn (CommandInterface $cmd) => new Result([
-                'Successful' => array_map(fn ($entry) => ['Id' => $entry['Id'], 'MessageId' => 'id'], $cmd['Entries']),
+            fn (CommandInterface $cmd): Result => new Result([
+                'Successful' => array_map(fn ($entry): array => ['Id' => $entry['Id'], 'MessageId' => 'id'], $cmd['Entries']),
             ]),
         ]);
 
@@ -1630,8 +1632,8 @@ class QueueTest extends TestCase
         $this->app['config']->set('queue.connections.cloud.connection.after_commit', true);
         [$queue] = $this->mockedQueue([
             ...array_fill(0, 5, new Result()),
-            fn (CommandInterface $cmd) => new Result([
-                'Successful' => array_map(fn ($entry) => ['Id' => $entry['Id'], 'MessageId' => 'id'], $cmd['Entries']),
+            fn (CommandInterface $cmd): Result => new Result([
+                'Successful' => array_map(fn ($entry): array => ['Id' => $entry['Id'], 'MessageId' => 'id'], $cmd['Entries']),
             ]),
         ]);
 
@@ -1786,7 +1788,7 @@ class QueueTest extends TestCase
             $this->assertSame('{"job":"App\\\\Jobs\\\\TestJob"}', $failedJob->payload);
         }
         $this->assertSame(1, $count);
-        Http::assertSent(fn ($request) => $request->url() === 'https://cloud.laravel.com/api/jobs/test-job-id?signature=abc');
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://cloud.laravel.com/api/jobs/test-job-id?signature=abc');
     }
 
     public function testFindWrapsTheResponseWhenThePayloadVersionIsMissing()
@@ -2036,7 +2038,7 @@ class QueueTest extends TestCase
         {
             public $recorder;
 
-            public function setContainer($container)
+            public function setContainer($container): self
             {
                 return $this;
             }
@@ -2049,11 +2051,11 @@ class QueueTest extends TestCase
             }
         };
 
-        $queue->recorder = function ($id) use (&$sequence) {
+        $queue->recorder = function ($id) use (&$sequence): void {
             $sequence[] = "pushed {$id}";
         };
 
-        $this->app['queue']->addConnector('cloud', fn () => new class($queue) implements ConnectorInterface
+        $this->app['queue']->addConnector('cloud', fn (): object => new class($queue) implements ConnectorInterface
         {
             public function __construct(private $queue)
             {
@@ -2106,7 +2108,7 @@ class QueueTest extends TestCase
         $this->fakeEvents();
 
         $mock = new MockHandler();
-        $mock->append(fn (CommandInterface $cmd) => new AwsException('Queue does not exist.', $cmd, [
+        $mock->append(fn (CommandInterface $cmd): AwsException => new AwsException('Queue does not exist.', $cmd, [
             'code' => 'AWS.SimpleQueueService.NonExistentQueue',
         ]));
 
@@ -2152,7 +2154,7 @@ class QueueTest extends TestCase
         $eventsFake = $this->fakeEvents();
 
         $mock = new MockHandler();
-        $mock->append(fn (CommandInterface $cmd) => new Result());
+        $mock->append(fn (CommandInterface $cmd): Result => new Result());
 
         $queue = $this->getRealQueue($mock);
 
@@ -2170,7 +2172,7 @@ class QueueTest extends TestCase
         $eventsFake = $this->fakeEvents();
 
         $mock = new MockHandler();
-        $mock->append(fn (CommandInterface $cmd) => new Result());
+        $mock->append(fn (CommandInterface $cmd): Result => new Result());
 
         $queue = $this->getRealQueue($mock);
 
@@ -2357,7 +2359,7 @@ class QueueTest extends TestCase
                 parent::__construct($app);
             }
 
-            public function getQueue($queue)
+            public function getQueue($queue): string
             {
                 $queue ??= 'default';
 
@@ -2379,12 +2381,12 @@ class QueueTest extends TestCase
                 return 'cloud';
             }
 
-            public function setConfig(array $config)
+            public function setConfig(array $config): self
             {
                 return $this;
             }
 
-            public function setContainer($container)
+            public function setContainer($container): self
             {
                 return $this;
             }

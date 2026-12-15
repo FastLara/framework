@@ -31,14 +31,14 @@ class DatabaseEloquentInverseRelationMorphManyTest extends TestCase
         $this->createSchema();
     }
 
-    protected function createSchema()
+    protected function createSchema(): void
     {
-        $this->schema()->create('test_posts', function ($table) {
+        $this->schema()->create('test_posts', function ($table): void {
             $table->increments('id');
             $table->timestamps();
         });
 
-        $this->schema()->create('test_comments', function ($table) {
+        $this->schema()->create('test_comments', function ($table): void {
             $table->increments('id');
             $table->morphs('commentable');
             $table->timestamps();
@@ -327,14 +327,14 @@ class MorphManyInversePostModelFactory extends Factory
 {
     protected $model = MorphManyInversePostModel::class;
 
-    public function definition()
+    public function definition(): array
     {
         return [];
     }
 
     public function withComments(int $count = 3)
     {
-        return $this->afterCreating(function (MorphManyInversePostModel $model) use ($count) {
+        return $this->afterCreating(function (MorphManyInversePostModel $model) use ($count): void {
             MorphManyInverseCommentModel::factory()->recycle($model)->count($count)->create();
         });
     }
@@ -362,7 +362,7 @@ class MorphManyInverseCommentModelFactory extends Factory
 {
     protected $model = MorphManyInverseCommentModel::class;
 
-    public function definition()
+    public function definition(): array
     {
         return [
             'commentable_type' => MorphManyInversePostModel::class,

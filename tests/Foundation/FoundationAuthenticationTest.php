@@ -15,6 +15,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\TestCase;
 
+use function is_null;
+
 class FoundationAuthenticationTest extends TestCase
 {
     use InteractsWithAuthentication;
@@ -61,12 +63,12 @@ class FoundationAuthenticationTest extends TestCase
             {
             }
 
-            public function check()
+            public function check(): bool
             {
                 return ! is_null($this->user);
             }
 
-            public function guest()
+            public function guest(): bool
             {
                 return is_null($this->user);
             }
@@ -86,12 +88,12 @@ class FoundationAuthenticationTest extends TestCase
                 return false;
             }
 
-            public function hasUser()
+            public function hasUser(): bool
             {
                 return ! is_null($this->user);
             }
 
-            public function setUser(Authenticatable $user)
+            public function setUser(Authenticatable $user): self
             {
                 $this->user = $user;
 

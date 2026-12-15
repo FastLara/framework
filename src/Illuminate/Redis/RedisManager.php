@@ -15,6 +15,7 @@ use ReflectionException;
 use RuntimeException;
 
 use function Illuminate\Support\enum_value;
+use function in_array;
 
 /**
  * @mixin \Illuminate\Redis\Connections\Connection
@@ -130,9 +131,7 @@ class RedisManager implements Factory
     protected function resolveCluster($name)
     {
         return $this->connector()->connectToCluster(
-            array_map(function ($config) {
-                return $this->parseConnectionConfiguration($config);
-            }, $this->config['clusters'][$name]),
+            array_map($this->parseConnectionConfiguration(...), $this->config['clusters'][$name]),
             $this->config['clusters']['options'] ?? [],
             $this->config['options'] ?? []
         );
@@ -191,7 +190,7 @@ class RedisManager implements Factory
             $parsed['scheme'] = $driver;
         }
 
-        return array_filter($parsed, function ($key) {
+        return array_filter($parsed, function ($key): bool {
             return $key !== 'driver';
         }, ARRAY_FILTER_USE_KEY);
     }

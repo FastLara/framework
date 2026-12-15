@@ -17,9 +17,22 @@ use Illuminate\Support\Collection;
 use ReflectionMethod;
 use RuntimeException;
 
+use function count;
+use function gettype;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function strlen;
+
 class Grammar extends BaseGrammar
 {
     use CompilesJsonPaths;
+
+    /** @var array{list<string>, list<string>, string}|null */
+    private ?array $joinedLookup = null;
 
     /**
      * The grammar specific operators.
@@ -118,56 +131,105 @@ class Grammar extends BaseGrammar
         if ($query::class !== Builder::class ||
             ! in_array($this::class, [MySqlGrammar::class, MariaDbGrammar::class, SQLiteGrammar::class, PostgresGrammar::class], true) ||
             ! in_array($this->connection::class, [MySqlConnection::class, MariaDbConnection::class, SQLiteConnection::class, PostgresConnection::class], true) ||
-            ($query->columns !== null && $query->columns !== ['*'] &&
-                array_any($query->columns, static fn ($column) => ! is_string($column))) ||
             ! is_string($query->from) || $query->distinct ||
             ($query->aggregate !== null && $query->aggregate !== ['function' => 'count', 'columns' => ['*']]) ||
-            $query->indexHint !== null || $query->joins !== null || $query->groups !== null ||
+            $query->indexHint !== null || $query->groups !== null ||
             $query->havings !== null || $query->unions !== null || $query->groupLimit !== null ||
             $query->lock !== null) {
             return null;
         }
 
+        if ($query->joins !== null) {
+            return $this->compileJoinedLookup($query);
+        }
+
         if ($query->aggregate !== null) {
             $sql = $this->compileAggregate($query, $query->aggregate);
+        } elseif ($query->columns === null || $query->columns === ['*']) {
+            $sql = 'select *';
         } else {
-            $sql = 'select '.($query->columns === null || $query->columns === ['*']
-                ? '*' : $this->columnize($query->columns));
+            $wrappedColumns = [];
+
+            foreach ($query->columns as $column) {
+                if (! is_string($column)) {
+                    return null;
+                }
+
+                $wrappedColumns[] = $this->wrap($column);
+            }
+
+            $sql = 'select '.implode(', ', $wrappedColumns);
         }
 
         $sql .= ' from '.$this->wrapTable($query->from);
 
         if ($query->wheres) {
             $clauses = [];
+            $isPostgres = $this::class === PostgresGrammar::class;
 
             foreach ($query->wheres as $where) {
+                $type = $where['type'];
+                $valuesCount = null;
+
                 if (($where['boolean'] ?? null) !== 'and' || ! is_string($where['column'] ?? null) ||
-                    ! in_array($where['type'], ['Basic', 'Null', 'NotNull', 'In', 'NotIn', 'InRaw', 'NotInRaw'], true)) {
+                    ! in_array($type, ['Basic', 'Null', 'NotNull', 'In', 'NotIn', 'InRaw', 'NotInRaw'], true)) {
                     return null;
                 }
 
                 // Raw expressions can inspect the builder's temporary columns
                 // during compilation, so leave them to the general compiler.
-                if (($where['value'] ?? null) instanceof Expression ||
-                    (isset($where['values']) && (count($where['values']) > 64 ||
-                        array_any($where['values'], static fn ($value) => $value instanceof Expression)))) {
+                if (($where['value'] ?? null) instanceof Expression) {
                     return null;
                 }
 
-                $clauses[] = $this->{"where{$where['type']}"}($query, $where);
+                if (isset($where['values'])) {
+                    $valuesCount = count($where['values']);
+
+                    if ($valuesCount > 64) {
+                        return null;
+                    }
+
+                    foreach ($where['values'] as $value) {
+                        if ($value instanceof Expression) {
+                            return null;
+                        }
+                    }
+                }
+
+                if ($type === 'Basic' && (! $isPostgres || stripos($where['operator'], 'like') === false)) {
+                    $operator = str_contains($where['operator'], '?')
+                        ? str_replace('?', '??', $where['operator'])
+                        : $where['operator'];
+
+                    $clauses[] = $this->wrap($where['column']).' '.$operator.' ?';
+                } elseif ($type === 'Null' && ! str_contains($where['column'], '->')) {
+                    $clauses[] = $this->wrap($where['column']).' is null';
+                } elseif ($type === 'NotNull' && ! str_contains($where['column'], '->')) {
+                    $clauses[] = $this->wrap($where['column']).' is not null';
+                } elseif ($type === 'In' && isset($valuesCount) && $valuesCount > 0) {
+                    $clauses[] = $this->wrap($where['column']).' in ('.($valuesCount === 1 ? '?' : str_repeat('?, ', $valuesCount - 1).'?').')';
+                } elseif ($type === 'NotIn' && isset($valuesCount) && $valuesCount > 0) {
+                    $clauses[] = $this->wrap($where['column']).' not in ('.($valuesCount === 1 ? '?' : str_repeat('?, ', $valuesCount - 1).'?').')';
+                } else {
+                    $clauses[] = $this->{"where{$type}"}($query, $where);
+                }
             }
 
             $sql .= ' where '.implode(' and ', $clauses);
         }
 
         if ($query->orders) {
+            $orderClauses = [];
+
             foreach ($query->orders as $order) {
                 if (isset($order['sql']) || isset($order['type']) || ! is_string($order['column'] ?? null)) {
                     return null;
                 }
+
+                $orderClauses[] = $this->wrap($order['column']).' '.$order['direction'];
             }
 
-            $sql .= ' '.$this->compileOrders($query, $query->orders);
+            $sql .= ' order by '.implode(', ', $orderClauses);
         }
 
         if ($query->limit !== null) {
@@ -197,6 +259,76 @@ class Grammar extends BaseGrammar
                 $sql[$component] = $this->$method($query, $query->$component);
             }
         }
+
+        return $sql;
+    }
+
+    /**
+     * Reuse one stock pivot lookup with a bound equality and optional
+     * soft-delete filter. Only identifiers and the SQL template are retained.
+     */
+    private function compileJoinedLookup(Builder $query): ?string
+    {
+        if ($query->aggregate !== null || $query->distinct !== false ||
+            $query->orders !== null || $query->limit !== null || $query->offset !== null ||
+            ! is_array($query->columns) || count($query->columns) > 24 ||
+            ! is_array($query->joins) || count($query->joins) !== 1 ||
+            ! ($join = $query->joins[0] ?? null) instanceof JoinClause || $join::class !== JoinClause::class ||
+            $join->type !== 'inner' || ! is_string($join->table) || $join->joins !== null ||
+            ! is_array($join->wheres) || count($join->wheres) !== 1 ||
+            ! is_array($query->wheres) || ! array_is_list($query->wheres) || count($query->wheres) > 2) {
+            return null;
+        }
+
+        $on = $join->wheres[0] ?? null;
+        $where = $query->wheres[0] ?? null;
+
+        if (! is_array($on) || ($on['type'] ?? null) !== 'Column' || ($on['operator'] ?? null) !== '=' ||
+            ($on['boolean'] ?? null) !== 'and' || ! is_string($on['first'] ?? null) || ! is_string($on['second'] ?? null) ||
+            ! is_array($where) || ($where['type'] ?? null) !== 'Basic' || ($where['operator'] ?? null) !== '=' ||
+            ($where['boolean'] ?? null) !== 'and' || ! is_string($where['column'] ?? null) ||
+            ! is_scalar($where['value'] ?? null)) {
+            return null;
+        }
+
+        $shape = [$this->connection->getTablePrefix(), $query->from, $join->table, $on['first'], $on['second'], $where['column']];
+
+        if (count($query->wheres) === 2) {
+            $null = $query->wheres[1];
+
+            if (! is_array($null) || ($null['type'] ?? null) !== 'Null' ||
+                ($null['boolean'] ?? null) !== 'and' || ! is_string($null['column'] ?? null)) {
+                return null;
+            }
+
+            $shape[] = $null['column'];
+        }
+
+        if ($this->joinedLookup !== null && $this->joinedLookup[0] === $shape &&
+            $this->joinedLookup[1] === $query->columns) {
+            return $this->joinedLookup[2];
+        }
+
+        foreach ($shape as $identifier) {
+            if (! is_string($identifier) || strlen($identifier) > 128 || preg_match('/[^a-zA-Z0-9_.]/', $identifier)) {
+                return null;
+            }
+        }
+
+        // Copy strings by value: a column can be a reference in the builder.
+        $columns = [];
+
+        foreach ($query->columns as $column) {
+            if (! is_string($column) || strlen($column) > 192 ||
+                ! preg_match('/\A[a-zA-Z0-9_.*]+(?: as [a-zA-Z0-9_]+)?\z/i', $column)) {
+                return null;
+            }
+
+            $columns[] = $column;
+        }
+
+        $sql = trim($this->concatenate($this->compileComponents($query)));
+        $this->joinedLookup = [$shape, $columns, $sql];
 
         return $sql;
     }
@@ -286,7 +418,6 @@ class Grammar extends BaseGrammar
     /**
      * Compile a "lateral join" clause.
      *
-     *
      * @throws \RuntimeException
      */
     public function compileJoinLateral(JoinLateralClause $join, string $expression): string
@@ -339,7 +470,7 @@ class Grammar extends BaseGrammar
     protected function compileWheresToArray($query)
     {
         return (new Collection($query->wheres))
-            ->map(fn ($where) => $where['boolean'].' '.$this->{"where{$where['type']}"}($query, $where))
+            ->map(fn ($where): string => $where['boolean'].' '.$this->{"where{$where['type']}"}($query, $where))
             ->all();
     }
 
@@ -944,7 +1075,7 @@ class Grammar extends BaseGrammar
      */
     protected function compileHavings(Builder $query)
     {
-        return 'having '.$this->removeLeadingBoolean((new Collection($query->havings))->map(function ($having) {
+        return 'having '.$this->removeLeadingBoolean((new Collection($query->havings))->map(function ($having): string {
             return $having['boolean'].' '.$this->compileHaving($having);
         })->implode(' '));
     }
@@ -1474,7 +1605,7 @@ class Grammar extends BaseGrammar
     protected function compileUpdateColumns(Builder $query, array $values)
     {
         return (new Collection($values))
-            ->map(fn ($value, $key) => $this->wrap($key).' = '.$this->parameter($value))
+            ->map(fn ($value, $key): string => $this->wrap($key).' = '.$this->parameter($value))
             ->implode(', ');
     }
 
@@ -1697,7 +1828,7 @@ class Grammar extends BaseGrammar
      */
     protected function concatenate($segments)
     {
-        return implode(' ', array_filter($segments, function ($value) {
+        return implode(' ', array_filter($segments, function ($value): bool {
             return (string) $value !== '';
         }));
     }

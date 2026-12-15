@@ -9,7 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Illuminate\Database\Eloquent\Relations\Concerns\SupportsInverseRelations;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Arr;
+
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_null;
 
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
@@ -59,7 +63,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function make(array $attributes = [])
     {
-        return tap($this->related->newInstance($attributes), function ($instance) {
+        return tap($this->related->newInstance($attributes), function ($instance): void {
             $this->setForeignAttributesForCreate($instance);
             $this->applyInverseRelationToModel($instance);
         });
@@ -149,12 +153,18 @@ abstract class HasOneOrMany extends Relation
     protected function matchOneOrMany(array $models, EloquentCollection $results, $relation, $type)
     {
         $dictionary = $this->buildDictionary($results);
+        $directLocalKeys = in_array(static::class, [HasOne::class, HasMany::class], true)
+            ? Model::extractDirectAttributeValues($models, $this->localKey)
+            : null;
 
         // Once we have the dictionary we can simply spin through the parent models to
         // link them up with their children using the keyed dictionary to make the
         // matching very convenient and easy work. Then we'll just return them.
-        foreach ($models as $model) {
-            $key = $this->getDictionaryKey($model->getAttribute($this->localKey));
+        foreach ($models as $index => $model) {
+            $rawKey = $directLocalKeys !== null
+                ? $directLocalKeys[$index]
+                : $model->getAttribute($this->localKey);
+            $key = $this->getDictionaryKey($rawKey);
 
             if ($key !== null && isset($dictionary[$key])) {
                 $related = $this->getRelationValue($dictionary, $key, $type);
@@ -197,10 +207,18 @@ abstract class HasOneOrMany extends Relation
 
         $dictionary = [];
 
-        $isAssociative = Arr::isAssoc($results->all());
+        $items = $results->all();
+        $isAssociative = $items !== [] && ! array_is_list($items);
+        $stockCollection = $results::class === EloquentCollection::class;
+        $directForeignValues = $stockCollection && in_array(static::class, [HasOne::class, HasMany::class], true)
+            ? Model::extractDirectAttributeValues($items, $foreign)
+            : null;
 
-        foreach ($results as $key => $item) {
-            $pairKey = $this->getDictionaryKey($item->{$foreign});
+        foreach ($stockCollection ? $items : $results as $key => $item) {
+            $rawKey = $directForeignValues !== null
+                ? $directForeignValues[$key]
+                : $item->{$foreign};
+            $pairKey = $this->getDictionaryKey($rawKey);
 
             if ($pairKey === null) {
                 continue;
@@ -293,7 +311,7 @@ abstract class HasOneOrMany extends Relation
     {
         $this->withTrashed();
 
-        return tap($this->firstOrCreate($attributes, $values), function ($instance) {
+        return tap($this->firstOrCreate($attributes, $values), function ($instance): void {
             $instance->restore();
         });
     }
@@ -310,7 +328,7 @@ abstract class HasOneOrMany extends Relation
     {
         $this->withTrashed();
 
-        return tap($this->createOrFirst($attributes, $values), function ($instance) {
+        return tap($this->createOrFirst($attributes, $values), function ($instance): void {
             $instance->restore();
         });
     }
@@ -323,7 +341,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function updateOrCreate(array $attributes, Closure|array $values = [])
     {
-        return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values) {
+        return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values))->save();
             }
@@ -339,7 +357,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', $default = 1, $step = 1, array $extra = [])
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -427,7 +445,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function create(array $attributes = [])
     {
-        return tap($this->related->newInstance($attributes), function ($instance) {
+        return tap($this->related->newInstance($attributes), function ($instance): void {
             $this->setForeignAttributesForCreate($instance);
 
             $instance->save();

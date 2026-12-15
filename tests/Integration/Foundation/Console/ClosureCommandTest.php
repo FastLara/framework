@@ -9,9 +9,9 @@ class ClosureCommandTest extends TestCase
 {
     /** {@inheritDoc} */
     #[\Override]
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
-        Artisan::command('inspire', function () {
+        Artisan::command('inspire', function (): void {
             $this->comment('We must ship. - Taylor Otwell');
         })->purpose('Display an inspiring quote');
     }

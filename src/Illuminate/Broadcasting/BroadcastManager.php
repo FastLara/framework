@@ -34,7 +34,10 @@ use ReflectionException;
 use RuntimeException;
 use Throwable;
 
+use function function_exists;
 use function Illuminate\Support\enum_value;
+use function is_null;
+use function is_object;
 
 /**
  * @mixin \Illuminate\Contracts\Broadcasting\Broadcaster
@@ -79,7 +82,7 @@ class BroadcastManager implements FactoryContract
 
         $attributes = $attributes ?: ['middleware' => ['web']];
 
-        $this->app['router']->group($attributes, function ($router) {
+        $this->app['router']->group($attributes, function ($router): void {
             $router->match(
                 ['get', 'post'], '/broadcasting/auth',
                 '\\'.BroadcastController::class.'@authenticate'
@@ -100,7 +103,7 @@ class BroadcastManager implements FactoryContract
 
         $attributes = $attributes ?: ['middleware' => ['web']];
 
-        $this->app['router']->group($attributes, function ($router) {
+        $this->app['router']->group($attributes, function ($router): void {
             $router->match(
                 ['get', 'post'], '/broadcasting/user-auth',
                 '\\'.BroadcastController::class.'@authenticateUser'

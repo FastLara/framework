@@ -33,6 +33,18 @@ use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
+use function array_key_exists;
+use function call_user_func;
+use function count;
+use function dirname;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_object;
+use function is_string;
+use function spl_object_id;
+use function strlen;
+
 /**
  * @mixin \Illuminate\Routing\RouteRegistrar
  */
@@ -281,7 +293,7 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function redirect($uri, $destination, $status = 302)
     {
-        return $this->any($uri, '\Illuminate\Routing\RedirectController')
+        return $this->any($uri, '\\'.RedirectController::class)
             ->defaults('destination', $destination)
             ->defaults('status', $status);
     }
@@ -309,7 +321,7 @@ class Router implements BindingRegistrar, RegistrarContract
      */
     public function view($uri, $view, $data = [], $status = 200, array $headers = [])
     {
-        return $this->match(['GET', 'HEAD'], $uri, '\Illuminate\Routing\ViewController')
+        return $this->match(['GET', 'HEAD'], $uri, '\\'.ViewController::class)
             ->setDefaults([
                 'view' => $view,
                 'data' => $data,
@@ -666,6 +678,10 @@ class Router implements BindingRegistrar, RegistrarContract
 
         if (! isset($group['controller'])) {
             return $class;
+        }
+
+        if (method_exists($group['controller'], $class)) {
+            return $group['controller'].'@'.$class;
         }
 
         if (class_exists($class)) {
@@ -1077,7 +1093,7 @@ class Router implements BindingRegistrar, RegistrarContract
     {
         $this->events->dispatch(new PreparingResponse($request, $response));
 
-        return tap(static::toResponse($request, $response), function ($response) use ($request) {
+        return tap(static::toResponse($request, $response), function ($response) use ($request): void {
             $this->events->dispatch(new ResponsePrepared($request, $response));
         });
     }
@@ -1630,7 +1646,7 @@ class Router implements BindingRegistrar, RegistrarContract
         $result = [];
 
         foreach ($middleware as $value) {
-            $key = \is_object($value) ? \spl_object_id($value) : $value;
+            $key = is_object($value) ? spl_object_id($value) : $value;
 
             if (! isset($seen[$key])) {
                 $seen[$key] = true;

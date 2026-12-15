@@ -81,6 +81,12 @@ use ReflectionClass;
 use stdClass;
 use Stringable as NativeStringable;
 
+use function array_key_exists;
+use function count;
+use function in_array;
+use function is_null;
+use function is_string;
+
 include_once 'Fixtures/Enums/Enums.php';
 
 class DatabaseEloquentModelTest extends TestCase
@@ -313,6 +319,70 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertSame('custom', $custom->name);
     }
 
+    public function testNamedCastsFollowChangesToThePrimaryKeyAndLiveCastMap()
+    {
+        $model = new class extends Model
+        {
+            protected $casts = ['active' => 'boolean', 'optional' => 'bool', 'payload' => 'array'];
+        };
+        $model->setRawAttributes(['id' => '7', 'active' => '0', 'optional' => null, 'payload' => '[1]']);
+        $expected = ['id' => 7, 'active' => false, 'optional' => null, 'payload' => [1]];
+        $this->assertSame($expected, $model->toArray());
+        $this->assertSame($expected, $model->toArray());
+
+        $model->setKeyName('active');
+        $this->assertFalse($model->hasCast('id'));
+        $this->assertTrue($model->hasCast('active', 'boolean'));
+        $this->assertFalse($model->active);
+
+        $model->mergeCasts(['active' => 'integer', 'payload' => 'string']);
+        $this->assertSame(['id' => '7', 'active' => 0, 'optional' => null, 'payload' => '[1]'], $model->toArray());
+    }
+
+    public function testMixedCastsRecheckLiveTypesAndRespectMutatedValuesDuringSerialization()
+    {
+        $model = new class extends Model
+        {
+            public $timestamps = false;
+
+            protected $casts = [
+                'trigger' => EloquentModelChangingCast::class,
+                'active' => 'boolean',
+                'label' => 'string',
+                'payload' => 'array',
+                'amount' => 'integer',
+            ];
+
+            public function getAmountAttribute($value)
+            {
+                return '000'.$value;
+            }
+        };
+
+        $model->setRawAttributes(['active' => true, 'payload' => null, 'label' => 7, 'amount' => 2]);
+        $this->assertSame(['active' => true, 'payload' => null, 'label' => '7', 'amount' => '0002'], $model->toArray());
+
+        $model->setRawAttributes(['trigger' => 'change', 'active' => true, 'payload' => null]);
+        $this->assertSame(['trigger' => 'change', 'active' => 1, 'payload' => null], $model->toArray());
+    }
+
+    public function testBooleanSerializationUsesTheCurrentCustomCastDefinition()
+    {
+        $model = new class extends Model
+        {
+            public $type = 'boolean';
+
+            public function getCasts()
+            {
+                return ['active' => $this->type];
+            }
+        };
+        $model->setRawAttributes(['active' => '0']);
+        $this->assertSame(['active' => false], $model->toArray());
+        $model->type = 'string';
+        $this->assertSame(['active' => '0'], $model->toArray());
+    }
+
     public function testHydrationModeIsSelectedByConfigurationAndPreservesRetrievedEvents()
     {
         $previous = Container::getInstance();
@@ -454,6 +524,14 @@ class DatabaseEloquentModelTest extends TestCase
 
             $models[1]->setRawAttributes(['id' => 2, 'created_at' => $date, 'updated_at' => '2026-01-02 00:00:00']);
             $this->assertSame(array_map(fn ($item) => $item->toArray(), $models), Model::serializeScalarCollection($models));
+
+            $models[2] = $model->newFromBuilder(['id' => 3, 'created_at' => '2026-01-02 00:00:00', 'updated_at' => $date]);
+            $expected = array_map(fn ($item) => $item->toArray(), $models);
+            $this->assertSame($expected, Model::serializeScalarCollection($models));
+            $this->assertSame($date, $models[2]->getRawOriginal('updated_at'));
+
+            $models[2]->mergeCasts(['id' => 'string']);
+            $this->assertSame('3', Model::serializeScalarCollection($models)[2]['id']);
 
             $models[1]->setRawAttributes(['id' => 2, 'created_at' => &$date, 'updated_at' => $date]);
             $this->assertNull(Model::serializeScalarCollection($models));
@@ -916,6 +994,19 @@ class DatabaseEloquentModelTest extends TestCase
             'id' => 8, 'active' => false,
             'self' => ['id' => 8, 'active' => false],
         ], $model->toArray());
+    }
+
+    public function testClassAttributeIndexPreservesTraitPrecedenceAndLazyConstruction()
+    {
+        EloquentProbeAttribute::$calls = 0;
+        $model = new EloquentProbeChild;
+        $this->assertSame(0, EloquentProbeAttribute::$calls);
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame(1, EloquentProbeAttribute::$calls);
+        $model::clearBootedModels();
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame(2, EloquentProbeAttribute::$calls);
     }
 
     public function testWarmedInitializersReadCurrentClassAttributeCache()
@@ -1488,7 +1579,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.saving: '.$model::class, fn () => false);
+        $events->listen('eloquent.saving: '.$model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -1501,7 +1592,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.updating: '.$model::class, fn () => false);
+        $events->listen('eloquent.updating: '.$model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
         $model->foo = 'bar';
@@ -1515,7 +1606,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen(EloquentModelSavingEventStub::class, fn () => false);
+        $events->listen(EloquentModelSavingEventStub::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -1631,7 +1722,7 @@ class DatabaseEloquentModelTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testFromDateTimeMilliseconds()
     {
-        $model = $this->getMockBuilder('Illuminate\Tests\Database\EloquentDateModelStub')->onlyMethods(['getDateFormat'])->getMock();
+        $model = $this->getMockBuilder(EloquentDateModelStub::class)->onlyMethods(['getDateFormat'])->getMock();
         $model->method('getDateFormat')->willReturn('Y-m-d H:s.vi');
         $model->setRawAttributes([
             'created_at' => '2012-12-04 22:59.32130',
@@ -1667,7 +1758,7 @@ class DatabaseEloquentModelTest extends TestCase
     {
         $connection = $this->newStubConnection();
         $events = new EventDispatcher;
-        $events->listen('eloquent.creating: '.EloquentModelStub::class, fn () => false);
+        $events->listen('eloquent.creating: '.EloquentModelStub::class, fn (): bool => false);
         Model::setEventDispatcher($events);
 
         $model = new EloquentModelStub;
@@ -2296,7 +2387,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayNotHasKey('id', $array);
 
         $model->setHidden(['age', 'id']);
-        $model->makeVisibleIf(function ($model) {
+        $model->makeVisibleIf(function ($model): bool {
             return ! is_null($model->name);
         }, 'age');
         $array = $model->toArray();
@@ -2328,7 +2419,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayHasKey('address', $array);
         $this->assertArrayHasKey('id', $array);
 
-        $array = $model->makeHiddenIf(function ($model) {
+        $array = $model->makeHiddenIf(function ($model): bool {
             return ! is_null($model->id);
         }, ['name', 'age'])->toArray();
         $this->assertArrayHasKey('address', $array);
@@ -2409,7 +2500,7 @@ class DatabaseEloquentModelTest extends TestCase
             protected function settings(): Attribute
             {
                 return Attribute::make(
-                    get: fn ($value) => new Fluent(json_decode($value, true)),
+                    get: fn ($value): Fluent => new Fluent(json_decode($value, true)),
                     set: fn ($value) => json_encode($value),
                 );
             }
@@ -2431,7 +2522,7 @@ class DatabaseEloquentModelTest extends TestCase
         {
             protected function settings(): Attribute
             {
-                return Attribute::get(fn ($value) => new Fluent(json_decode($value, true)));
+                return Attribute::get(fn ($value): Fluent => new Fluent(json_decode($value, true)));
             }
         };
 
@@ -2525,7 +2616,7 @@ class DatabaseEloquentModelTest extends TestCase
         $callbackModel = null;
         $callbackKeys = null;
         $callbackException = null;
-        Model::handleDiscardedAttributeViolationUsing(function ($model, $keys, $exception) use (&$callbackModel, &$callbackKeys, &$callbackException) {
+        Model::handleDiscardedAttributeViolationUsing(function ($model, $keys, $exception) use (&$callbackModel, &$callbackKeys, &$callbackException): void {
             $callbackModel = $model;
             $callbackKeys = $keys;
             $callbackException = $exception;
@@ -3085,7 +3176,7 @@ class DatabaseEloquentModelTest extends TestCase
             return $model;
         });
 
-        $model->withoutEvents(function () use ($model) {
+        $model->withoutEvents(function () use ($model): void {
             $model->first_name = 'Taylor';
             $model->save();
         });
@@ -3307,7 +3398,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = new EventDispatcher;
         $replicatedWith = null;
-        $events->listen('eloquent.replicating: '.$model::class, function ($replica) use (&$replicatedWith) {
+        $events->listen('eloquent.replicating: '.$model::class, function ($replica) use (&$replicatedWith): void {
             $replicatedWith = $replica;
         });
         $model::setEventDispatcher($events);
@@ -3796,7 +3887,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $called = false;
 
-        EloquentModelStub::withoutTouching(function () use (&$called) {
+        EloquentModelStub::withoutTouching(function () use (&$called): void {
             $called = true;
         });
 
@@ -3809,7 +3900,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $called = false;
 
-        Model::withoutTouchingOn([EloquentModelStub::class], function () use (&$called) {
+        Model::withoutTouchingOn([EloquentModelStub::class], function () use (&$called): void {
             $called = true;
         });
 
@@ -3882,7 +3973,7 @@ class DatabaseEloquentModelTest extends TestCase
         $callbackKey = null;
         $callbackException = null;
 
-        Model::handleMissingAttributeViolationUsing(function ($model, $key, $exception) use (&$callbackModel, &$callbackKey, &$callbackException) {
+        Model::handleMissingAttributeViolationUsing(function ($model, $key, $exception) use (&$callbackModel, &$callbackKey, &$callbackException): void {
             $callbackModel = $model;
             $callbackKey = $key;
             $callbackException = $exception;
@@ -3977,7 +4068,7 @@ class DatabaseEloquentModelTest extends TestCase
         $connection->allows('getQueryGrammar')->returns($grammar);
         $processor = new Processor;
         $connection->allows('getPostProcessor')->returns($processor);
-        $connection->allows('query')->resolves(function () use ($connection, $grammar, $processor) {
+        $connection->allows('query')->resolves(function () use ($connection, $grammar, $processor): BaseBuilder {
             return new BaseBuilder($connection, $grammar, $processor);
         });
     }
@@ -4371,7 +4462,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model = new class extends Model
         {
-            protected static function boot()
+            protected static function boot(): void
             {
                 parent::boot();
 
@@ -4511,7 +4602,7 @@ class DatabaseEloquentModelTest extends TestCase
     {
         $log = new \ArrayObject;
         $events = new EventDispatcher;
-        $events->listen('eloquent.*', function ($event) use ($log) {
+        $events->listen('eloquent.*', function ($event) use ($log): void {
             $name = strstr($event, ':', true);
 
             if (! in_array($name, ['eloquent.booting', 'eloquent.booted'])) {
@@ -4718,7 +4809,7 @@ class EloquentModelCamelStub extends EloquentModelStub
 
 class EloquentDateModelStub extends EloquentModelStub
 {
-    public function getDates()
+    public function getDates(): array
     {
         return ['created_at', 'updated_at'];
     }
@@ -4753,7 +4844,7 @@ class EloquentModelSaveStub extends Model
         $processor = new Processor;
         $mock->allows('getPostProcessor')->returns($processor);
         $mock->allows('getName')->returns('name');
-        $mock->allows('query')->resolves(function () use ($mock, $grammar, $processor) {
+        $mock->allows('query')->resolves(function () use ($mock, $grammar, $processor): BaseBuilder {
             return new BaseBuilder($mock, $grammar, $processor);
         });
 
@@ -4798,7 +4889,7 @@ class EloquentModelBootingTestStub extends Model
         unset(static::$booted[static::class], static::$bootedCallbacks[static::class]);
     }
 
-    public static function isBooted()
+    public static function isBooted(): bool
     {
         return array_key_exists(static::class, static::$booted);
     }
@@ -4934,7 +5025,7 @@ class EloquentModelCastingStub extends Model
         return $this->attributes['jsonAttributeWithUnicode'];
     }
 
-    protected function serializeDate(DateTimeInterface $date)
+    protected function serializeDate(DateTimeInterface $date): string
     {
         return $date->format('Y-m-d H:i:s');
     }
@@ -4950,7 +5041,7 @@ class EloquentModelDynamicHiddenStub extends Model
     protected $table = 'stub';
     protected $guarded = [];
 
-    public function getHidden()
+    public function getHidden(): array
     {
         return ['age', 'id'];
     }
@@ -4973,7 +5064,7 @@ class EloquentModelDynamicVisibleStub extends Model
     protected $table = 'stub';
     protected $guarded = [];
 
-    public function getVisible()
+    public function getVisible(): array
     {
         return ['name', 'id'];
     }
@@ -5175,7 +5266,7 @@ class EloquentModelWithPrimitiveCasts extends Model
 
     public function thisIsAlsoFine(): Attribute
     {
-        return Attribute::get(fn () => 'ok');
+        return Attribute::get(fn (): string => 'ok');
     }
 
     public function addressInCaps(): Attribute
@@ -5330,7 +5421,7 @@ class EloquentModelWithMutators extends Model
     protected function fullName(): Attribute
     {
         return Attribute::make(
-            set: function (string $fullName) {
+            set: function (string $fullName): array {
                 [$firstName, $lastName] = explode(' ', $fullName);
 
                 return [
@@ -5381,7 +5472,7 @@ class CustomEloquentCollection extends Collection
 
 class EloquentModelWithUseFactoryAttributeFactory extends Factory
 {
-    public function definition()
+    public function definition(): array
     {
         return [];
     }
@@ -5521,7 +5612,7 @@ class GuardedAttributeTestModel extends Model
     protected function role(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => ['role' => (string) $value]
+            set: fn ($value): array => ['role' => (string) $value]
         );
     }
 }
@@ -5539,6 +5630,51 @@ class EloquentModelScalarTestWithInitTrait extends Model
     use EloquentModelScalarInitTrait;
 
     public $timestamps = false;
+}
+
+#[\Attribute(\Attribute::TARGET_CLASS)]
+class EloquentProbeAttribute
+{
+    public static int $calls = 0;
+
+    public function __construct(public string $source)
+    {
+        self::$calls++;
+    }
+}
+
+#[EloquentProbeAttribute('parent')]
+class EloquentProbeParent extends Model
+{
+    public static function probe()
+    {
+        return static::resolveClassAttribute(EloquentProbeAttribute::class, 'source');
+    }
+}
+
+#[EloquentProbeAttribute('trait')]
+trait EloquentProbeTrait
+{
+}
+
+class EloquentProbeChild extends EloquentProbeParent
+{
+    use EloquentProbeTrait;
+}
+
+class EloquentModelChangingCast implements CastsAttributes
+{
+    public function get($model, $key, $value, $attributes)
+    {
+        $model->mergeCasts(['active' => 'integer']);
+
+        return $value;
+    }
+
+    public function set($model, $key, $value, $attributes)
+    {
+        return $value;
+    }
 }
 
 class EloquentModelScalarCustomCast implements CastsAttributes

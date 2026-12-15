@@ -6,6 +6,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
+use function array_key_exists;
+
 trait ManagesLayouts
 {
     /**
@@ -154,10 +156,10 @@ trait ManagesLayouts
      */
     public function yieldContent($section, $default = '')
     {
-        $sectionContent = $default instanceof View ? $default : e($default);
-
         if (isset($this->sections[$section])) {
             $sectionContent = $this->sections[$section];
+        } else {
+            $sectionContent = $default instanceof View ? $default : e($default);
         }
 
         $sectionContent = str_replace('@@parent', '--parent--holder--', $sectionContent);

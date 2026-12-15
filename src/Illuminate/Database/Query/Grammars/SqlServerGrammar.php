@@ -9,6 +9,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
+use function is_bool;
+use function is_null;
+use function is_string;
+
 class SqlServerGrammar extends Grammar
 {
     /**
@@ -476,13 +480,13 @@ class SqlServerGrammar extends Grammar
         $sql = 'merge '.$this->wrapTable($query->from).' ';
 
         $parameters = (new Collection($values))
-            ->map(fn ($record) => '('.$this->parameterize($record).')')
+            ->map(fn ($record): string => '('.$this->parameterize($record).')')
             ->implode(', ');
 
         $sql .= 'using (values '.$parameters.') '.$this->wrapTable('laravel_source').' ('.$columns.') ';
 
         $on = (new Collection($uniqueBy))
-            ->map(fn ($column) => $this->wrap('laravel_source.'.$column).' = '.$this->wrap($query->from.'.'.$column))
+            ->map(fn ($column): string => $this->wrap('laravel_source.'.$column).' = '.$this->wrap($query->from.'.'.$column))
             ->implode(' and ');
 
         $sql .= 'on '.$on.' ';

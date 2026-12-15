@@ -15,6 +15,8 @@ use Illuminate\Validation\Validator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
+use function is_object;
+
 class ValidationFileRuleTest extends TestCase
 {
     public function testBasic()
@@ -33,12 +35,12 @@ class ValidationFileRuleTest extends TestCase
         $this->passes(File::default(), null);
     }
 
-    protected function fails($rule, $values, $messages)
+    protected function fails($rule, $values, $messages): void
     {
         $this->assertValidationRules($rule, $values, false, $messages);
     }
 
-    protected function assertValidationRules($rule, $values, $result, $messages)
+    protected function assertValidationRules($rule, $values, $result, $messages): void
     {
         $values = Arr::wrap($values);
 
@@ -58,7 +60,7 @@ class ValidationFileRuleTest extends TestCase
         }
     }
 
-    protected function passes($rule, $values)
+    protected function passes($rule, $values): void
     {
         $this->assertValidationRules($rule, $values, true, []);
     }
@@ -486,7 +488,7 @@ class ValidationFileRuleTest extends TestCase
     {
         $container = Container::getInstance();
 
-        $container->bind('translator', function () {
+        $container->bind('translator', function (): Translator {
             return new Translator(
                 new ArrayLoader, 'en'
             );

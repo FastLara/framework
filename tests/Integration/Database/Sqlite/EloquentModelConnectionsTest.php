@@ -12,7 +12,7 @@ use Orchestra\Testbench\TestCase;
 #[RequiresDatabase('sqlite')]
 class EloquentModelConnectionsTest extends TestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('database.default', 'conn1');
 
@@ -29,25 +29,25 @@ class EloquentModelConnectionsTest extends TestCase
         ]);
     }
 
-    protected function defineDatabaseMigrations()
+    protected function defineDatabaseMigrations(): void
     {
-        Schema::create('parent', function (Blueprint $table) {
+        Schema::create('parent', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
         });
 
-        Schema::create('child', function (Blueprint $table) {
+        Schema::create('child', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
             $table->integer('parent_id');
         });
 
-        Schema::connection('conn2')->create('parent', function (Blueprint $table) {
+        Schema::connection('conn2')->create('parent', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
         });
 
-        Schema::connection('conn2')->create('child', function (Blueprint $table) {
+        Schema::connection('conn2')->create('child', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name');
             $table->integer('parent_id');

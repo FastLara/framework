@@ -13,13 +13,20 @@ use Illuminate\Mail\MailManager;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\ForwardsCalls;
 use Illuminate\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function count;
+use function is_array;
+use function is_null;
+use function is_string;
+use function sprintf;
+
 class MailFake implements Factory, Fake, Mailer, MailQueue
 {
-    use ForwardsCalls, ReflectsClosures;
+    use Conditionable, ForwardsCalls, ReflectsClosures;
 
     /**
      * The mailer instance.
@@ -369,7 +376,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             return new Collection;
         }
 
-        $callback = $callback ?: fn () => true;
+        $callback = $callback ?: fn (): bool => true;
 
         return $this->mailablesOf($mailable)->filter(fn ($mailable) => $callback($mailable));
     }
@@ -400,7 +407,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
             return new Collection;
         }
 
-        $callback = $callback ?: fn () => true;
+        $callback = $callback ?: fn (): bool => true;
 
         return $this->queuedMailablesOf($mailable)->filter(fn ($mailable) => $callback($mailable));
     }
@@ -424,7 +431,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      */
     protected function mailablesOf($type)
     {
-        return (new Collection($this->mailables))->filter(fn ($mailable) => $mailable instanceof $type);
+        return (new Collection($this->mailables))->filter(fn ($mailable): bool => $mailable instanceof $type);
     }
 
     /**
@@ -435,7 +442,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
      */
     protected function queuedMailablesOf($type)
     {
-        return (new Collection($this->queuedMailables))->filter(fn ($mailable) => $mailable instanceof $type);
+        return (new Collection($this->queuedMailables))->filter(fn ($mailable): bool => $mailable instanceof $type);
     }
 
     /**

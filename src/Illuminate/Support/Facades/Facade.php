@@ -16,6 +16,8 @@ use Mockery;
 use Mockery\LegacyMockInterface;
 use RuntimeException;
 
+use function func_get_args;
+
 abstract class Facade
 {
     /**
@@ -52,7 +54,7 @@ abstract class Facade
             $callback(static::getFacadeRoot(), static::$app);
         }
 
-        static::$app->afterResolving($accessor, function ($service, $app) use ($callback) {
+        static::$app->afterResolving($accessor, function ($service, $app) use ($callback): void {
             $callback($service, $app);
         });
     }
@@ -67,7 +69,7 @@ abstract class Facade
         if (! static::isMock()) {
             $class = static::getMockableClass();
 
-            return tap($class ? Mockery::spy($class) : Mockery::spy(), function ($spy) {
+            return tap($class ? Mockery::spy($class) : Mockery::spy(), function ($spy): void {
                 static::swap($spy);
             });
         }
@@ -128,7 +130,7 @@ abstract class Facade
      */
     protected static function createFreshMockInstance()
     {
-        return tap(static::createMock(), function ($mock) {
+        return tap(static::createMock(), function ($mock): void {
             static::swap($mock);
 
             $mock->shouldAllowMockingProtectedMethods();

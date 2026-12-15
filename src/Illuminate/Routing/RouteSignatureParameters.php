@@ -7,6 +7,9 @@ use Illuminate\Support\Str;
 use ReflectionFunction;
 use ReflectionMethod;
 
+use function count;
+use function is_string;
+
 class RouteSignatureParameters
 {
     /**
@@ -40,7 +43,7 @@ class RouteSignatureParameters
 
         return match (true) {
             ! empty($conditions['subClass']) => array_filter($parameters, fn ($p) => Reflector::isParameterSubclassOf($p, $conditions['subClass'])),
-            ! empty($conditions['backedEnum']) => array_filter($parameters, fn ($p) => Reflector::isParameterBackedEnumWithStringBackingType($p)),
+            ! empty($conditions['backedEnum']) => array_filter($parameters, Reflector::isParameterBackedEnumWithStringBackingType(...)),
             default => $parameters,
         };
     }

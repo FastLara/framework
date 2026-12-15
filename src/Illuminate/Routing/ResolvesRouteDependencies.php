@@ -11,6 +11,10 @@ use ReflectionMethod;
 use ReflectionParameter;
 use stdClass;
 
+use function is_null;
+use function is_object;
+use function is_string;
+
 trait ResolvesRouteDependencies
 {
     /**
@@ -104,7 +108,7 @@ trait ResolvesRouteDependencies
      */
     protected function alreadyInParameters($class, array $parameters)
     {
-        return ! is_null(Arr::first($parameters, fn ($value) => $value instanceof $class));
+        return ! is_null(Arr::first($parameters, fn ($value): bool => $value instanceof $class));
     }
 
     /**

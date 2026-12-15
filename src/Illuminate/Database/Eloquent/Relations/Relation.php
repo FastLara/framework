@@ -13,6 +13,12 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Traits\ForwardsCalls;
 use Illuminate\Support\Traits\Macroable;
 
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
  * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
@@ -361,9 +367,16 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, $key = null)
     {
-        $values = [];
-        foreach ($models as $model) {
-            $values[] = $key ? $model->getAttribute($key) : $model->getKey();
+        $values = Model::extractDirectAttributeValues($models, $key);
+
+        if ($values === null) {
+            $values = [];
+
+            foreach ($models as $model) {
+                $values[] = $key ? $model->getAttribute($key) : $model->getKey();
+            }
+        } else {
+            $values = array_values($values);
         }
 
         $keys = [];

@@ -14,6 +14,12 @@ use Illuminate\Support\Str;
 use Predis\Response\ErrorInterface;
 use RuntimeException;
 
+use function count;
+use function defined;
+use function func_get_args;
+use function is_array;
+use function is_null;
+
 class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
     use RetrievesMultipleKeys {
@@ -109,7 +115,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
             return $this->manyAlias($keys);
         }
 
-        $values = $connection->mget(array_map(function ($key) {
+        $values = $connection->mget(array_map(function ($key): string {
             return $this->prefix.$key;
         }, $keys));
 
@@ -141,11 +147,11 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         }
 
         // A single endpoint can enforce cluster slots even when the client is not cluster-aware...
-        $prefixedKeys = array_map(fn ($key) => $this->prefix.$key, $keys);
+        $prefixedKeys = array_map(fn ($key): string => $this->prefix.$key, $keys);
 
         $values = $connection instanceof PhpRedisConnection
             ? $connection->getManyViaPipeline($prefixedKeys)
-            : $connection->pipeline(function ($pipeline) use ($prefixedKeys) {
+            : $connection->pipeline(function ($pipeline) use ($prefixedKeys): void {
                 foreach ($prefixedKeys as $key) {
                     $pipeline->get($key);
                 }
@@ -235,7 +241,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     protected function putManyViaPipeline($connection, array $serializedValues, $seconds)
     {
-        $results = $connection->idempotentPipeline(function ($pipeline) use ($serializedValues, $seconds) {
+        $results = $connection->idempotentPipeline(function ($pipeline) use ($serializedValues, $seconds): void {
             foreach ($serializedValues as $key => $value) {
                 $pipeline->setex($key, (int) max(1, $seconds), $value);
             }
@@ -278,13 +284,13 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         }
 
         // A single endpoint can enforce cluster slots even when the client is not cluster-aware...
-        $results = $connection->idempotentPipeline(function ($pipeline) use ($values, $connection) {
+        $results = $connection->idempotentPipeline(function ($pipeline) use ($values, $connection): void {
             foreach ($values as $key => $value) {
                 $pipeline->set($this->prefix.$key, $this->connectionAwareSerialize($value, $connection));
             }
         });
 
-        return array_combine(array_keys($values), array_map(fn ($result) => (bool) $result, $results));
+        return array_combine(array_keys($values), array_map(fn ($result): bool => (bool) $result, $results));
     }
 
     /**
@@ -417,13 +423,13 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         }
 
         // A single endpoint can enforce cluster slots even when the client is not cluster-aware...
-        $results = $connection->idempotentPipeline(function ($pipeline) use ($keys) {
+        $results = $connection->idempotentPipeline(function ($pipeline) use ($keys): void {
             foreach ($keys as $key) {
                 $pipeline->del($this->prefix.$key);
             }
         });
 
-        return array_map(fn ($result) => (bool) $result, $results);
+        return array_map(fn ($result): bool => (bool) $result, $results);
     }
 
     /**

@@ -13,6 +13,8 @@ use Illuminate\Support\ProcessUtils;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function count;
+
 class ScheduleListCommandTest extends TestCase
 {
     public $schedule;
@@ -22,7 +24,7 @@ class ScheduleListCommandTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow('2023-01-01');
-        ScheduleListCommand::resolveTerminalWidthUsing(fn () => 80);
+        ScheduleListCommand::resolveTerminalWidthUsing(fn (): int => 80);
 
         $this->schedule = $this->app->make(Schedule::class);
     }
@@ -57,7 +59,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->call(FooCall::class)->everyMinute();
         $this->schedule->call([FooCall::class, 'fooFunction'])->everyMinute();
 
-        $this->schedule->call(fn () => '')->everyMinute();
+        $this->schedule->call(fn (): string => '')->everyMinute();
         $closureLineNumber = __LINE__ - 1;
         $closureFilePath = __FILE__;
 
@@ -87,7 +89,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->job(FooJob::class)->name('foo-named-job')->everyMinute();
         $this->schedule->job(new FooParamJob('test'))->name('foo-named-param-job')->everyMinute();
         $this->schedule->command('inspire')->cron('0 9,17 * * *');
-        $this->schedule->call(fn () => '')->everyMinute();
+        $this->schedule->call(fn (): string => '')->everyMinute();
 
         $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
         $output = Artisan::output();
@@ -114,7 +116,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertNull($data[2]['description']);
         $this->assertSame('1 minute from now', $data[2]['next_due_date_human']);
 
-        $this->assertSame('Illuminate\Tests\Integration\Console\Scheduling\FooJob', $data[3]['command']);
+        $this->assertSame(FooJob::class, $data[3]['command']);
 
         $this->assertSame('foo-named-job', $data[5]['command']);
 
@@ -144,7 +146,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command(FooCommand::class)->quarterly()->onOneServer();
         $this->schedule->command('inspire')->everyMinute();
-        $this->schedule->call(fn () => '')->name('foo-callback')->everyMinute()->onOneServer();
+        $this->schedule->call(fn (): string => '')->name('foo-callback')->everyMinute()->onOneServer();
 
         $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
         $output = Artisan::output();
@@ -182,7 +184,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertSame(['production'], $data[0]['environments']);
 
         $this->assertSame('*/5 * * * *', $data[1]['expression']);
-        $this->assertSame('Illuminate\Tests\Integration\Console\Scheduling\FooJob', $data[1]['command']);
+        $this->assertSame(FooJob::class, $data[1]['command']);
         $this->assertSame([], $data[1]['environments']);
     }
 
@@ -213,7 +215,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertSame(['local'], $data[1]['environments']);
 
         $this->assertSame('*/10 * * * *', $data[2]['expression']);
-        $this->assertSame('Illuminate\Tests\Integration\Console\Scheduling\FooJob', $data[2]['command']);
+        $this->assertSame(FooJob::class, $data[2]['command']);
         $this->assertSame([], $data[2]['environments']);
     }
 
@@ -307,7 +309,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertSame(['Europe/Amsterdam', 'Europe/Zurich'], array_column($data, 'timezone'));
     }
 
-    public static function daylightSavingTimeDatesProvider()
+    public static function daylightSavingTimeDatesProvider(): array
     {
         return [
             'summer time' => ['2026-09-30 12:00:00 UTC'],
@@ -370,7 +372,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertSame('2023-01-01 08:00:00 +00:00', $data[0]['next_due_date']);
     }
 
-    public static function expressionTimezoneConversionProvider()
+    public static function expressionTimezoneConversionProvider(): array
     {
         return [
             // [cron expression, event timezone, display timezone, expected expressions]
@@ -601,7 +603,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command(FooCommand::class)->quarterly();
         $this->schedule->command('inspire')->everyMinute();
-        $this->schedule->call(fn () => '')->everyMinute();
+        $this->schedule->call(fn (): string => '')->everyMinute();
 
         $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
             '--json' => true,
@@ -640,7 +642,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->call(FooCall::class)->everyMinute();
         $this->schedule->call([FooCall::class, 'fooFunction'])->everyMinute();
 
-        $this->schedule->call(fn () => '')->everyMinute();
+        $this->schedule->call(fn (): string => '')->everyMinute();
         $closureLineNumber = __LINE__ - 1;
         $closureFilePath = __FILE__;
 
@@ -693,7 +695,7 @@ class ScheduleListCommandTest extends TestCase
 
     public function testClosureCommandsMayBeScheduled()
     {
-        $closure = function () {
+        $closure = function (): void {
         };
 
         Artisan::command('one', $closure)->weekly()->everySecond();

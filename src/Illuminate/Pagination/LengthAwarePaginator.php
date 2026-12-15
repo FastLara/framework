@@ -11,6 +11,9 @@ use Illuminate\Support\Collection;
 use IteratorAggregate;
 use JsonSerializable;
 
+use function function_exists;
+use function is_array;
+
 /**
  * @template TKey of array-key
  *
@@ -121,7 +124,7 @@ class LengthAwarePaginator extends AbstractPaginator implements Arrayable, Array
                 return [['url' => null, 'label' => '...', 'active' => false]];
             }
 
-            return (new Collection($item))->map(function ($url, $page) {
+            return (new Collection($item))->map(function ($url, $page): array {
                 return [
                     'url' => $url,
                     'label' => (string) $page,

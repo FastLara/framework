@@ -10,6 +10,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Fluent;
 use RuntimeException;
 
+use function in_array;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 class SQLiteGrammar extends Grammar
 {
     /**
@@ -245,7 +250,7 @@ class SQLiteGrammar extends Grammar
      */
     protected function addForeignKeys($foreignKeys)
     {
-        return (new Collection($foreignKeys))->reduce(function ($sql, $foreign) {
+        return (new Collection($foreignKeys))->reduce(function ($sql, $foreign): string {
             // Once we have all the foreign key commands for the table creation statement
             // we'll loop through each of them and add them to the create table SQL we
             // are building, since SQLite needs foreign keys on the tables creation.
@@ -512,7 +517,7 @@ class SQLiteGrammar extends Grammar
 
         $columns = $this->prefixArray('drop column', $this->wrapArray($command->columns));
 
-        return (new Collection($columns))->map(fn ($column) => 'alter table '.$table.' '.$column)->all();
+        return (new Collection($columns))->map(fn ($column): string => 'alter table '.$table.' '.$column)->all();
     }
 
     /**
@@ -601,7 +606,7 @@ class SQLiteGrammar extends Grammar
     {
         $indexes = $this->connection->getSchemaBuilder()->getIndexes($blueprint->getTable());
 
-        $index = Arr::first($indexes, fn ($index) => $index['name'] === $command->from);
+        $index = Arr::first($indexes, fn ($index): bool => $index['name'] === $command->from);
 
         if (! $index) {
             throw new RuntimeException("Index [{$command->from}] does not exist.");

@@ -18,6 +18,11 @@ use Illuminate\Support\ViewErrorBag;
 use Stringable;
 use Throwable;
 
+use function array_key_exists;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 {
     use Macroable {
@@ -73,7 +78,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
         $this->engine = $engine;
         $this->factory = $factory;
 
-        $this->data = $data instanceof Arrayable ? $data->toArray() : (array) $data;
+        $this->data = is_array($data) ? $data : ($data instanceof Arrayable ? $data->toArray() : (array) $data);
     }
 
     /**

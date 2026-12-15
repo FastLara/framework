@@ -16,6 +16,8 @@ use Illuminate\Validation\Validator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
+use function is_object;
+
 class ValidationPasswordRuleTest extends TestCase
 {
     public function testString()
@@ -58,7 +60,7 @@ class ValidationPasswordRuleTest extends TestCase
     public function testConditional()
     {
         $is_privileged_user = true;
-        $rule = (new Password(8))->when($is_privileged_user, function ($rule) {
+        $rule = (new Password(8))->when($is_privileged_user, function ($rule): void {
             $rule->symbols();
         });
         $this->assertInstanceOf(Password::class, $rule);
@@ -68,7 +70,7 @@ class ValidationPasswordRuleTest extends TestCase
         ]);
 
         $is_privileged_user = false;
-        $rule = (new Password(8))->when($is_privileged_user, function ($rule) {
+        $rule = (new Password(8))->when($is_privileged_user, function ($rule): void {
             $rule->symbols();
         });
         $this->assertInstanceOf(Password::class, $rule);
@@ -190,7 +192,7 @@ class ValidationPasswordRuleTest extends TestCase
             'abcabcabc!' => 1000,
         ]);
 
-        $makeRules = function () {
+        $makeRules = function (): array {
             return ['required', Password::min(8)->mixedCase()->numbers()];
         };
 
@@ -220,7 +222,7 @@ class ValidationPasswordRuleTest extends TestCase
 
         $this->passes($makeRules(), ['4564654564564Abc']);
 
-        $makeRules = function () {
+        $makeRules = function (): array {
             return ['nullable', 'confirmed', Password::min(8)->letters()->symbols()->uncompromised()];
         };
 
@@ -350,7 +352,7 @@ class ValidationPasswordRuleTest extends TestCase
 
     public function testPassesWithCustomRules()
     {
-        $closureRule = function ($attribute, $value, $fail) {
+        $closureRule = function ($attribute, $value, $fail): void {
             if ($value !== 'aa') {
                 $fail('Custom rule closure failed');
             }
@@ -358,7 +360,7 @@ class ValidationPasswordRuleTest extends TestCase
 
         $ruleObject = new class implements RuleContract
         {
-            public function passes($attribute, $value)
+            public function passes($attribute, $value): bool
             {
                 return $value === 'aa';
             }
@@ -562,17 +564,17 @@ class ValidationPasswordRuleTest extends TestCase
         );
     }
 
-    protected function passes($rule, $values)
+    protected function passes($rule, $values): void
     {
         $this->assertValidationRules($rule, $values, true, []);
     }
 
-    protected function fails($rule, $values, $messages)
+    protected function fails($rule, $values, $messages): void
     {
         $this->assertValidationRules($rule, $values, false, $messages);
     }
 
-    protected function assertValidationRules($rule, $values, $result, $messages)
+    protected function assertValidationRules($rule, $values, $result, $messages): void
     {
         foreach ($values as $value) {
             $v = new Validator(
@@ -594,7 +596,7 @@ class ValidationPasswordRuleTest extends TestCase
     {
         $container = Container::getInstance();
 
-        $container->bind('translator', function () {
+        $container->bind('translator', function (): Translator {
             return new Translator(
                 new ArrayLoader, 'en'
             );

@@ -10,9 +10,9 @@ use RuntimeException;
 
 class EloquentModelHashedCastingTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('hashed_casts', function (Blueprint $table) {
+        Schema::create('hashed_casts', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('password')->nullable();
         });

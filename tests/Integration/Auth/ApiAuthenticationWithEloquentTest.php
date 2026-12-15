@@ -11,7 +11,7 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 #[RequiresPhpExtension('pdo_mysql')]
 class ApiAuthenticationWithEloquentTest extends TestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         // Auth configuration
         $app['config']->set('auth.defaults.guard', 'api');
@@ -38,7 +38,7 @@ class ApiAuthenticationWithEloquentTest extends TestCase
 
     public function testAuthenticationViaApiWithEloquentUsingWrongDatabaseCredentialsShouldNotCauseInfiniteLoop()
     {
-        Route::get('/auth', function () {
+        Route::get('/auth', function (): string {
             return 'success';
         })->middleware('auth:api');
 

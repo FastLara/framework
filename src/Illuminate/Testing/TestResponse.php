@@ -29,6 +29,12 @@ use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function count;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_null;
+
 /**
  * @template TResponse of \Symfony\Component\HttpFoundation\Response
  *
@@ -1135,7 +1141,7 @@ class TestResponse implements ArrayAccess
 
         PHPUnit::withResponse($this)->assertTrue(
             count($unexpectedErrorKeys) === 0,
-            'Response has unexpected validation errors: '.(new Collection($unexpectedErrorKeys))->keys()->map(fn ($key) => "'{$key}'")->join(', ')
+            'Response has unexpected validation errors: '.(new Collection($unexpectedErrorKeys))->keys()->map(fn ($key): string => "'{$key}'")->join(', ')
         );
 
         return $this;
@@ -1558,7 +1564,7 @@ class TestResponse implements ArrayAccess
 
         PHPUnit::withResponse($this)->assertTrue(
             count($unexpectedErrorKeys) === 0,
-            'Response has unexpected validation errors: '.(new Collection($unexpectedErrorKeys))->keys()->map(fn ($key) => "'{$key}'")->join(', ')
+            'Response has unexpected validation errors: '.(new Collection($unexpectedErrorKeys))->keys()->map(fn ($key): string => "'{$key}'")->join(', ')
         );
 
         return $this;
@@ -1754,7 +1760,7 @@ class TestResponse implements ArrayAccess
         PHPUnit::withResponse($this)->assertFalse(
             $hasErrors,
             'Session has unexpected errors: '.PHP_EOL.PHP_EOL.
-            json_encode((function () use ($hasErrors) {
+            json_encode((function () use ($hasErrors): array {
                 $errors = [];
 
                 $sessionErrors = $this->session()->get('errors');

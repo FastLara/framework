@@ -7,6 +7,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function count;
+use function in_array;
+
 #[AsCommand(name: 'migrate:status')]
 class StatusCommand extends BaseCommand
 {
@@ -110,7 +113,7 @@ class StatusCommand extends BaseCommand
         $hasPending = false;
 
         return (new Collection($this->getAllMigrationFiles()))
-            ->map(function ($migration) use ($ran, $batches, &$hasPending) {
+            ->map(function ($migration) use ($ran, $batches, &$hasPending): array {
                 $migrationName = $this->migrator->getMigrationName($migration);
 
                 if (in_array($migrationName, $ran)) {

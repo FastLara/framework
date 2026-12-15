@@ -10,6 +10,7 @@ use Illuminate\Contracts\Database\Eloquent\SupportsPartialRelations;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Concerns\BuildsQueries;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Concerns\LoadsJoinedRelations;
 use Illuminate\Database\Eloquent\Concerns\QueriesRelationships;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -27,7 +28,19 @@ use ReflectionClass;
 use ReflectionMethod;
 use SortDirection;
 
+use function array_key_exists;
+use function array_slice;
+use function call_user_func;
+use function count;
+use function func_get_args;
+use function func_num_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function strlen;
 
 /**
  * @template TModel of \Illuminate\Database\Eloquent\Model
@@ -518,17 +531,22 @@ class Builder implements BuilderContract
         $instance = $this->newModelInstance();
         $multiple = count($items) > 1;
 
-        if ($multiple && $this->usesScalarHydration() &&
+        if (! $multiple) {
+            foreach ($items as $key => $item) {
+                return $instance->newCollection([$key => $instance->newFromBuilder($item)]);
+            }
+
+            return $instance->newCollection([]);
+        }
+
+        if ($this->usesScalarHydration() &&
             ($models = Model::hydrateScalarBatch($instance, $items)) !== null) {
             return $instance->newCollection($models);
         }
 
-        return $instance->newCollection(array_map(function ($item) use ($multiple, $instance) {
+        return $instance->newCollection(array_map(function ($item) use ($instance) {
             $model = $instance->newFromBuilder($item);
-
-            if ($multiple) {
-                $model->preventsLazyLoading = Model::preventsLazyLoading();
-            }
+            $model->preventsLazyLoading = Model::preventsLazyLoading();
 
             return $model;
         }, $items));
@@ -583,7 +601,7 @@ class Builder implements BuilderContract
             $values = [$values];
         }
 
-        $this->model::unguarded(function () use (&$values) {
+        $this->model::unguarded(function () use (&$values): void {
             foreach ($values as $key => $rowValues) {
                 $values[$key] = tap(
                     $this->newModelInstance($rowValues),
@@ -794,7 +812,7 @@ class Builder implements BuilderContract
      */
     public function updateOrCreate(array $attributes, Closure|array $values = [])
     {
-        return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values) {
+        return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values))->save();
             }
@@ -810,7 +828,7 @@ class Builder implements BuilderContract
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', $default = 1, $step = 1, array $extra = [])
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -946,9 +964,17 @@ class Builder implements BuilderContract
                     array_first($builder->eagerLoad), $joinedRelation);
         }
 
-        return $this->applyAfterQueryCallbacks(
-            $builder->getModel()->newCollection($models)
-        );
+        $collection = $builder->getModel()->newCollection($models);
+
+        if (static::class === self::class && is_array($models) && count($models) > 1 &&
+            $collection::class === Collection::class && ! Model::isAutomaticallyEagerLoadingRelationships() &&
+            $builder->query::class === QueryBuilder::class &&
+            ($connection = $builder->query->getConnection()) instanceof Connection &&
+            ($relations = $connection->relationBatchFor($builder->model::class))) {
+            RelationBatch::register($models, $relations, $connection);
+        }
+
+        return $this->applyAfterQueryCallbacks($collection);
     }
 
     /**
@@ -1309,7 +1335,7 @@ class Builder implements BuilderContract
      */
     public function create(array $attributes = [])
     {
-        return tap($this->newModelInstance($attributes), function ($instance) {
+        return tap($this->newModelInstance($attributes), function ($instance): void {
             $instance->save();
         });
     }
@@ -1393,7 +1419,7 @@ class Builder implements BuilderContract
         $time = $this->model->freshTimestamp();
 
         if ($column) {
-            $columns = (new BaseCollection(Arr::wrap($column)))->mapWithKeys(fn ($column) => [$column => $time])->all();
+            $columns = (new BaseCollection(Arr::wrap($column)))->mapWithKeys(fn ($column): array => [$column => $time])->all();
 
             return $this->toBase()->update($columns);
         }
@@ -1572,7 +1598,7 @@ class Builder implements BuilderContract
 
         if (! is_null($column) &&
             ! array_key_exists($column, $update) &&
-            ! in_array($column, $update)) {
+            ! in_array($column, array_filter($update, is_int(...), ARRAY_FILTER_USE_KEY), true)) {
             $update[] = $column;
         }
 
@@ -1640,7 +1666,7 @@ class Builder implements BuilderContract
             // If the scope key is an integer, then the scope was passed as the value and
             // the parameter list is empty, so we will format the scope name and these
             // parameters here. Then, we'll be ready to call the scope on the model.
-            if (is_int($scope)) {
+            if (\is_int($scope)) {
                 [$scope, $parameters] = [$parameters, []];
             }
 
@@ -1673,7 +1699,7 @@ class Builder implements BuilderContract
                 continue;
             }
 
-            $builder->callScope(function (self $builder) use ($scope) {
+            $builder->callScope(function (self $builder) use ($scope): void {
                 // If the scope is a Closure we will just go ahead and call the scope with the
                 // builder instance. The "callScope" method will properly group the clauses
                 // that are added to this query so "where" clauses maintain proper logic.
@@ -1883,6 +1909,13 @@ class Builder implements BuilderContract
             return [];
         }
 
+        // A single plain relation has neither nested constraints nor a column list.
+        if (static::class === self::class && count($relations) === 1 &&
+            is_string($name = $relations[0] ?? null) && $name !== '' &&
+            ! is_numeric($name) && ! str_contains($name, '.') && ! str_contains($name, ':')) {
+            return [$name => static fn ($builder) => $builder];
+        }
+
         $results = [];
 
         foreach ($this->prepareNestedWithRelationships($relations) as $name => $constraints) {
@@ -1941,7 +1974,7 @@ class Builder implements BuilderContract
 
             $preparedRelationships[$prefix.$key] = $this->combineConstraints([
                 $value,
-                $preparedRelationships[$prefix.$key] ?? static function () {
+                $preparedRelationships[$prefix.$key] ?? static function (): void {
                     //
                 },
             ]);
@@ -1976,7 +2009,7 @@ class Builder implements BuilderContract
     {
         return str_contains($name, ':')
             ? $this->createSelectWithConstraint($name)
-            : [$name, static function () {
+            : [$name, static function (): void {
                 //
             }];
     }
@@ -1989,7 +2022,7 @@ class Builder implements BuilderContract
      */
     protected function createSelectWithConstraint($name)
     {
-        return [explode(':', $name)[0], static function ($query) use ($name) {
+        return [explode(':', $name)[0], static function ($query) use ($name): void {
             $query->select(array_map(static function ($column) use ($query) {
                 return $query instanceof BelongsToMany
                     || $query instanceof HasOneOrManyThrough
@@ -2018,7 +2051,7 @@ class Builder implements BuilderContract
             $progress[] = $segment;
 
             if (! isset($results[$last = implode('.', $progress)])) {
-                $results[$last] = static function () {
+                $results[$last] = static function (): void {
                     //
                 };
             }

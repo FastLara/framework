@@ -11,6 +11,11 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function func_get_args;
+use function is_array;
+use function is_null;
+use function is_object;
+
 trait HasEvents
 {
     /**
@@ -255,7 +260,7 @@ trait HasEvents
     protected function filterModelEventResults($result)
     {
         if (is_array($result)) {
-            $result = array_filter($result, function ($response) {
+            $result = array_filter($result, function ($response): bool {
                 return ! is_null($response);
             });
         }

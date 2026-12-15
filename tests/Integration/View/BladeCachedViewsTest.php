@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\View;
 use Orchestra\Testbench\Attributes\WithCachedViews;
 use Orchestra\Testbench\TestCase;
 
+use function dirname;
 use function Illuminate\Filesystem\join_paths;
 
 #[WithCachedViews]
@@ -57,7 +58,7 @@ class BladeCachedViewsTest extends TestCase
             $rendered = $compiler->usingEchoFormat(
                 'new \Illuminate\Support\EncodedHtmlString(%s)',
                 function () use ($compiler, $path, $default, $value) {
-                    EncodedHtmlString::encodeUsing(fn ($string) => 'SECURED:'.$string);
+                    EncodedHtmlString::encodeUsing(fn ($string): string => 'SECURED:'.$string);
 
                     $this->assertNotSame($default, $compiler->getCompiledPath($path));
 

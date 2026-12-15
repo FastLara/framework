@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Str;
 
+use function count;
+use function in_array;
+
 trait GuardsAttributes
 {
     /**

@@ -13,6 +13,9 @@ use Predis\Connection\ConnectionException;
 use RedisException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
+use function is_bool;
+use function sprintf;
+
 class RedisBroadcaster extends Broadcaster
 {
     use UsePusherChannelConventions;
@@ -182,7 +185,7 @@ LUA;
      */
     protected function formatChannels(array $channels)
     {
-        return array_map(function ($channel) {
+        return array_map(function ($channel): string {
             return $this->prefix.$channel;
         }, parent::formatChannels($channels));
     }

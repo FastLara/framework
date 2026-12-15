@@ -94,7 +94,7 @@ class DatabaseEloquentRelationTest extends TestCase
 
         $this->assertFalse($related::isIgnoringTouch());
 
-        Model::withoutTouching(function () use ($connection, $related) {
+        Model::withoutTouching(function () use ($connection, $related): void {
             $this->assertTrue($related::isIgnoringTouch());
 
             $this->newHasOne($connection, $related, new EloquentNoTouchingModelStub)->touch();
@@ -113,7 +113,7 @@ class DatabaseEloquentRelationTest extends TestCase
         $this->assertFalse($related::isIgnoringTouch());
         $this->assertFalse($anotherRelated::isIgnoringTouch());
 
-        EloquentNoTouchingModelStub::withoutTouching(function () use ($connection, $related, $anotherRelated) {
+        EloquentNoTouchingModelStub::withoutTouching(function () use ($connection, $related, $anotherRelated): void {
             $this->assertTrue($related::isIgnoringTouch());
             $this->assertFalse($anotherRelated::isIgnoringTouch());
 
@@ -136,7 +136,7 @@ class DatabaseEloquentRelationTest extends TestCase
         $this->assertFalse($related::isIgnoringTouch());
         $this->assertFalse($relatedChild::isIgnoringTouch());
 
-        EloquentNoTouchingModelStub::withoutTouching(function () use ($connection, $related, $relatedChild) {
+        EloquentNoTouchingModelStub::withoutTouching(function () use ($connection, $related, $relatedChild): void {
             $this->assertTrue($related::isIgnoringTouch());
             $this->assertTrue($relatedChild::isIgnoringTouch());
 
@@ -275,7 +275,7 @@ class DatabaseEloquentRelationTest extends TestCase
 
     public function testMacroable()
     {
-        Relation::macro('foo', function () {
+        Relation::macro('foo', function (): string {
             return 'foo';
         });
 

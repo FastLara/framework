@@ -10,6 +10,8 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use stdClass;
 
+use function func_get_args;
+
 class ContainerCallTest extends TestCase
 {
     public function testCallWithAtSignBasedClassReferencesWithoutMethodThrowsException()
@@ -53,7 +55,7 @@ class ContainerCallTest extends TestCase
     public function testCallWithStaticMethodNameString()
     {
         $container = new Container;
-        $result = $container->call('Illuminate\Tests\Container\ContainerStaticMethodStub::inject');
+        $result = $container->call(ContainerStaticMethodStub::class.'::inject');
         $this->assertInstanceOf(ContainerCallConcreteStub::class, $result[0]);
         $this->assertSame('taylor', $result[1]);
     }
@@ -170,7 +172,7 @@ class ContainerCallTest extends TestCase
         $stub2 = new ContainerCallConcreteStub;
 
         $container = new Container;
-        $container->bind(ContainerCallConcreteStub::class, function () use ($stub1, $stub2) {
+        $container->bind(ContainerCallConcreteStub::class, function () use ($stub1, $stub2): array {
             return [
                 $stub1,
                 $stub2,
@@ -279,17 +281,17 @@ class ContainerCallTest extends TestCase
 
 class ContainerTestCallStub
 {
-    public function work()
+    public function work(): array
     {
         return func_get_args();
     }
 
-    public function inject(ContainerCallConcreteStub $stub, $default = 'taylor')
+    public function inject(ContainerCallConcreteStub $stub, $default = 'taylor'): array
     {
         return func_get_args();
     }
 
-    public function unresolvable($foo, $bar)
+    public function unresolvable($foo, $bar): array
     {
         return func_get_args();
     }
@@ -307,7 +309,7 @@ class ContainerCallContextualConcreteStub extends ContainerCallConcreteStub
 
 class ContainerCallFailingStub
 {
-    public function handle(ContainerCallConcreteStub $stub)
+    public function handle(ContainerCallConcreteStub $stub): never
     {
         throw new RuntimeException('Expected.');
     }
@@ -320,7 +322,7 @@ function containerTestInject(ContainerCallConcreteStub $stub, $default = 'taylor
 
 class ContainerStaticMethodStub
 {
-    public static function inject(ContainerCallConcreteStub $stub, $default = 'taylor')
+    public static function inject(ContainerCallConcreteStub $stub, $default = 'taylor'): array
     {
         return func_get_args();
     }
@@ -328,7 +330,7 @@ class ContainerStaticMethodStub
 
 class ContainerCallCallableStub
 {
-    public function __invoke(ContainerCallConcreteStub $stub, $default = 'jeffrey')
+    public function __invoke(ContainerCallConcreteStub $stub, $default = 'jeffrey'): array
     {
         return func_get_args();
     }
@@ -346,7 +348,7 @@ class ContainerCallCallableClassStringStub
         $this->default = $default;
     }
 
-    public function __invoke(ContainerTestCallStub $dependency)
+    public function __invoke(ContainerTestCallStub $dependency): array
     {
         return [$this->stub, $this->default, $dependency];
     }

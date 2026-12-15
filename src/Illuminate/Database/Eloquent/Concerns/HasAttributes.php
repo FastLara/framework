@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\InvalidCastException;
 use Illuminate\Database\Eloquent\JsonEncodingException;
 use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\RelationBatch;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Database\MariaDbConnection;
@@ -61,7 +62,25 @@ use RuntimeException;
 use Stringable;
 use ValueError;
 
+use function array_key_exists;
+use function call_user_func;
+use function constant;
+use function count;
+use function dirname;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function sprintf;
+use function strlen;
 
 trait HasAttributes
 {
@@ -411,6 +430,28 @@ trait HasAttributes
         $defaultPrimitiveCasts = $batch !== null
             ? $batch['defaultPrimitiveCasts']
             : static::$primitiveCastTypes === self::$primitiveCastTypes;
+
+        // Reuse only dates already validated in this batch. Check the live key,
+        // casts and connection on every row, including rows of the same class.
+        if ($batch !== null && $this->casts === [] && $this->timestamps &&
+            $defaultPrimitiveCasts && $this->keyType === 'int' &&
+            (static::$castTypeCache['int'] ?? 'int') === 'int' &&
+            is_string($this->primaryKey) && ! is_numeric($this->primaryKey) &&
+            is_int($attributes[$this->primaryKey] ?? null) &&
+            is_string($created = static::CREATED_AT) && is_string($updated = static::UPDATED_AT) &&
+            $created !== $updated && is_string($first = $attributes[$created] ?? null) &&
+            is_string($last = $attributes[$updated] ?? null) &&
+            isset($batch['dates'][$first], $batch['dates'][$last]) &&
+            ($this->dateFormat === 'Y-m-d H:i:s' || (! $this->dateFormat &&
+                ($this->connection === null || is_string($this->connection)) &&
+                ($batch['formats'][$class."\0".($this->connection ?? '')] ?? null) === true)) &&
+            ReflectionReference::fromArrayElement($attributes, $created) === null &&
+            ReflectionReference::fromArrayElement($attributes, $updated) === null) {
+            $attributes[$created] = $batch['dates'][$first];
+            $attributes[$updated] = $batch['dates'][$last];
+
+            return $attributes;
+        }
 
         $scalarCasts = [];
         $dateCasts = [];
@@ -1001,19 +1042,48 @@ trait HasAttributes
      */
     protected function addCastAttributesToArray(array $attributes, array $mutatedAttributes)
     {
+        $standard = null;
+
         foreach ($this->getCasts() as $key => $value) {
-            if (! array_key_exists($key, $attributes) ||
-                in_array($key, $mutatedAttributes)) {
+            if (! array_key_exists($key, $attributes)) {
                 continue;
             }
 
-            if (($value === 'int' || $value === 'integer') &&
-                (is_int($attributes[$key]) || is_string($attributes[$key])) &&
+            // Native values need no conversion, even when they came from a
+            // mutator. Recheck the live declaration after any earlier caster.
+            if (($attributes[$key] === null || is_scalar($attributes[$key])) &&
+                is_string($value) && is_string($key) && ! is_numeric($key) &&
                 (static::$castTypeCache[$value] ?? null) === $value &&
-                in_array($value, static::$primitiveCastTypes, true) &&
-                $this->usesStandardCastingMethods()) {
-                $attributes[$key] = (int) $attributes[$key];
+                ($standard ??= $this->usesStandardCastingMethods()) &&
+                (($this->casts[$key] ?? null) === $value ||
+                    ($this->primaryKey === $key && $this->incrementing && $this->keyType === $value &&
+                        ! array_key_exists($key, $this->casts))) &&
+                in_array($value, static::$primitiveCastTypes, true)) {
+                $raw = $attributes[$key];
 
+                if ($raw === null || match ($value) {
+                    'bool', 'boolean' => is_bool($raw),
+                    'int', 'integer' => is_int($raw),
+                    'string' => is_string($raw),
+                    default => false,
+                }) {
+                    continue;
+                }
+
+                if (in_array($value, ['int', 'integer', 'bool', 'boolean', 'string'], true)) {
+                    if (! in_array($key, $mutatedAttributes)) {
+                        $attributes[$key] = match ($value) {
+                            'bool', 'boolean' => (bool) $raw,
+                            'string' => (string) $raw,
+                            default => (int) $raw,
+                        };
+                    }
+
+                    continue;
+                }
+            }
+
+            if (in_array($key, $mutatedAttributes)) {
                 continue;
             }
 
@@ -1036,6 +1106,14 @@ trait HasAttributes
                 $attributes[$key] = $attributes[$key]->format(explode(':', $value, 2)[1]);
             }
 
+            if (in_array($this->getCastType($key), static::$primitiveCastTypes, true)) {
+                if ($attributes[$key] instanceof Arrayable) {
+                    $attributes[$key] = $attributes[$key]->toArray();
+                }
+
+                continue;
+            }
+
             if ($attributes[$key] instanceof DateTimeInterface &&
                 $this->isClassCastable($key)) {
                 $attributes[$key] = $this->serializeDate($attributes[$key]);
@@ -1046,7 +1124,7 @@ trait HasAttributes
             }
 
             if ($this->isEnumCastable($key) && (! ($attributes[$key] ?? null) instanceof Arrayable)) {
-                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->getCasts()[$key], $attributes[$key]) : null;
+                $attributes[$key] = isset($attributes[$key]) ? $this->getStorableEnumValue($this->castsForAttribute($key)[$key], $attributes[$key]) : null;
             }
 
             if ($attributes[$key] instanceof Arrayable) {
@@ -1074,10 +1152,9 @@ trait HasAttributes
             return $standard[$class];
         }
 
-        $result = true;
+        $result = $this->usesPlainCastMap();
 
         foreach ([
-            'getCasts', 'getIncrementing', 'getKeyName', 'getKeyType',
             'getCastType', 'castAttribute', 'fromFloat', 'hasCast', 'isEncryptedCastable',
             'isCustomDateTimeCast', 'isImmutableCustomDateTimeCast',
             'isClassSerializable', 'isClassCastable', 'isEnumCastable', 'parseCasterClass',
@@ -1398,6 +1475,8 @@ trait HasAttributes
 
         if ($this->preventsLazyLoading) {
             $this->handleLazyLoadingViolation($key);
+        } elseif ($this instanceof Model && RelationBatch::load($this, $key)) {
+            return $this->relations[$key];
         }
 
         // If the "attribute" exists as a method on the model, we will just assume
@@ -1471,7 +1550,7 @@ trait HasAttributes
             ));
         }
 
-        return tap($relation->getResults(), function ($results) use ($method) {
+        return tap($relation->getResults(), function ($results) use ($method): void {
             $this->setRelation($method, $results);
         });
     }
@@ -1798,7 +1877,7 @@ trait HasAttributes
             return;
         }
 
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         if ($value instanceof $castType) {
             return $value;
@@ -1815,7 +1894,7 @@ trait HasAttributes
      */
     protected function getCastType($key)
     {
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         if (isset(static::$castTypeCache[$castType])) {
             return static::$castTypeCache[$castType];
@@ -2042,7 +2121,7 @@ trait HasAttributes
 
         $attribute = $this->{Str::camel($key)}();
 
-        $callback = $attribute->set ?: function ($value) use ($key) {
+        $callback = $attribute->set ?: function ($value) use ($key): void {
             $this->attributes[$key] = $value;
         };
 
@@ -2197,7 +2276,7 @@ trait HasAttributes
      */
     protected function getArrayAttributeWithValue($path, $key, $value)
     {
-        return tap($this->getArrayAttributeByKey($key), function (&$array) use ($path, $value) {
+        return tap($this->getArrayAttributeByKey($key), function (&$array) use ($path, $value): void {
             Arr::set($array, str_replace('->', '.', $path), $value);
         });
     }
@@ -2594,6 +2673,54 @@ trait HasAttributes
     }
 
     /**
+     * Read a single named cast without merging the implicit primary key into
+     * the entire map. Numeric keys need array_merge's reindexing semantics.
+     */
+    private function castsForAttribute($key)
+    {
+        static $standard = [];
+
+        $class = static::class;
+
+        if (! isset($standard[$class]) && count($standard) < 256) {
+            $standard[$class] = $this->usesPlainCastMap();
+        }
+
+        if (($standard[$class] ?? false) && is_string($key) && ! is_numeric($key) &&
+            isset($this->primaryKey, $this->incrementing, $this->keyType, $this->casts) &&
+            is_string($this->primaryKey) && is_array($this->casts) && $key !== $this->primaryKey) {
+            return $this->casts;
+        }
+
+        return $this->getCasts();
+    }
+
+    private function usesPlainCastMap(): bool
+    {
+        if (! $this instanceof Model) {
+            return false;
+        }
+
+        $reflection = new ReflectionClass($this);
+
+        foreach (['getCasts', 'getIncrementing', 'getKeyName', 'getKeyType'] as $method) {
+            if ($reflection->getMethod($method)->getDeclaringClass()->getName() !== Model::class) {
+                return false;
+            }
+        }
+
+        if (PHP_VERSION_ID >= 80400) {
+            foreach (['casts', 'incrementing', 'primaryKey', 'keyType'] as $property) {
+                if ($reflection->getProperty($property)->getHooks() !== []) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array
@@ -2701,7 +2828,7 @@ trait HasAttributes
      */
     protected function isClassCastable($key)
     {
-        $casts = $this->getCasts();
+        $casts = $this->castsForAttribute($key);
 
         if (! array_key_exists($key, $casts)) {
             return false;
@@ -2728,7 +2855,7 @@ trait HasAttributes
      */
     protected function isEnumCastable($key)
     {
-        $casts = $this->getCasts();
+        $casts = $this->castsForAttribute($key);
 
         if (! array_key_exists($key, $casts)) {
             return false;
@@ -2802,7 +2929,7 @@ trait HasAttributes
      */
     protected function resolveCasterClass($key)
     {
-        $castType = $this->getCasts()[$key];
+        $castType = $this->castsForAttribute($key)[$key];
 
         $arguments = [];
 
@@ -2921,7 +3048,7 @@ trait HasAttributes
             return;
         }
 
-        $callback = $attribute->set ?: function ($value) use ($key) {
+        $callback = $attribute->set ?: function ($value) use ($key): void {
             $this->attributes[$key] = $value;
         };
 
@@ -3017,7 +3144,7 @@ trait HasAttributes
         }
 
         return (new Collection($this->original))
-            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue($key, $value)])
+            ->mapWithKeys(fn ($value, $key): array => [$key => $this->transformModelValue($key, $value)])
             ->all();
     }
 
@@ -3354,7 +3481,7 @@ trait HasAttributes
         // instance on retrieval, which makes it quite convenient to work with
         // date fields without having to create a mutator for each property.
         if ($value !== null
-            && \in_array($key, $this->getDates(), false)) {
+            && in_array($key, $this->getDates(), false)) {
             return $this->asDateTime($value);
         }
 
@@ -3463,7 +3590,7 @@ trait HasAttributes
         $class = $reflection->getName();
 
         static::$getAttributeMutatorCache[$class] = (new Collection($attributeMutatorMethods = static::getAttributeMarkedMutatorMethods($classOrInstance)))
-            ->mapWithKeys(fn ($match) => [lcfirst(static::$snakeAttributes ? Str::snake($match) : $match) => true])
+            ->mapWithKeys(fn ($match): array => [lcfirst(static::$snakeAttributes ? Str::snake($match) : $match) => true])
             ->all();
 
         static::$mutatorCache[$class] = (new Collection(static::getMutatorMethods($class)))
@@ -3495,17 +3622,18 @@ trait HasAttributes
     {
         $instance = is_object($class) ? $class : new $class;
 
-        return (new Collection((new ReflectionClass($instance))->getMethods()))->filter(function ($method) use ($instance) {
+        $mutators = [];
+
+        foreach ((new ReflectionClass($instance))->getMethods() as $method) {
             $returnType = $method->getReturnType();
 
             if ($returnType instanceof ReflectionNamedType &&
-                $returnType->getName() === Attribute::class) {
-                if (is_callable($method->invoke($instance)->get)) {
-                    return true;
-                }
+                $returnType->getName() === Attribute::class &&
+                is_callable($method->invoke($instance)->get)) {
+                $mutators[] = $method->name;
             }
+        }
 
-            return false;
-        })->map->name->values()->all();
+        return $mutators;
     }
 }

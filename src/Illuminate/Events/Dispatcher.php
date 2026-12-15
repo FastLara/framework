@@ -32,6 +32,7 @@ use Illuminate\Queue\Attributes\RetryFor;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Queue\Attributes\UniqueFor;
+use Illuminate\Queue\Events\UniqueJobSkipped;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -44,7 +45,15 @@ use LogicException;
 use ReflectionClass;
 use Throwable;
 
+use function call_user_func;
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
 
 class Dispatcher implements DispatcherContract
 {
@@ -139,12 +148,12 @@ class Dispatcher implements DispatcherContract
     {
         if ($events instanceof Closure) {
             return (new Collection($this->firstClosureParameterTypes($events)))
-                ->each(function ($event) use ($events) {
+                ->each(function ($event) use ($events): void {
                     $this->listen($event, $events);
                 });
         } elseif ($events instanceof QueuedClosure) {
             return (new Collection($this->firstClosureParameterTypes($events->closure)))
-                ->each(function ($event) use ($events) {
+                ->each(function ($event) use ($events): void {
                     $this->listen($event, $events->resolve());
                 });
         } elseif ($listener instanceof QueuedClosure) {
@@ -186,7 +195,7 @@ class Dispatcher implements DispatcherContract
     {
         return isset($this->listeners[$eventName]) ||
                isset($this->wildcards[$eventName]) ||
-               $this->hasWildcardListeners($eventName);
+               (($this->wildcards !== [] || $this::class !== self::class) && $this->hasWildcardListeners($eventName));
     }
 
     /**
@@ -231,7 +240,29 @@ class Dispatcher implements DispatcherContract
      */
     public function hasWildcardListeners($eventName)
     {
-        return array_any($this->wildcards, fn ($listeners, $key) => Str::is($key, $eventName));
+        if ($this->wildcards === []) {
+            return false;
+        }
+
+        if (isset($this->wildcardsCache[$eventName])) {
+            return $this->wildcardsCache[$eventName] !== [];
+        }
+
+        foreach ($this->wildcards as $key => $listeners) {
+            if (Str::is($key, $eventName)) {
+                return true;
+            }
+        }
+
+        if ($this::class === self::class) {
+            if (count($this->wildcardsCache) >= 1024) {
+                $this->wildcardsCache = [];
+            }
+
+            $this->wildcardsCache[$eventName] = [];
+        }
+
+        return false;
     }
 
     /**
@@ -243,7 +274,7 @@ class Dispatcher implements DispatcherContract
      */
     public function push($event, $payload = [])
     {
-        $this->listen($event.'_pushed', function () use ($event, $payload) {
+        $this->listen($event.'_pushed', function () use ($event, $payload): void {
             $this->dispatch($event, $payload);
         });
     }
@@ -527,10 +558,26 @@ class Dispatcher implements DispatcherContract
      */
     public function getListeners($eventName)
     {
-        $listeners = array_merge(
-            $this->prepareListeners($eventName),
-            $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName)
-        );
+        if ($this::class === self::class) {
+            if (! isset($this->listeners[$eventName])) {
+                $listeners = $this->wildcards === []
+                    ? []
+                    : ($this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName));
+            } elseif ($this->wildcards === []) {
+                $listeners = $this->prepareListeners($eventName);
+            } else {
+                $wildcards = $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName);
+
+                $listeners = $wildcards === []
+                    ? $this->prepareListeners($eventName)
+                    : array_merge($this->prepareListeners($eventName), $wildcards);
+            }
+        } else {
+            $listeners = array_merge(
+                $this->prepareListeners($eventName),
+                $this->wildcardsCache[$eventName] ?? $this->getWildcardListeners($eventName)
+            );
+        }
 
         return class_exists($eventName, false)
             ? $this->addInterfaceListeners($eventName, $listeners)
@@ -724,7 +771,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function createQueuedHandlerCallable($class, $method)
     {
-        return function () use ($class, $method) {
+        return function () use ($class, $method): void {
             $arguments = array_map(function ($a) {
                 return is_object($a) ? clone $a : $a;
             }, func_get_args());
@@ -757,11 +804,11 @@ class Dispatcher implements DispatcherContract
      */
     protected function createCallbackForListenerRunningAfterCommits($listener, $method)
     {
-        return function () use ($method, $listener) {
+        return function () use ($method, $listener): void {
             $payload = func_get_args();
 
             $this->resolveTransactionManager()->addCallback(
-                function () use ($listener, $method, $payload) {
+                function () use ($listener, $method, $payload): void {
                     $listener->$method(...$payload);
                 }
             );
@@ -808,6 +855,8 @@ class Dispatcher implements DispatcherContract
 
         if ($job->shouldBeUnique &&
             ! (new UniqueLock($this->container->make(Cache::class)))->acquire($job)) {
+            $this->dispatch(new UniqueJobSkipped($job));
+
             return;
         }
 
@@ -882,7 +931,7 @@ class Dispatcher implements DispatcherContract
      */
     protected function propagateListenerOptions($listener, $job)
     {
-        return tap($job, function ($job) use ($listener) {
+        return tap($job, function ($job) use ($listener): void {
             $data = array_values($job->data);
 
             if ($listener instanceof ShouldQueueAfterCommit) {

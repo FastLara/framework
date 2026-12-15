@@ -10,7 +10,7 @@ class CookieSessionHandlerTest extends TestCase
 {
     public function testCookieSessionDriverCookiesCanExpireOnClose()
     {
-        Route::get('/', fn () => '')->middleware('web');
+        Route::get('/', fn (): string => '')->middleware('web');
 
         $response = $this->get('/');
         $sessionIdCookie = $response->getCookie('laravel_session');
@@ -22,7 +22,7 @@ class CookieSessionHandlerTest extends TestCase
 
     public function testCookieSessionInheritsRequestSecureState()
     {
-        Route::get('/', fn () => '')->middleware('web');
+        Route::get('/', fn (): string => '')->middleware('web');
 
         $unsecureResponse = $this->get('/');
         $unsecureSessionIdCookie = $unsecureResponse->getCookie('laravel_session');
@@ -39,7 +39,7 @@ class CookieSessionHandlerTest extends TestCase
         $this->assertTrue($secureSessionValueCookie->isSecure());
     }
 
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('app.key', Str::random(32));
         $app['config']->set('session.driver', 'cookie');

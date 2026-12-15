@@ -5,6 +5,9 @@ namespace Illuminate\View;
 use Illuminate\Filesystem\Filesystem;
 use InvalidArgumentException;
 
+use function count;
+use function strlen;
+
 class FileViewFinder implements ViewFinderInterface
 {
     /**
@@ -145,7 +148,7 @@ class FileViewFinder implements ViewFinderInterface
      */
     protected function getPossibleViewFiles($name)
     {
-        return array_map(fn ($extension) => str_replace('.', '/', $name).'.'.$extension, $this->extensions);
+        return array_map(fn ($extension): string => str_replace('.', '/', $name).'.'.$extension, $this->extensions);
     }
 
     /**

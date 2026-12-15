@@ -7,6 +7,9 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
+use function count;
+use function dirname;
+
 abstract class Compiler
 {
     /**
@@ -52,6 +55,20 @@ abstract class Compiler
     protected $shouldCheckTimestamps;
 
     /**
+     * The cache of compiled paths, keyed by source path.
+     *
+     * @var array<string, string>
+     */
+    protected $compiledPathCache = [];
+
+    /**
+     * The configuration key for the compiled path cache.
+     *
+     * @var string
+     */
+    protected $compiledPathCacheKey = '';
+
+    /**
      * Create a new compiler instance.
      *
      * @param  string  $cachePath
@@ -90,7 +107,25 @@ abstract class Compiler
      */
     public function getCompiledPath($path)
     {
-        return $this->cachePath.'/'.hash('xxh128', 'v2'.Str::after($path, $this->basePath)).'.'.$this->compiledExtension;
+        $pathKey = (string) $path;
+        $cacheKey = $this->cachePath."\0".$this->basePath."\0".$this->compiledExtension;
+
+        if ($this->compiledPathCacheKey !== $cacheKey) {
+            $this->compiledPathCache = [];
+            $this->compiledPathCacheKey = $cacheKey;
+        }
+
+        if (isset($this->compiledPathCache[$pathKey])) {
+            return $this->compiledPathCache[$pathKey];
+        }
+
+        $compiled = $this->cachePath.'/'.hash('xxh128', 'v2'.Str::after($path, $this->basePath)).'.'.$this->compiledExtension;
+
+        if (count($this->compiledPathCache) >= 1024) {
+            $this->compiledPathCache = [];
+        }
+
+        return $this->compiledPathCache[$pathKey] = $compiled;
     }
 
     /**

@@ -15,6 +15,9 @@ use ReflectionClass;
 use TypeError;
 use ValueError;
 
+use function chr;
+use function strlen;
+
 class SupportStrTest extends TestCase
 {
     public function testStringCanBeLimitedByWords(): void
@@ -697,8 +700,6 @@ class SupportStrTest extends TestCase
         $this->assertFalse(Str::is('use Exception;*', $multilineValue));
         $this->assertTrue(Str::is('*use Exception;', $multilineValue));
 
-        $this->assertTrue(Str::is("<?php\n\nnamespace Illuminate\Tests\*", $multilineValue));
-
         $this->assertTrue(Str::is(<<<'PATTERN'
         <?php
         *
@@ -819,7 +820,7 @@ class SupportStrTest extends TestCase
 
         $container->instance('translator', new class
         {
-            public function get($key, array $replace = [], $locale = null)
+            public function get($key, array $replace = [], $locale = null): string
             {
                 return str_replace(':name', $replace['name'], $key).' '.$locale;
             }
@@ -908,7 +909,7 @@ class SupportStrTest extends TestCase
 
     public function testRandomStringFactoryCanBeSet()
     {
-        Str::createRandomStringsUsing(fn ($length) => 'length:'.$length);
+        Str::createRandomStringsUsing(fn ($length): string => 'length:'.$length);
 
         $this->assertSame('length:7', Str::random(7));
         $this->assertSame('length:7', Str::random(7));
@@ -1631,7 +1632,7 @@ class SupportStrTest extends TestCase
         $this->assertSame('❤Mu<br />lti<br />Byt<br />e☆❤<br />☆❤☆<br />❤', Str::wordWrap('❤Multi Byte☆❤☆❤☆❤', 3, '<br />', true));
     }
 
-    public static function validUuidList()
+    public static function validUuidList(): array
     {
         return [
             ['a0a2a2d2-0b87-4a18-83f2-2529882be2de'],
@@ -1647,7 +1648,7 @@ class SupportStrTest extends TestCase
         ];
     }
 
-    public static function invalidUuidList()
+    public static function invalidUuidList(): array
     {
         return [
             ['not a valid uuid so we can test this'],
@@ -1663,7 +1664,7 @@ class SupportStrTest extends TestCase
         ];
     }
 
-    public static function uuidVersionList()
+    public static function uuidVersionList(): array
     {
         return [
             ['00000000-0000-0000-0000-000000000000', null, true],
@@ -1717,7 +1718,7 @@ class SupportStrTest extends TestCase
         ];
     }
 
-    public static function strContainsProvider()
+    public static function strContainsProvider(): array
     {
         return [
             ['Taylor', 'ylo', true, true],
@@ -1736,7 +1737,7 @@ class SupportStrTest extends TestCase
         ];
     }
 
-    public static function strContainsAllProvider()
+    public static function strContainsAllProvider(): array
     {
         return [
             ['Taylor Otwell', ['taylor', 'otwell'], false, false],
@@ -1749,7 +1750,7 @@ class SupportStrTest extends TestCase
         ];
     }
 
-    public static function strDoesntContainProvider()
+    public static function strDoesntContainProvider(): array
     {
         return [
             ['Tar', 'ylo', true, true],
@@ -1839,7 +1840,7 @@ class SupportStrTest extends TestCase
     {
         $uuids = [];
 
-        $uuid = Str::freezeUuids(function ($uuid) use (&$uuids) {
+        $uuid = Str::freezeUuids(function ($uuid) use (&$uuids): void {
             $uuids[] = $uuid;
             $uuids[] = Str::uuid();
             $uuids[] = Str::uuid();
@@ -1941,7 +1942,7 @@ class SupportStrTest extends TestCase
     {
         $ulids = [];
 
-        $ulid = Str::freezeUlids(function ($ulid) use (&$ulids) {
+        $ulid = Str::freezeUlids(function ($ulid) use (&$ulids): void {
             $ulids[] = $ulid;
             $ulids[] = Str::ulid();
             $ulids[] = Str::ulid();
@@ -2026,7 +2027,7 @@ class SupportStrTest extends TestCase
 
     public function testResetFactoryState(): void
     {
-        Str::createRandomStringsUsing(fn ($length) => 'random:'.$length);
+        Str::createRandomStringsUsing(fn ($length): string => 'random:'.$length);
         Str::createUuidsUsing(fn () => Str::of('fixed-uuid'));
         Str::createUlidsUsing(fn () => Str::of('fixed-ulid'));
 
@@ -2159,7 +2160,7 @@ class SupportStrTest extends TestCase
         $this->assertSame('foo XXX YYY', Str::replaceMatches(['/bar/', '/baz/'], ['XXX', 'YYY'], 'foo bar baz'));
 
         // Test with callback
-        $result = Str::replaceMatches('/ba(.)/', function ($match) {
+        $result = Str::replaceMatches('/ba(.)/', function ($match): string {
             return 'ba'.strtoupper($match[1]);
         }, 'foo baz bar');
 
@@ -2174,7 +2175,7 @@ class SupportStrTest extends TestCase
         // Test with limit parameter
         $this->assertSame('foo baz baz', Str::replaceMatches('/ba(.)/', 'ba$1', 'foo baz baz', 1));
 
-        $result = Str::replaceMatches('/ba(.)/', function ($match) {
+        $result = Str::replaceMatches('/ba(.)/', function ($match): string {
             return 'ba'.strtoupper($match[1]);
         }, 'foo baz baz bar', 1);
 

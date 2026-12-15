@@ -17,6 +17,13 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
+use function array_key_exists;
+use function call_user_func;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+
 class UrlGenerator implements UrlGeneratorContract
 {
     use InteractsWithTime, Macroable;
@@ -222,7 +229,7 @@ class UrlGenerator implements UrlGeneratorContract
         }
 
         $tail = implode('/', array_map(
-            'rawurlencode', (array) $this->formatParameters($extra))
+            rawurlencode(...), (array) $this->formatParameters($extra))
         );
 
         // Once we have the scheme we will compile the "tail" by collapsing the values
@@ -650,9 +657,15 @@ class UrlGenerator implements UrlGeneratorContract
             $root = $this->cachedRoot;
         }
 
-        $start = str_starts_with($root, 'http://') ? 'http://' : 'https://';
+        if (str_starts_with($root, 'http://')) {
+            return $scheme === 'http://' ? $root : $scheme.substr($root, 7);
+        }
 
-        return preg_replace('~'.$start.'~', $scheme, $root, 1);
+        if (str_starts_with($root, 'https://')) {
+            return $scheme === 'https://' ? $root : $scheme.substr($root, 8);
+        }
+
+        return preg_replace('~https://~', $scheme, $root, 1);
     }
 
     /**
@@ -846,7 +859,7 @@ class UrlGenerator implements UrlGeneratorContract
         $this->cachedRoot = null;
         $this->cachedScheme = null;
 
-        tap($this->routeGenerator?->defaultParameters ?: [], function ($defaults) {
+        tap($this->routeGenerator?->defaultParameters ?: [], function ($defaults): void {
             $this->routeGenerator = null;
 
             if (! empty($defaults)) {

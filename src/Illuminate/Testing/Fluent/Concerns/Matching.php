@@ -7,7 +7,10 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function gettype;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function sprintf;
 
 trait Matching
 {
@@ -209,7 +212,7 @@ trait Matching
                 return $actual->containsStrict($search);
             });
 
-        if ($missing->contains(fn ($search) => $search instanceof Closure)) {
+        if ($missing->contains(fn ($search): bool => $search instanceof Closure)) {
             PHPUnit::assertEmpty(
                 $missing->toArray(),
                 sprintf(

@@ -10,6 +10,9 @@ use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Traits\Macroable;
 
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_callable;
+use function is_null;
 
 class RateLimiter
 {
@@ -109,7 +112,7 @@ class RateLimiter
             $result = true;
         }
 
-        return tap($result, function () use ($key, $decaySeconds) {
+        return tap($result, function () use ($key, $decaySeconds): void {
             $this->hit($key, $decaySeconds);
         });
     }

@@ -63,19 +63,19 @@ class ValidationRuleParserTest extends TestCase
             'password' => Rule::when($isAdmin, 'required|min:2'),
             'username' => ['required', Rule::when($isAdmin, ['min:2'])],
             'address' => ['required', Rule::unless($isAdmin, ['min:2'])],
-            'city' => ['required', Rule::when(function (Fluent $input) {
+            'city' => ['required', Rule::when(function (Fluent $input): bool {
                 return true;
             }, ['min:2'])],
-            'state' => ['required', Rule::when($isAdmin, function (Fluent $input) {
+            'state' => ['required', Rule::when($isAdmin, function (Fluent $input): string {
                 return 'min:2';
             })],
-            'zip' => ['required', Rule::when($isAdmin, function (Fluent $input) {
+            'zip' => ['required', Rule::when($isAdmin, function (Fluent $input): array {
                 return ['min:2'];
             })],
-            'when_cb_true' => Rule::when(fn () => true, ['required'], ['nullable']),
-            'when_cb_false' => Rule::when(fn () => false, ['required'], ['nullable']),
-            'unless_cb_true' => Rule::unless(fn () => true, ['required'], ['nullable']),
-            'unless_cb_false' => Rule::unless(fn () => false, ['required'], ['nullable']),
+            'when_cb_true' => Rule::when(fn (): bool => true, ['required'], ['nullable']),
+            'when_cb_false' => Rule::when(fn (): bool => false, ['required'], ['nullable']),
+            'unless_cb_true' => Rule::unless(fn (): bool => true, ['required'], ['nullable']),
+            'unless_cb_false' => Rule::unless(fn (): bool => false, ['required'], ['nullable']),
         ]);
 
         $this->assertEquals([
@@ -228,7 +228,7 @@ class ValidationRuleParserTest extends TestCase
         ]));
 
         $results = $parser->explode([
-            'users.*.name' => Rule::forEach(function ($value, $attribute, $data, $context) {
+            'users.*.name' => Rule::forEach(function ($value, $attribute, $data, $context): array {
                 $this->assertSame('Taylor Otwell', $value);
                 $this->assertSame('users.0.name', $attribute);
                 $this->assertSame('Taylor Otwell', $data['users.0.name']);
@@ -250,7 +250,7 @@ class ValidationRuleParserTest extends TestCase
         ]));
 
         $results = $parser->explode([
-            'name' => Rule::forEach(function ($value, $attribute, $data, $context) {
+            'name' => Rule::forEach(function ($value, $attribute, $data, $context): string {
                 $this->assertSame('Taylor Otwell', $value);
                 $this->assertSame('name', $attribute);
                 $this->assertEquals(['name' => 'Taylor Otwell', 'email' => 'taylor@laravel.com'], $data);
@@ -296,7 +296,7 @@ class ValidationRuleParserTest extends TestCase
         ]));
 
         $results = $parser->explode([
-            'users.*.name' => Rule::forEach(function ($value, $attribute, $data) {
+            'users.*.name' => Rule::forEach(function ($value, $attribute, $data): array {
                 $this->assertEquals([
                     'users.0.name' => 'Taylor Otwell',
                     'users.1.name' => 'Abigail Otwell',
@@ -341,7 +341,7 @@ class ValidationRuleParserTest extends TestCase
                     $this->assertSame('users.0.name', $attribute);
                     $this->assertEquals(['users.0.name' => 'Taylor Otwell'], $data);
 
-                    return Rule::forEach(function ($value, $attribute, $data) {
+                    return Rule::forEach(function ($value, $attribute, $data): array {
                         $this->assertNull($value);
                         $this->assertSame('users.0.name', $attribute);
                         $this->assertEquals(['users.0.name' => 'Taylor Otwell'], $data);
@@ -366,7 +366,7 @@ class ValidationRuleParserTest extends TestCase
         ]));
 
         $rules = [
-            'items.*' => Rule::forEach(function () {
+            'items.*' => Rule::forEach(function (): array {
                 return ['discounts.*.id' => 'distinct'];
             }),
         ];
@@ -554,5 +554,68 @@ class ValidationRuleParserTest extends TestCase
                 'between:1,2',
             ],
         ], $results->rules);
+    }
+
+    public function testParseStringRuleCacheRespectsSubclassesAndRegexColons()
+    {
+        $this->assertSame(['In', ['draft', 'published']], ValidationRuleParser::parse('in:draft,published'));
+        $this->assertSame(['In', ['draft', 'published']], ValidationRuleParser::parse('in:draft,published'));
+        $this->assertSame(['Regex', ['/^[a-z]+:[0-9]+$/']], ValidationRuleParser::parse('regex:/^[a-z]+:[0-9]+$/'));
+        $this->assertSame(['NotRegex', ['/a,b/']], ValidationRuleParser::parse('not_regex:/a,b/'));
+        $this->assertSame(['In', ['café', 'naïve']], ValidationRuleParser::parse('in:café,naïve'));
+
+        $subclass = new class([]) extends ValidationRuleParser
+        {
+            protected static function normalizeRule($rule)
+            {
+                return $rule === 'In' ? 'CustomIn' : parent::normalizeRule($rule);
+            }
+        };
+
+        $this->assertSame(['CustomIn', ['draft', 'published']], $subclass::parse('in:draft,published'));
+    }
+
+    public function testFilterConditionalRulesReindexesPlainAssociativeRuleArrays()
+    {
+        $filtered = ValidationRuleParser::filterConditionalRules([
+            'title' => ['first' => 'required', 'second' => 'string'],
+            'slug' => ['required', 'string'],
+            'body' => 'nullable|string',
+        ]);
+
+        $this->assertSame([
+            'title' => ['required', 'string'],
+            'slug' => ['required', 'string'],
+            'body' => 'nullable|string',
+        ], $filtered);
+    }
+
+    public function testSimpleWildcardExpansionHandlesEdgeCases()
+    {
+        $parser = new ValidationRuleParser([
+            'items' => [
+                ['sku' => 'A'],
+                ['qty' => 2],
+                'scalar-entry',
+            ],
+            'nested' => [
+                ['groups' => [['code' => 'X'], []]],
+                ['groups' => 'not-an-array'],
+            ],
+            'objects' => [
+                new \ArrayObject(['name' => 'obj']),
+            ],
+        ]);
+
+        $result = $parser->explode([
+            'items.*.sku' => 'required|string',
+            'nested.*.groups.*.code' => 'required|string',
+            'objects.*.name' => 'required|string',
+        ]);
+
+        $this->assertSame(['items.0.sku', 'items.1.sku', 'items.2.sku'], $result->implicitAttributes['items.*.sku']);
+        $this->assertSame(['nested.0.groups.0.code', 'nested.0.groups.1.code'], $result->implicitAttributes['nested.*.groups.*.code']);
+        $this->assertArrayNotHasKey('objects.*.name', $result->implicitAttributes);
+        $this->assertArrayNotHasKey('objects.0.name', $result->rules);
     }
 }

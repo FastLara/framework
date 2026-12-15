@@ -2,7 +2,10 @@
 
 namespace Illuminate\Tests\Integration\Database\Postgres;
 
+use Illuminate\Database\Events\StatementPrepared;
+use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,16 +17,38 @@ use RuntimeException;
 #[RequiresPhpExtension('pdo_pgsql')]
 class DatabasePostgresConnectionTest extends PostgresTestCase
 {
-    protected function afterRefreshingDatabase()
+    public function testSingleRoundTripReadsKeepBindingsAndFallBackForTransactionsAndObservers()
+    {
+        $pdo = DB::connection()->getPdo();
+        $connection = new PostgresConnection($pdo, config: ['single_round_trip_reads' => true]);
+        $sql = "select ?::text as value, exists (select from pg_prepared_statements where statement like 'select %/* read_probe */') as named /* read_probe */";
+        $value = "literal ' ? :name";
+
+        $this->assertSame([$value, false], array_values((array) $connection->selectOne($sql, [$value])));
+        $this->assertSame(['second', false], array_values((array) $connection->selectOne($sql, ['second'])));
+
+        $connection->transaction(function () use ($connection, $sql) {
+            $this->assertTrue($connection->selectOne($sql, ['transaction'])->named);
+        });
+
+        $connection->setEventDispatcher($events = new Dispatcher);
+        $events->listen(StatementPrepared::class, function ($event) use (&$prepared) {
+            $prepared = $event->statement->queryString;
+        });
+        $this->assertTrue($connection->selectOne($sql, ['observed'])->named);
+        $this->assertSame($sql, $prepared);
+    }
+
+    protected function afterRefreshingDatabase(): void
     {
         if (! Schema::hasTable('json_table')) {
-            Schema::create('json_table', function (Blueprint $table) {
+            Schema::create('json_table', function (Blueprint $table): void {
                 $table->json('json_col')->nullable();
             });
         }
     }
 
-    protected function destroyDatabaseMigrations()
+    protected function destroyDatabaseMigrations(): void
     {
         Schema::drop('json_table');
     }
@@ -44,7 +69,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         $this->assertSame(! $expected, DB::table('json_table')->whereNotNull("json_col->$key")->exists());
     }
 
-    public static function jsonWhereNullDataProvider()
+    public static function jsonWhereNullDataProvider(): array
     {
         return [
             'key not exists' => [true, 'invalid'],
@@ -142,7 +167,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         DB::hasCommitId(DB::getLastCommitId(), wait: 1);
     }
 
-    public static function jsonContainsKeyDataProvider()
+    public static function jsonContainsKeyDataProvider(): array
     {
         return [
             'string key' => [4, 'json_col->foo'],

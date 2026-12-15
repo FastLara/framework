@@ -13,13 +13,15 @@ use Illuminate\Tests\Database\Fixtures\Enums\IntegerStatus;
 use Illuminate\Tests\Database\Fixtures\Enums\StringStatus;
 use ValueError;
 
+use function sprintf;
+
 include_once __DIR__.'/../../Database/Fixtures/Enums/Enums.php';
 
 class EloquentModelEnumCastingTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('enum_casts', function (Blueprint $table) {
+        Schema::create('enum_casts', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('string_status', 100)->nullable();
             $table->json('string_status_collection')->nullable();
@@ -30,7 +32,7 @@ class EloquentModelEnumCastingTest extends DatabaseTestCase
             $table->string('arrayable_status')->nullable();
         });
 
-        Schema::create('unique_enum_casts', function (Blueprint $table) {
+        Schema::create('unique_enum_casts', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('string_status', 100)->unique();
         });

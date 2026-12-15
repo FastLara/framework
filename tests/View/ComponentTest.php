@@ -4,12 +4,15 @@ namespace Illuminate\Tests\View;
 
 use Closure;
 use Illuminate\Config\Repository as Config;
+use Illuminate\Container\Attributes\Config as ConfigAttribute;
+use Illuminate\Container\Attributes\Singleton as SingletonAttribute;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\Factory as FactoryContract;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\HtmlString;
+use Illuminate\View\AnonymousComponent;
 use Illuminate\View\Component;
 use Illuminate\View\ComponentSlot;
 use Illuminate\View\Factory;
@@ -18,6 +21,9 @@ use Illuminate\View\View;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+
+use function func_num_args;
 
 class ComponentTest extends TestCase
 {
@@ -104,7 +110,7 @@ class ComponentTest extends TestCase
         {
             public function render()
             {
-                return function (array $data) {
+                return function (array $data): RawTemplate {
                     return new RawTemplate('<p>Hello {{ $title }}</p>');
                 };
             }
@@ -184,7 +190,7 @@ class ComponentTest extends TestCase
 
             public function render()
             {
-                return function (array $data) {
+                return function (array $data): string {
                     return "<p>Hello {$this->title}</p>";
                 };
             }
@@ -469,6 +475,260 @@ class ComponentTest extends TestCase
         $this->assertArrayNotHasKey('staticProp', $data);
         $this->assertArrayNotHasKey('__hidden', $data);
     }
+
+    public function testOmittedArgumentsKeepContainerResolutionAndConstructorArity(): void
+    {
+        $resolved = TestOptionalScalarDefaultsComponent::resolve([]);
+
+        $this->assertTrue(Container::getInstance()->resolved(TestOptionalScalarDefaultsComponent::class));
+        $this->assertSame(3, $resolved->argumentCount);
+    }
+
+    public function testDirectResolutionPreservesConstructorReferences(): void
+    {
+        $value = 'before';
+        TestReferenceComponent::resolve(['value' => &$value]);
+
+        $this->assertSame('after', $value);
+    }
+
+    public function testAnonymousDataRenumbersNumericKeysAndDoesNotOverwriteReferences(): void
+    {
+        $attributes = null;
+        $component = new AnonymousComponent('card', [7 => 'label', 'attributes' => &$attributes]);
+
+        $this->assertSame([0, 'attributes'], array_keys($component->data()));
+        $this->assertNull($attributes);
+    }
+
+    public function testResolveWithOmittedScalarDefaultsAndExplicitNull(): void
+    {
+        $component = TestOptionalScalarDefaultsComponent::resolve(['variant' => 'danger', 'ignored' => 'extra']);
+
+        $this->assertSame('danger', $component->variant);
+        $this->assertSame('default', $component->title);
+        $this->assertFalse($component->disabled);
+
+        $explicitNull = TestOptionalScalarDefaultsComponent::resolve(['title' => null]);
+
+        $this->assertSame('primary', $explicitNull->variant);
+        $this->assertNull($explicitNull->title);
+    }
+
+    public function testResolveFallsBackToContainerForNullableClassDependencyContextualBindingsHooksAndAttributes(): void
+    {
+        $container = Container::getInstance();
+
+        // Nullable class-typed optional parameter must still be injected by the container.
+        $withDep = TestNullableDependencyComponent::resolve([]);
+        $this->assertSame($this->viewFactory, $withDep->viewFactory);
+
+        // Contextual primitive binding must still be honored when default parameter is omitted.
+        $container->when(TestOptionalScalarDefaultsComponent::class)
+            ->needs('$variant')
+            ->give('contextual');
+
+        $contextual = TestOptionalScalarDefaultsComponent::resolve([]);
+        $this->assertSame('contextual', $contextual->variant);
+
+        // Resolving hook on parent Component class must still run when optional parameter is omitted.
+        $freshContainer = new Container;
+        $freshContainer->instance('view', $this->viewFactory);
+        $freshContainer->instance('config', $this->config);
+        $hooked = [];
+        $freshContainer->resolving(Component::class, function ($resolved) use (&$hooked) {
+            $hooked[] = $resolved::class;
+        });
+        Container::setInstance($freshContainer);
+
+        TestOptionalScalarDefaultsComponent::resolve([]);
+        $this->assertSame([TestOptionalScalarDefaultsComponent::class], $hooked);
+
+        // Singleton attribute on component class must still resolve as a singleton.
+        $singletonContainer = new Container;
+        Container::setInstance($singletonContainer);
+
+        $first = TestSingletonAttributedComponent::resolve([]);
+        $second = TestSingletonAttributedComponent::resolve([]);
+        $this->assertSame($first, $second);
+
+        // Contextual parameter attribute on optional param must still resolve through container.
+        $attrContainer = new Container;
+        $attrContainer->instance('config', new Config(['app' => ['name' => 'FastLara']]));
+        Container::setInstance($attrContainer);
+
+        $attributed = TestContextualAttributeComponent::resolve([]);
+        $this->assertSame('FastLara', $attributed->appName);
+    }
+
+    public function testResolveAndDataRespectSubclassOverridesAndFlushCache(): void
+    {
+        $resolved = TestCustomConstructorParamsComponent::resolve(['label' => 'hello']);
+        $this->assertSame('hello', $resolved->label);
+
+        $customVar = new TestCustomCreateVariableComponent;
+        $data = $customVar->data();
+        $this->assertSame('custom:greet', $data['greet']);
+        $this->assertSame(1, $customVar->greetExtractions);
+        $customVar->data();
+        $this->assertSame(2, $customVar->greetExtractions);
+
+        $customExtractors = new TestCustomExtractorsComponent;
+        $this->assertSame(['from_props' => 1, 'from_methods' => 2], $customExtractors->data());
+
+        Component::flushCache();
+
+        $this->assertSame([], (fn () => Component::$constructorPlanCache)->call($customVar));
+        $this->assertSame([], (fn () => Component::$methodParameterCache)->call($customVar));
+        $this->assertSame([], (fn () => Component::$customCreateVariableMethodCache)->call($customVar));
+        $this->assertSame([], (fn () => Component::$customDataExtractorCache)->call($customVar));
+    }
+
+    public function testAnonymousComponentResolveRespectsCustomResolverAndSubclasses(): void
+    {
+        $resolved = AnonymousComponent::resolve(['view' => 'components.card', 'data' => ['a' => 1]]);
+        $this->assertInstanceOf(AnonymousComponent::class, $resolved);
+        $this->assertSame('components.card', $resolved->render());
+
+        $sub = TestSubclassAnonymousComponent::resolve(['view' => 'components.card', 'data' => ['a' => 1]]);
+        $this->assertInstanceOf(TestSubclassAnonymousComponent::class, $sub);
+
+        Component::resolveComponentsUsing(fn ($class, $data) => new AnonymousComponent('override.view', $data['data']));
+        $overridden = AnonymousComponent::resolve(['view' => 'components.card', 'data' => ['a' => 1]]);
+        $this->assertSame('override.view', $overridden->render());
+    }
+}
+
+class TestReferenceComponent extends Component
+{
+    public function __construct(&$value)
+    {
+        $value = 'after';
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestOptionalScalarDefaultsComponent extends Component
+{
+    public int $argumentCount;
+
+    public function __construct(
+        public string $variant = 'primary',
+        public ?string $title = 'default',
+        public bool $disabled = false,
+    ) {
+        $this->argumentCount = func_num_args();
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestNullableDependencyComponent extends Component
+{
+    public function __construct(public ?FactoryContract $viewFactory = null)
+    {
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+#[SingletonAttribute]
+class TestSingletonAttributedComponent extends Component
+{
+    public function __construct(public string $mode = 'default')
+    {
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestContextualAttributeComponent extends Component
+{
+    public function __construct(
+        #[ConfigAttribute('app.name')] public string $appName = 'fallback',
+    ) {
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestCustomConstructorParamsComponent extends Component
+{
+    public function __construct(public string $label = 'none')
+    {
+    }
+
+    protected static function extractConstructorParameters()
+    {
+        return ['label'];
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestCustomCreateVariableComponent extends Component
+{
+    public int $greetExtractions = 0;
+
+    public function greet(): string
+    {
+        return 'hi';
+    }
+
+    protected function createVariableFromMethod(ReflectionMethod $method)
+    {
+        if ($method->getName() === 'greet') {
+            $this->greetExtractions++;
+        }
+
+        return 'custom:'.$method->getName();
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestCustomExtractorsComponent extends Component
+{
+    protected function extractPublicProperties()
+    {
+        return ['from_props' => 1];
+    }
+
+    protected function extractPublicMethods()
+    {
+        return ['from_methods' => 2];
+    }
+
+    public function render()
+    {
+        return 'ok';
+    }
+}
+
+class TestSubclassAnonymousComponent extends AnonymousComponent
+{
 }
 
 class TestComponentWithStaticAndIgnoredProperties extends Component

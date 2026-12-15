@@ -10,6 +10,8 @@ use Illuminate\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function is_bool;
+
 class ValidationRuleBuilderMethodTest extends TestCase
 {
     /**
@@ -195,7 +197,7 @@ class ValidationRuleBuilderMethodTest extends TestCase
         $data = ['items' => [['other' => $value, 'terms' => false]]];
         $rule = Rule::acceptedIf('items.*.other', $value);
 
-        foreach ([$rule, [$rule], Rule::forEach(fn () => [$rule])] as $rules) {
+        foreach ([$rule, [$rule], Rule::forEach(fn (): array => [$rule])] as $rules) {
             $validator = new Validator($translator, $data, ['items.*.terms' => $rules]);
 
             $this->assertFalse($validator->passes());

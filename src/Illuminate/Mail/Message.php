@@ -11,6 +11,10 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\File;
 
+use function is_array;
+use function is_null;
+use function is_string;
+
 /**
  * @mixin \Symfony\Component\Mime\Email
  */
@@ -287,7 +291,7 @@ class Message
      */
     protected function ensureAddressesAreSafe(array $addresses)
     {
-        return array_map(fn ($address) => $this->ensureAddressIsSafe($address), $addresses);
+        return array_map($this->ensureAddressIsSafe(...), $addresses);
     }
 
     /**
@@ -381,14 +385,14 @@ class Message
 
         if ($file instanceof Attachment) {
             return $file->attachWith(
-                function ($path) use ($file) {
+                function ($path) use ($file): string {
                     $part = (new DataPart(new File($path), $file->as, $file->mime))->asInline();
 
                     $this->message->addPart($part);
 
                     return "cid:{$part->getContentId()}";
                 },
-                function ($data) use ($file) {
+                function ($data) use ($file): string {
                     $this->message->addPart(
                         $part = (new DataPart($data(), $file->as, $file->mime))->asInline()
                     );

@@ -6,6 +6,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
+use function array_key_exists;
+use function is_null;
+use function is_string;
+
 class JsonApiRequest extends Request
 {
     /**
@@ -51,7 +55,7 @@ class JsonApiRequest extends Request
             $included = is_string($included = $this->input('include')) ? $included : '';
 
             $this->cachedSparseIncluded = (new Collection(empty($included) ? [] : explode(',', $included)))
-                ->transform(function ($item) {
+                ->transform(function ($item): array {
                     $with = null;
 
                     if (str_contains($item, '.')) {
@@ -61,7 +65,7 @@ class JsonApiRequest extends Request
                     }
 
                     return ['relation' => $relation, 'with' => $with];
-                })->mapToGroups(fn ($item) => [$item['relation'] => $item['with']])
+                })->mapToGroups(fn ($item): array => [$item['relation'] => $item['with']])
                 ->toArray();
         }
 

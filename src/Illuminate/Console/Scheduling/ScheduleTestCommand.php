@@ -6,7 +6,9 @@ use Illuminate\Console\Application;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function count;
 use function Laravel\Prompts\select;
+use function sprintf;
 
 #[AsCommand(name: 'schedule:test')]
 class ScheduleTestCommand extends Command
@@ -49,7 +51,7 @@ class ScheduleTestCommand extends Command
         if (! empty($name = $this->option('name'))) {
             $commandBinary = $phpBinary.' '.Application::artisanBinary();
 
-            $matches = array_filter($commandNames, function ($commandName) use ($commandBinary, $name) {
+            $matches = array_filter($commandNames, function ($commandName) use ($commandBinary, $name): bool {
                 return trim(str_replace($commandBinary, '', $commandName)) === $name;
             });
 
@@ -98,7 +100,7 @@ class ScheduleTestCommand extends Command
     {
         if (count($commandNames) !== count(array_unique($commandNames))) {
             // Some commands (likely closures) have the same name, append unique indexes to each one...
-            $uniqueCommandNames = array_map(function ($index, $value) {
+            $uniqueCommandNames = array_map(function ($index, $value): string {
                 return "$value [$index]";
             }, array_keys($commandNames), $commandNames);
 

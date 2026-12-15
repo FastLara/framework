@@ -7,6 +7,9 @@ use Illuminate\Support\Str;
 use Illuminate\View\AnonymousComponent;
 use Illuminate\View\ComponentAttributeBag;
 
+use function is_object;
+use function is_string;
+
 trait CompilesComponents
 {
     /**
@@ -205,13 +208,16 @@ unset(\$__defined_vars, \$__key, \$__value); ?>";
      */
     public static function sanitizeComponentAttribute($value)
     {
+        if (is_string($value)) {
+            return e($value);
+        }
+
         if ($value instanceof CanBeEscapedWhenCastToString) {
             return $value->escapeWhenCastingToString();
         }
 
-        return is_string($value) ||
-            (is_object($value) && ! $value instanceof ComponentAttributeBag && method_exists($value, '__toString'))
-                ? e($value)
-                : $value;
+        return is_object($value) && ! $value instanceof ComponentAttributeBag && method_exists($value, '__toString')
+            ? e($value)
+            : $value;
     }
 }

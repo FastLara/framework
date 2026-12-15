@@ -11,6 +11,10 @@ use Illuminate\Mail\Markdown;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Traits\Conditionable;
 
+use function is_array;
+use function is_int;
+use function is_null;
+
 class MailMessage extends SimpleMessage implements Renderable
 {
     use Conditionable;
@@ -403,7 +407,7 @@ class MailMessage extends SimpleMessage implements Renderable
     protected function parseAddresses($value)
     {
         return (new Collection($value))
-            ->map(fn ($address, $name) => [$address, is_numeric($name) ? null : $name])
+            ->map(fn ($address, $name): array => [$address, is_numeric($name) ? null : $name])
             ->values()
             ->all();
     }

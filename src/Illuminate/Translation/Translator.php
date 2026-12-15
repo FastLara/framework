@@ -12,7 +12,15 @@ use Illuminate\Support\Traits\Macroable;
 use Illuminate\Support\Traits\ReflectsClosures;
 use InvalidArgumentException;
 
+use function call_user_func;
+use function count;
+use function gettype;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function sprintf;
 
 class Translator extends NamespacedItemResolver implements TranslatorContract
 {
@@ -300,7 +308,7 @@ class Translator extends NamespacedItemResolver implements TranslatorContract
         if (is_string($line)) {
             return $this->makeReplacements($line, $replace);
         } elseif (is_array($line) && $line !== []) {
-            array_walk_recursive($line, function (&$value, $key) use ($replace) {
+            array_walk_recursive($line, function (&$value, $key) use ($replace): void {
                 $value = $this->makeReplacements($value, $replace);
             });
 

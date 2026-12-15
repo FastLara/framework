@@ -13,9 +13,9 @@ include_once __DIR__.'/../../Database/Fixtures/Enums/Enums.php';
 
 class QueryingWithEnumsTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('enum_casts', function (Blueprint $table) {
+        Schema::create('enum_casts', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('string_status', 100)->nullable();
             $table->integer('integer_status')->nullable();

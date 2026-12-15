@@ -9,6 +9,13 @@ use Illuminate\Contracts\Support\MessageProvider;
 use JsonSerializable;
 use Stringable;
 
+use function array_key_exists;
+use function count;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_null;
+
 class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, MessageProvider, Stringable
 {
     /**
@@ -127,7 +134,7 @@ class MessageBag implements Jsonable, JsonSerializable, MessageBagContract, Mess
 
         $keys = is_array($key) ? $key : func_get_args();
 
-        return array_all($keys, fn ($key) => $this->first($key) !== '');
+        return array_all($keys, fn ($key): bool => $this->first($key) !== '');
     }
 
     /**

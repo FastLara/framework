@@ -12,7 +12,11 @@ use Illuminate\Database\Eloquent\Relations\Concerns\AsPivot;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary;
 use Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithPivotTable;
 use Illuminate\Database\Eloquent\Relations\Concerns\SupportsPivotInverseRelations;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Grammars\MariaDbGrammar;
 use Illuminate\Database\Query\Grammars\MySqlGrammar;
+use Illuminate\Database\Query\Grammars\PostgresGrammar;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as BaseCollection;
@@ -20,7 +24,15 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use SortDirection;
 
+use function count;
+use function func_get_args;
+use function func_num_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function strlen;
 
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
@@ -731,7 +743,7 @@ class BelongsToMany extends Relation
         }
 
         try {
-            return tap($this->related->newQuery()->withoutGlobalScopes($this->query->removedScopes())->useWritePdo()->where($attributes)->first() ?? throw $e, function ($instance) use ($joining, $touch) {
+            return tap($this->related->newQuery()->withoutGlobalScopes($this->query->removedScopes())->useWritePdo()->where($attributes)->first() ?? throw $e, function ($instance) use ($joining, $touch): void {
                 $this->getQuery()->withSavepointIfNeeded(fn () => $this->attach($instance, $joining, $touch));
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -750,7 +762,7 @@ class BelongsToMany extends Relation
     {
         $this->withTrashed();
 
-        return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance) {
+        return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance): void {
             $instance->restore();
         });
     }
@@ -768,7 +780,7 @@ class BelongsToMany extends Relation
     {
         $this->withTrashed();
 
-        return tap($this->createOrFirst($attributes, $values, $joining, $touch), function ($instance) {
+        return tap($this->createOrFirst($attributes, $values, $joining, $touch), function ($instance): void {
             $instance->restore();
         });
     }
@@ -782,7 +794,7 @@ class BelongsToMany extends Relation
      */
     public function updateOrCreate(array $attributes, Closure|array $values = [], array $joining = [], $touch = true)
     {
-        return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance) use ($values) {
+        return tap($this->firstOrCreate($attributes, $values, $joining, $touch), function ($instance) use ($values): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values));
 
@@ -800,7 +812,7 @@ class BelongsToMany extends Relation
      */
     public function incrementOrCreate(array $attributes, string $column = 'count', $default = 1, $step = 1, array $extra = [])
     {
-        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra) {
+        return tap($this->firstOrCreate($attributes, array_merge($extra, [$column => $default])), function ($instance) use ($column, $step, $extra): void {
             if (! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
@@ -1077,11 +1089,46 @@ class BelongsToMany extends Relation
      */
     protected function aliasedPivotColumns()
     {
-        return (new BaseCollection([
+        static $last = null;
+
+        $columns = [
             $this->foreignPivotKey,
             $this->relatedPivotKey,
             ...$this->pivotColumns,
-        ]))
+        ];
+
+        // Cache only the last stock projection. Never hold a relation, builder,
+        // expression or reference to the caller's mutable pivot columns.
+        if (static::class === self::class && $this->query::class === Builder::class &&
+            ($query = $this->query->getQuery())::class === QueryBuilder::class &&
+            in_array($query->getGrammar()::class, [MySqlGrammar::class, MariaDbGrammar::class, SQLiteGrammar::class, PostgresGrammar::class], true) &&
+            is_string($this->table) && strlen($this->table) <= 128 &&
+            count($columns) <= 24 && array_is_list($columns)) {
+            if ($last !== null && $last[0] === $this->table && $last[1] === $columns) {
+                return $last[2];
+            }
+
+            $names = $aliases = [];
+
+            foreach ($columns as $column) {
+                if (! is_string($column) || strlen($column) > 128) {
+                    $names = null;
+
+                    break;
+                }
+
+                $names[] = $column;
+                $aliases[] = $this->qualifyPivotColumn($column).' as pivot_'.$column;
+            }
+
+            if ($names !== null && ! preg_match('/[^a-zA-Z0-9_.]/', $this->table.implode('', $names))) {
+                $last = [$this->table, $names, array_unique($aliases, SORT_REGULAR)];
+
+                return $last[2];
+            }
+        }
+
+        return (new BaseCollection($columns))
             ->map(fn ($column) => $this->qualifyPivotColumn($column).' as pivot_'.$column)
             ->unique()
             ->all();
@@ -1100,7 +1147,7 @@ class BelongsToMany extends Relation
     {
         $this->query->addSelect($this->shouldSelect($columns));
 
-        return tap($this->query->paginate($perPage, $columns, $pageName, $page), function ($paginator) {
+        return tap($this->query->paginate($perPage, $columns, $pageName, $page), function ($paginator): void {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1118,7 +1165,7 @@ class BelongsToMany extends Relation
     {
         $this->query->addSelect($this->shouldSelect($columns));
 
-        return tap($this->query->simplePaginate($perPage, $columns, $pageName, $page), function ($paginator) {
+        return tap($this->query->simplePaginate($perPage, $columns, $pageName, $page), function ($paginator): void {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1136,7 +1183,7 @@ class BelongsToMany extends Relation
     {
         $this->query->addSelect($this->shouldSelect($columns));
 
-        return tap($this->query->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator) {
+        return tap($this->query->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator): void {
             $this->hydratePivotRelation($paginator->items());
         });
     }
@@ -1255,8 +1302,8 @@ class BelongsToMany extends Relation
     {
         $collection = new BaseCollection;
 
-        $this->chunk($count, function ($items) use ($collection, $callback) {
-            $items->each(function ($item) use ($collection, $callback) {
+        $this->chunk($count, function ($items) use ($collection, $callback): void {
+            $items->each(function ($item) use ($collection, $callback): void {
                 $collection->push($callback($item));
             });
         });

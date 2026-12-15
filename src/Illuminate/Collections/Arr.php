@@ -15,6 +15,21 @@ use SortDirection;
 use Traversable;
 use WeakMap;
 
+use function array_key_exists;
+use function array_slice;
+use function count;
+use function func_num_args;
+use function gettype;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+use function sprintf;
+
 class Arr
 {
     use Macroable;
@@ -249,7 +264,7 @@ class Arr
     {
         $values = (array) $values;
 
-        return array_filter($array, function ($value) use ($values, $strict) {
+        return array_filter($array, function ($value) use ($values, $strict): bool {
             return ! in_array($value, $values, $strict);
         });
     }
@@ -787,7 +802,7 @@ class Arr
      */
     public static function prependKeysWith($array, $prependWith)
     {
-        return static::mapWithKeys($array, fn ($item, $key) => [$prependWith.$key => $item]);
+        return static::mapWithKeys($array, fn ($item, $key): array => [$prependWith.$key => $item]);
     }
 
     /**
@@ -814,7 +829,7 @@ class Arr
     {
         $values = (array) $values;
 
-        return array_filter($array, function ($value) use ($values, $strict) {
+        return array_filter($array, function ($value) use ($values, $strict): bool {
             return in_array($value, $values, $strict);
         });
     }
@@ -830,7 +845,7 @@ class Arr
     {
         $keys = static::wrap($keys);
 
-        return static::map($array, function ($item) use ($keys) {
+        return static::map($array, function ($item) use ($keys): array {
             $result = [];
 
             foreach ($keys as $key) {
@@ -1288,9 +1303,9 @@ class Arr
 
         foreach ($styleList as $class => $constraint) {
             if (is_numeric($class)) {
-                $styles[] = Str::finish($constraint, ';');
+                $styles[] = rtrim((string) $constraint, ';').';';
             } elseif ($constraint) {
-                $styles[] = Str::finish($class, ';');
+                $styles[] = rtrim((string) $class, ';').';';
             }
         }
 
@@ -1324,7 +1339,7 @@ class Arr
      */
     public static function reject($array, callable $callback)
     {
-        return static::where($array, fn ($value, $key) => ! $callback($value, $key));
+        return static::where($array, fn ($value, $key): bool => ! $callback($value, $key));
     }
 
     /**
@@ -1364,7 +1379,7 @@ class Arr
      */
     public static function whereNotNull($array)
     {
-        return static::where($array, fn ($value) => ! is_null($value));
+        return static::where($array, fn ($value): bool => ! is_null($value));
     }
 
     /**

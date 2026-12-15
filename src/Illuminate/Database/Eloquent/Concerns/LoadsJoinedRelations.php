@@ -23,6 +23,13 @@ use Illuminate\Support\Env;
 use ReflectionClass;
 use ReflectionMethod;
 
+use function array_slice;
+use function count;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+
 trait LoadsJoinedRelations
 {
     /**

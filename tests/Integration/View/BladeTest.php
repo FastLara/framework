@@ -19,6 +19,7 @@ use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
 
 use function Illuminate\Filesystem\join_paths;
+use function ini_get;
 use function Orchestra\Testbench\artisan;
 use function Orchestra\Testbench\phpunit_version_compare;
 
@@ -358,7 +359,7 @@ class BladeTest extends TestCase
 
     /** {@inheritdoc} */
     #[\Override]
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('view.paths', [__DIR__.'/Fixtures/templates']);
     }
@@ -411,7 +412,7 @@ class RawTemplateClosureComponent extends Component
 
     public function render()
     {
-        return function (array $data) {
+        return function (array $data): RawTemplate {
             return new RawTemplate('Hello {{ $name }}');
         };
     }

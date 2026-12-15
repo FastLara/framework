@@ -14,6 +14,8 @@ use Illuminate\Events\Dispatcher;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
+use function in_array;
+
 class DatabasePlainSelectCompilationTest extends TestCase
 {
     public function testOrdinaryReadShapesAcrossStockGrammars()

@@ -8,6 +8,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
+use function is_array;
+use function is_bool;
+use function is_string;
+
 class MySqlGrammar extends Grammar
 {
     /**
@@ -152,7 +156,7 @@ class MySqlGrammar extends Grammar
     {
         $index = $indexHint->index;
 
-        $indexes = array_map('trim', explode(',', $index));
+        $indexes = array_map(trim(...), explode(',', $index));
 
         foreach ($indexes as $i) {
             if (! preg_match('/^[a-zA-Z0-9_$]+$/', $i)) {
@@ -499,7 +503,7 @@ class MySqlGrammar extends Grammar
     public function prepareBindingsForUpdate(array $bindings, array $values)
     {
         $values = (new Collection($values))
-            ->reject(fn ($value, $column) => $this->isJsonSelector($column) && is_bool($value))
+            ->reject(fn ($value, $column): bool => $this->isJsonSelector($column) && is_bool($value))
             ->map(fn ($value) => is_array($value) ? json_encode($value) : $value)
             ->all();
 

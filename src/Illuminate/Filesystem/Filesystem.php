@@ -14,6 +14,13 @@ use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Mime\MimeTypes;
 
+use function dirname;
+use function func_get_args;
+use function function_exists;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 class Filesystem
 {
     use Conditionable, Macroable;
@@ -117,14 +124,7 @@ class Filesystem
     public function getRequire($path, array $data = [])
     {
         if ($this->isFile($path)) {
-            $__path = $path;
-            $__data = $data;
-
-            return (static function () use ($__path, $__data) {
-                extract($__data, EXTR_SKIP);
-
-                return require $__path;
-            })();
+            return self::requireFile($path, $data);
         }
 
         throw new FileNotFoundException("File does not exist at path {$path}.");
@@ -141,17 +141,38 @@ class Filesystem
     public function requireOnce($path, array $data = [])
     {
         if ($this->isFile($path)) {
-            $__path = $path;
-            $__data = $data;
-
-            return (static function () use ($__path, $__data) {
-                extract($__data, EXTR_SKIP);
-
-                return require_once $__path;
-            })();
+            return self::requireFileOnce($path, $data);
         }
 
         throw new FileNotFoundException("File does not exist at path {$path}.");
+    }
+
+    /**
+     * Require the given file in an isolated static scope.
+     *
+     * @param  string  $__path
+     * @param  array  $__data
+     * @return mixed
+     */
+    private static function requireFile($__path, array $__data)
+    {
+        extract($__data, EXTR_SKIP);
+
+        return require $__path;
+    }
+
+    /**
+     * Require the given file once in an isolated static scope.
+     *
+     * @param  string  $__path
+     * @param  array  $__data
+     * @return mixed
+     */
+    private static function requireFileOnce($__path, array $__data)
+    {
+        extract($__data, EXTR_SKIP);
+
+        return require_once $__path;
     }
 
     /**

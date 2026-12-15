@@ -114,7 +114,7 @@ class RateLimitedWithRedisTest extends TestCase
         $rateLimiter = $this->app->make(RateLimiter::class);
         $testJob = new RedisRateLimitedTestJob;
 
-        $rateLimiter->for($testJob->key, function () {
+        $rateLimiter->for($testJob->key, function (): array {
             return [
                 Limit::perHour(10)->by('global'),
                 Limit::perHour(1)->by('tenant'),
@@ -136,7 +136,7 @@ class RateLimitedWithRedisTest extends TestCase
         $rateLimiter = $this->app->make(RateLimiter::class);
         $testJob = new RedisRateLimitedDontReleaseTestJob;
 
-        $rateLimiter->for($testJob->key, function () {
+        $rateLimiter->for($testJob->key, function (): array {
             return [
                 Limit::perHour(10)->by('global'),
                 Limit::perHour(1)->by('tenant'),
@@ -262,7 +262,7 @@ class RedisNonAdminTestJob extends RedisRateLimitedTestJob
 
 class RedisRateLimitedDontReleaseTestJob extends RedisRateLimitedTestJob
 {
-    public function middleware()
+    public function middleware(): array
     {
         return [(new RateLimitedWithRedis($this->key))->dontRelease()];
     }

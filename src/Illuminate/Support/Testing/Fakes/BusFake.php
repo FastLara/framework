@@ -14,6 +14,13 @@ use Illuminate\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function array_slice;
+use function count;
+use function get_class;
+use function is_array;
+use function is_string;
+use function sprintf;
+
 class BusFake implements Fake, QueueingDispatcher
 {
     use MatchesProperties, ReflectsClosures;
@@ -368,7 +375,7 @@ class BusFake implements Fake, QueueingDispatcher
 
             $command = $instance::class;
 
-            $callback = function ($job) use ($instance) {
+            $callback = function ($job) use ($instance): bool {
                 return serialize($this->resetChainPropertiesToDefaults($job)) === serialize($instance);
             };
         }
@@ -399,7 +406,7 @@ class BusFake implements Fake, QueueingDispatcher
      */
     protected function resetChainPropertiesToDefaults($job)
     {
-        return tap(clone $job, function ($job) {
+        return tap(clone $job, function ($job): void {
             $job->chainConnection = null;
             $job->chainQueue = null;
             $job->chainCatchCallbacks = null;
@@ -443,7 +450,7 @@ class BusFake implements Fake, QueueingDispatcher
         $chain = $expectedChain;
 
         PHPUnit::assertTrue(
-            $this->dispatched($command, $callback)->contains(function ($job) use ($chain) {
+            $this->dispatched($command, $callback)->contains(function ($job) use ($chain): bool {
                 if (count($chain) !== count($job->chained)) {
                     return false;
                 }
@@ -511,6 +518,40 @@ class BusFake implements Fake, QueueingDispatcher
     }
 
     /**
+     * Assert if a job was batched based on a truth-test callback.
+     *
+     * @param  string|\Closure  $command
+     * @param  callable|array<string, mixed>|int|null  $callback
+     * @return void
+     */
+    public function assertBatchedJob($command, $callback = null)
+    {
+        if ($command instanceof Closure) {
+            [$command, $callback] = [$this->firstClosureParameterType($command), $command];
+        }
+
+        if (is_numeric($callback)) {
+            $count = $this->batchedJobs($command)->count();
+
+            PHPUnit::assertSame(
+                $callback, $count,
+                sprintf(
+                    "The expected [{$command}] job was batched {$count} %s instead of {$callback} %s.",
+                    Str::plural('time', $count),
+                    Str::plural('time', $callback)
+                )
+            );
+
+            return;
+        }
+
+        PHPUnit::assertTrue(
+            $this->batchedJobs($command, $callback)->isNotEmpty(),
+            "The expected [{$command}] job was not batched."
+        );
+    }
+
+    /**
      * Assert the number of batches that have been dispatched.
      *
      * @param  int  $count
@@ -562,7 +603,7 @@ class BusFake implements Fake, QueueingDispatcher
             return new Collection;
         }
 
-        $callback = $this->resolveTruthTest($callback) ?: fn () => true;
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
 
         return (new Collection($this->commands[$command]))->filter(fn ($command) => $callback($command));
     }
@@ -579,7 +620,7 @@ class BusFake implements Fake, QueueingDispatcher
             return new Collection;
         }
 
-        $callback = $this->resolveTruthTest($callback) ?: fn () => true;
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
 
         return (new Collection($this->commandsSync[$command]))->filter(fn ($command) => $callback($command));
     }
@@ -596,7 +637,7 @@ class BusFake implements Fake, QueueingDispatcher
             return new Collection;
         }
 
-        $callback = $this->resolveTruthTest($callback) ?: fn () => true;
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
 
         return (new Collection($this->commandsAfterResponse[$command]))->filter(fn ($command) => $callback($command));
     }
@@ -614,6 +655,23 @@ class BusFake implements Fake, QueueingDispatcher
         }
 
         return (new Collection($this->batches))->filter(fn ($batch) => $callback($batch));
+    }
+
+    /**
+     * Get all of the batched jobs, including chained jobs, matching a truth-test callback.
+     *
+     * @param  string  $command
+     * @param  callable|array<string, mixed>|null  $callback
+     * @return \Illuminate\Support\Collection
+     */
+    public function batchedJobs($command, $callback = null)
+    {
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
+
+        return (new Collection($this->batches))
+            ->flatMap(fn (PendingBatch $batch) => $batch->jobs->flatten())
+            ->filter(fn ($job) => $job instanceof $command && $callback($job))
+            ->values();
     }
 
     /**

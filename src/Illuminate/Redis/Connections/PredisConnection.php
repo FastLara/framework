@@ -8,6 +8,8 @@ use Illuminate\Support\Collection;
 use Predis\Command\Argument\ArrayableArgument;
 use Predis\Connection\ConnectionException;
 
+use function in_array;
+
 /**
  * @mixin \Predis\Client
  */
@@ -122,7 +124,7 @@ class PredisConnection extends Connection implements ConnectionContract
      */
     public function idempotentPipeline(callable $callback, bool $atomic = false)
     {
-        $pipeline = function ($pipeline) use ($callback, $atomic) {
+        $pipeline = function ($pipeline) use ($callback, $atomic): void {
             if ($atomic) {
                 $pipeline->multi();
             }

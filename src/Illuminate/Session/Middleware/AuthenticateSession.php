@@ -9,6 +9,9 @@ use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Http\Request;
 
+use function call_user_func;
+use function is_null;
+
 class AuthenticateSession implements AuthenticatesSessions
 {
     /**
@@ -66,7 +69,7 @@ class AuthenticateSession implements AuthenticatesSessions
             $this->logout($request);
         }
 
-        return tap($next($request), function () use ($request) {
+        return tap($next($request), function () use ($request): void {
             if (! is_null($this->guard()->user())) {
                 $this->storePasswordHashInSession($request);
             }

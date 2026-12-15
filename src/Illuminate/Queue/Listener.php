@@ -5,8 +5,10 @@ namespace Illuminate\Queue;
 use Closure;
 use Symfony\Component\Process\Process;
 
+use function call_user_func;
 use function Illuminate\Support\artisan_binary;
 use function Illuminate\Support\php_binary;
+use function is_null;
 
 class Listener
 {
@@ -151,7 +153,7 @@ class Listener
             "--sleep={$options->sleep}",
             "--tries={$options->maxTries}",
             $options->force ? '--force' : null,
-        ], function ($value) {
+        ], function ($value): bool {
             return ! is_null($value);
         });
     }
@@ -164,7 +166,7 @@ class Listener
      */
     public function runProcess(Process $process, $memory)
     {
-        $process->run(function ($type, $line) {
+        $process->run(function ($type, $line): void {
             $this->handleWorkerOutput($type, $line);
         });
 

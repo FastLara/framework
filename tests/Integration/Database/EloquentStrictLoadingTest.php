@@ -19,19 +19,19 @@ class EloquentStrictLoadingTest extends DatabaseTestCase
         Model::preventLazyLoading();
     }
 
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('test_model1', function (Blueprint $table) {
+        Schema::create('test_model1', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('number')->default(1);
         });
 
-        Schema::create('test_model2', function (Blueprint $table) {
+        Schema::create('test_model2', function (Blueprint $table): void {
             $table->increments('id');
             $table->foreignId('model_1_id');
         });
 
-        Schema::create('test_model3', function (Blueprint $table) {
+        Schema::create('test_model3', function (Blueprint $table): void {
             $table->increments('id');
             $table->foreignId('model_2_id');
         });
@@ -121,7 +121,7 @@ class EloquentStrictLoadingTest extends DatabaseTestCase
 
         $callbackException = null;
 
-        Model::handleLazyLoadingViolationUsing(function ($model, $key, $exception) use (&$callbackException) {
+        Model::handleLazyLoadingViolationUsing(function ($model, $key, $exception) use (&$callbackException): void {
             $callbackException = $exception;
 
             event(new ViolatedLazyLoadingEvent($model, $key));
@@ -202,7 +202,7 @@ class EloquentStrictLoadingTestModel1WithCustomHandler extends Model
         return $this->hasMany(EloquentStrictLoadingTestModel2::class, 'model_1_id');
     }
 
-    protected function handleLazyLoadingViolation($key)
+    protected function handleLazyLoadingViolation($key): never
     {
         throw new RuntimeException("Violated {$key}");
     }

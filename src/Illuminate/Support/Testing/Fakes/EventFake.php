@@ -14,6 +14,13 @@ use Illuminate\Support\Traits\ReflectsClosures;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionFunction;
 
+use function count;
+use function func_get_args;
+use function is_int;
+use function is_object;
+use function is_string;
+use function sprintf;
+
 class EventFake implements Dispatcher, Fake
 {
     use ForwardsCalls, MatchesProperties, ReflectsClosures;
@@ -234,7 +241,7 @@ class EventFake implements Dispatcher, Fake
             return new Collection;
         }
 
-        $callback = $this->resolveTruthTest($callback) ?: fn () => true;
+        $callback = $this->resolveTruthTest($callback) ?: fn (): bool => true;
 
         return (new Collection($this->events[$event]))->filter(
             fn ($arguments) => $callback(...$arguments)

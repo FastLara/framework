@@ -22,7 +22,7 @@ class SkipMiddlewareTest extends TestCase
 
     public function testJobIsSkippedWhenConditionIsTrueUsingClosure()
     {
-        $job = new SkipTestJob(skip: new SerializableClosure(fn () => true));
+        $job = new SkipTestJob(skip: new SerializableClosure(fn (): bool => true));
 
         $this->assertJobWasSkipped($job);
     }
@@ -36,7 +36,7 @@ class SkipMiddlewareTest extends TestCase
 
     public function testJobIsNotSkippedWhenConditionIsFalseUsingClosure()
     {
-        $job = new SkipTestJob(skip: new SerializableClosure(fn () => false));
+        $job = new SkipTestJob(skip: new SerializableClosure(fn (): bool => false));
 
         $this->assertJobRanSuccessfully($job);
     }
@@ -50,7 +50,7 @@ class SkipMiddlewareTest extends TestCase
 
     public function testJobIsNotSkippedWhenConditionIsTrueWithUnlessUsingClosure()
     {
-        $job = new SkipTestJob(skip: new SerializableClosure(fn () => true), useUnless: true);
+        $job = new SkipTestJob(skip: new SerializableClosure(fn (): bool => true), useUnless: true);
 
         $this->assertJobRanSuccessfully($job);
     }
@@ -64,22 +64,22 @@ class SkipMiddlewareTest extends TestCase
 
     public function testJobIsSkippedWhenConditionIsFalseWithUnlessUsingClosure()
     {
-        $job = new SkipTestJob(skip: new SerializableClosure(fn () => false), useUnless: true);
+        $job = new SkipTestJob(skip: new SerializableClosure(fn (): bool => false), useUnless: true);
 
         $this->assertJobWasSkipped($job);
     }
 
-    protected function assertJobRanSuccessfully(SkipTestJob $class)
+    protected function assertJobRanSuccessfully(SkipTestJob $class): void
     {
         $this->assertJobHandled(class: $class, expectedHandledValue: true);
     }
 
-    protected function assertJobWasSkipped(SkipTestJob $class)
+    protected function assertJobWasSkipped(SkipTestJob $class): void
     {
         $this->assertJobHandled(class: $class, expectedHandledValue: false);
     }
 
-    protected function assertJobHandled(SkipTestJob $class, bool $expectedHandledValue)
+    protected function assertJobHandled(SkipTestJob $class, bool $expectedHandledValue): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);

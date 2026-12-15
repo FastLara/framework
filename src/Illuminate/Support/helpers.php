@@ -141,19 +141,21 @@ if (! function_exists('e')) {
      */
     function e($value, $doubleEncode = true): string
     {
-        if ($value instanceof DeferringDisplayableValue) {
-            $value = $value->resolveDisplayableValue();
+        if (is_object($value)) {
+            if ($value instanceof DeferringDisplayableValue) {
+                $value = $value->resolveDisplayableValue();
+            }
+
+            if ($value instanceof Htmlable) {
+                return $value->toHtml() ?? '';
+            }
+
+            if ($value instanceof BackedEnum) {
+                $value = $value->value;
+            }
         }
 
-        if ($value instanceof Htmlable) {
-            return $value->toHtml() ?? '';
-        }
-
-        if ($value instanceof BackedEnum) {
-            $value = $value->value;
-        }
-
-        return (new EncodedHtmlString($value ?? '', $doubleEncode))->toHtml();
+        return EncodedHtmlString::encode($value ?? '', $doubleEncode);
     }
 }
 

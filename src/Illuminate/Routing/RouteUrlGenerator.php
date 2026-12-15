@@ -5,10 +5,16 @@ namespace Illuminate\Routing;
 use Illuminate\Contracts\Routing\UrlRoutable;
 use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 use Stringable;
+use UnitEnum;
 
+use function count;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function strlen;
 
 class RouteUrlGenerator
 {
@@ -20,11 +26,11 @@ class RouteUrlGenerator
     public $defaultParameters = [];
 
     /**
-     * Characters that should not be URL-encoded.
+     * Default characters that should not be URL-encoded.
      *
-     * @var array
+     * @var array<string, string>
      */
-    public $dontEncode = [
+    private const DEFAULT_DONT_ENCODE = [
         '%2F' => '/',
         '%40' => '@',
         '%3A' => ':',
@@ -40,6 +46,18 @@ class RouteUrlGenerator
         '%23' => '#',
         '%25' => '%',
     ];
+
+    /**
+     * ASCII bytes that remain unchanged after rawurlencode() and DEFAULT_DONT_ENCODE restoration.
+     */
+    private const SAFE_URI_CHARS = '!#%&*+,-./0123456789:;=?@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~';
+
+    /**
+     * Characters that should not be URL-encoded.
+     *
+     * @var array
+     */
+    public $dontEncode = self::DEFAULT_DONT_ENCODE;
 
     /**
      * Create a new Route URL generator.
@@ -78,17 +96,19 @@ class RouteUrlGenerator
             $route
         ), $parameters);
 
-        if (preg_match_all('/{(.*?)}/', $uri, $matchedMissingParameters)) {
+        if (str_contains($uri, '{') && preg_match_all('/{(.*?)}/', $uri, $matchedMissingParameters)) {
             throw UrlGenerationException::forMissingParameters($route, $matchedMissingParameters[1]);
         }
 
         // Once we have ensured that there are no missing parameters in the URI we will encode
         // the URI and prepare it for returning to the developer. If the URI is supposed to
         // be absolute, we will return it as-is. Otherwise we will remove the URL's root.
-        $uri = strtr(rawurlencode($uri), $this->dontEncode);
+        if ($this->dontEncode !== self::DEFAULT_DONT_ENCODE || strlen($uri) !== strspn($uri, self::SAFE_URI_CHARS)) {
+            $uri = strtr(rawurlencode($uri), $this->dontEncode);
+        }
 
         if (! $absolute) {
-            $uri = preg_replace('#^(//|[^/?])+#', '', $uri);
+            $uri = $this->stripRootFromUri($uri);
 
             if ($base = $this->request->getBaseUrl()) {
                 $uri = preg_replace('#^'.preg_quote($base, '#').'#i', '', $uri);
@@ -98,6 +118,27 @@ class RouteUrlGenerator
         }
 
         return $uri;
+    }
+
+    /**
+     * Strip the scheme and authority prefix from a generated URI.
+     */
+    private function stripRootFromUri(string $uri): string
+    {
+        if (str_starts_with($uri, 'https://') || str_starts_with($uri, 'http://')) {
+            $offset = $uri[4] === 's' ? 8 : 7;
+            $hostLength = strcspn($uri, '/?', $offset);
+
+            if ($hostLength > 0) {
+                $nextPos = $offset + $hostLength;
+
+                if (($uri[$nextPos] ?? '') !== '/' || ($uri[$nextPos + 1] ?? '') !== '/') {
+                    return substr($uri, $nextPos);
+                }
+            }
+        }
+
+        return preg_replace('#^(//|[^/?])+#', '', $uri);
     }
 
     /**
@@ -170,126 +211,197 @@ class RouteUrlGenerator
     {
         $parameters = Arr::wrap($parameters);
 
+        $routeParameters = $route->parameterNames();
+
+        if ($routeParameters === []) {
+            return $this->normalizeFormattedParameters($route, $parameters);
+        }
+
         $namedParameters = [];
         $namedQueryParameters = [];
         $requiredRouteParametersWithoutDefaultsOrNamedParameters = [];
-
-        $routeParameters = $route->parameterNames();
-        $optionalParameters = $route->getOptionalParameterNames();
+        $optionalParameters = null;
+        $hasEmptyNamed = false;
+        $hasDefaults = $this->defaultParameters !== [];
 
         foreach ($routeParameters as $name) {
             if (isset($parameters[$name])) {
                 // Named parameters don't need any special handling...
                 $namedParameters[$name] = $parameters[$name];
+                $hasEmptyNamed = $hasEmptyNamed || $parameters[$name] === '';
                 unset($parameters[$name]);
 
                 continue;
-            } else {
-                $bindingField = $route->bindingFieldFor($name);
-                $defaultParameterKey = $bindingField ? "$name:$bindingField" : $name;
+            }
 
-                if (! isset($this->defaultParameters[$defaultParameterKey]) && ! isset($optionalParameters[$name])) {
-                    // No named parameter or default value for a required parameter, try to match to positional parameter below...
-                    array_push($requiredRouteParametersWithoutDefaultsOrNamedParameters, $name);
-                }
+            $optionalParameters ??= $route->getOptionalParameterNames();
+            $bindingField = $route->bindingFieldFor($name);
+            $defaultParameterKey = $bindingField ? "$name:$bindingField" : $name;
+
+            if (! isset($this->defaultParameters[$defaultParameterKey]) && ! isset($optionalParameters[$name])) {
+                // No named parameter or default value for a required parameter, try to match to positional parameter below...
+                $requiredRouteParametersWithoutDefaultsOrNamedParameters[] = $name;
             }
 
             $namedParameters[$name] = '';
+            $hasEmptyNamed = true;
         }
 
         // Named parameters that don't have route parameters will be used for query string...
-        foreach ($parameters as $key => $value) {
-            if (is_string($key)) {
-                $namedQueryParameters[$key] = $value;
+        if ($parameters !== []) {
+            foreach ($parameters as $key => $value) {
+                if (is_string($key)) {
+                    $namedQueryParameters[$key] = $value;
 
-                unset($parameters[$key]);
+                    unset($parameters[$key]);
+                }
             }
         }
 
-        // Match positional parameters to the route parameters that didn't have a value in order...
-        if (count($parameters) == count($requiredRouteParametersWithoutDefaultsOrNamedParameters)) {
-            foreach (array_reverse($requiredRouteParametersWithoutDefaultsOrNamedParameters) as $name) {
-                if (count($parameters) === 0) {
-                    break;
+        if ($hasEmptyNamed && $parameters !== []) {
+            // Match positional parameters to the route parameters that didn't have a value in order...
+            if (count($parameters) === count($requiredRouteParametersWithoutDefaultsOrNamedParameters)) {
+                foreach (array_reverse($requiredRouteParametersWithoutDefaultsOrNamedParameters) as $name) {
+                    if ($parameters === []) {
+                        break;
+                    }
+
+                    $namedParameters[$name] = array_pop($parameters);
                 }
 
-                $namedParameters[$name] = array_pop($parameters);
-            }
-        }
-
-        $offset = 0;
-        $emptyParameters = array_filter($namedParameters, static fn ($val) => $val === '');
-
-        if ($requiredRouteParametersWithoutDefaultsOrNamedParameters !== [] &&
-            count($parameters) !== count($emptyParameters)) {
-            // Find the index of the first required parameter...
-            $offset = array_search($requiredRouteParametersWithoutDefaultsOrNamedParameters[0], array_keys($namedParameters));
-
-            // If more empty parameters remain, adjust the offset...
-            $remaining = count($emptyParameters) - $offset - count($parameters);
-
-            if ($remaining < 0) {
-                // Effectively subtract the remaining count since it's negative...
-                $offset += $remaining;
+                if (count($requiredRouteParametersWithoutDefaultsOrNamedParameters) === count($namedParameters)) {
+                    $hasEmptyNamed = false;
+                }
             }
 
-            // Correct offset if it goes below zero...
-            if ($offset < 0) {
+            if ($parameters !== []) {
                 $offset = 0;
-            }
-        } elseif ($requiredRouteParametersWithoutDefaultsOrNamedParameters === [] && count($parameters) !== 0) {
-            // Handle the case where all passed parameters are for parameters that have default values...
-            $remainingCount = count($parameters);
+                $emptyCount = 0;
 
-            // Loop over empty parameters backwards and stop when we run out of passed parameters...
-            for ($i = count($namedParameters) - 1; $i >= 0; $i--) {
-                if ($namedParameters[array_keys($namedParameters)[$i]] === '') {
-                    $offset = $i;
-                    $remainingCount--;
+                foreach ($namedParameters as $val) {
+                    if ($val === '') {
+                        $emptyCount++;
+                    }
+                }
 
-                    if ($remainingCount === 0) {
-                        // If there are no more passed parameters, we stop here...
-                        break;
+                $namedKeys = array_keys($namedParameters);
+                $namedCount = count($namedKeys);
+
+                if ($requiredRouteParametersWithoutDefaultsOrNamedParameters !== [] &&
+                    count($parameters) !== $emptyCount) {
+                    // Find the index of the first required parameter...
+                    $offset = array_search($requiredRouteParametersWithoutDefaultsOrNamedParameters[0], $namedKeys);
+
+                    // If more empty parameters remain, adjust the offset...
+                    $remaining = $emptyCount - $offset - count($parameters);
+
+                    if ($remaining < 0) {
+                        // Effectively subtract the remaining count since it's negative...
+                        $offset += $remaining;
+                    }
+
+                    // Correct offset if it goes below zero...
+                    if ($offset < 0) {
+                        $offset = 0;
+                    }
+                } elseif ($requiredRouteParametersWithoutDefaultsOrNamedParameters === []) {
+                    // Handle the case where all passed parameters are for parameters that have default values...
+                    $remainingCount = count($parameters);
+
+                    // Loop over empty parameters backwards and stop when we run out of passed parameters...
+                    for ($i = $namedCount - 1; $i >= 0; $i--) {
+                        if ($namedParameters[$namedKeys[$i]] === '') {
+                            $offset = $i;
+                            $remainingCount--;
+
+                            if ($remainingCount === 0) {
+                                // If there are no more passed parameters, we stop here...
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Starting from the offset, match any passed parameters from left to right...
+                for ($i = $offset; $i < $namedCount; $i++) {
+                    $key = $namedKeys[$i];
+
+                    if ($namedParameters[$key] !== '') {
+                        continue;
+                    } elseif ($parameters !== []) {
+                        $namedParameters[$key] = array_shift($parameters);
                     }
                 }
             }
         }
 
-        // Starting from the offset, match any passed parameters from left to right...
-        for ($i = $offset; $i < count($namedParameters); $i++) {
-            $key = array_keys($namedParameters)[$i];
-
-            if ($namedParameters[$key] !== '') {
-                continue;
-            } elseif (! empty($parameters)) {
-                $namedParameters[$key] = array_shift($parameters);
-            }
-        }
-
         // Fill leftmost parameters with defaults if the loop above was offset...
-        foreach ($namedParameters as $key => $value) {
-            $bindingField = $route->bindingFieldFor($key);
-            $defaultParameterKey = $bindingField ? "$key:$bindingField" : $key;
+        if ($hasEmptyNamed && $hasDefaults) {
+            foreach ($namedParameters as $key => $value) {
+                if ($value !== '') {
+                    continue;
+                }
 
-            if ($value === '' && isset($this->defaultParameters[$defaultParameterKey])) {
-                $namedParameters[$key] = $this->defaultParameters[$defaultParameterKey];
+                $bindingField = $route->bindingFieldFor($key);
+                $defaultParameterKey = $bindingField ? "$key:$bindingField" : $key;
+
+                if (isset($this->defaultParameters[$defaultParameterKey])) {
+                    $namedParameters[$key] = $this->defaultParameters[$defaultParameterKey];
+                }
             }
         }
 
         // Any remaining values in $parameters are unnamed query string parameters...
-        $parameters = array_merge($namedParameters, $namedQueryParameters, $parameters);
+        if ($namedQueryParameters === [] && $parameters === []) {
+            $parameters = $namedParameters;
+        } else {
+            $parameters = array_merge($namedParameters, $namedQueryParameters, $parameters);
+        }
 
-        $parameters = Collection::wrap($parameters)->map(function ($value, $key) use ($route) {
-            return $value instanceof UrlRoutable && $route->bindingFieldFor($key)
-                    ? $value->{$route->bindingFieldFor($key)}
-                    : $value;
-        })->all();
+        return $this->normalizeFormattedParameters($route, $parameters);
+    }
 
-        array_walk_recursive($parameters, function (&$item) {
-            $item = enum_value($item);
-        });
+    /**
+     * Resolve binding fields, enums, and UrlRoutable parameters in a single pass.
+     *
+     * @param  array<array-key, mixed>  $parameters
+     * @return array<array-key, mixed>
+     */
+    private function normalizeFormattedParameters(Route $route, array $parameters): array
+    {
+        $inlineUrlFormat = $this->url::class === UrlGenerator::class;
 
-        return $this->url->formatParameters($parameters);
+        foreach ($parameters as $key => $value) {
+            if ($value instanceof UrlRoutable) {
+                if ($bindingField = $route->bindingFieldFor($key)) {
+                    $value = $value->{$bindingField};
+                }
+
+                if ($value instanceof UnitEnum) {
+                    $value = enum_value($value);
+                } elseif (is_array($value)) {
+                    array_walk_recursive($value, static function (&$item) {
+                        $item = enum_value($item);
+                    });
+                }
+
+                if ($inlineUrlFormat && $value instanceof UrlRoutable) {
+                    $value = $value->getRouteKey();
+                }
+
+                $parameters[$key] = $value;
+            } elseif ($value instanceof UnitEnum) {
+                $parameters[$key] = enum_value($value);
+            } elseif (is_array($value)) {
+                array_walk_recursive($value, static function (&$item) {
+                    $item = enum_value($item);
+                });
+
+                $parameters[$key] = $value;
+            }
+        }
+
+        return $inlineUrlFormat ? $parameters : $this->url->formatParameters($parameters);
     }
 
     /**
@@ -317,18 +429,44 @@ class RouteUrlGenerator
      */
     protected function replaceRouteParameters($path, array &$parameters)
     {
+        if (static::class === self::class && ! str_contains($path, '{')) {
+            return trim($path, '/');
+        }
+
         $path = $this->replaceNamedParameters($path, $parameters);
 
-        $path = preg_replace_callback('/\{.*?\}/', function ($match) use (&$parameters) {
-            // Reset only the numeric keys...
-            $parameters = array_merge($parameters);
+        if (! str_contains($path, '{')) {
+            return trim($path, '/');
+        }
 
-            return (! isset($parameters[0]) && ! str_ends_with($match[0], '?}'))
-                ? $match[0]
-                : $this->encodeParameter(Arr::pull($parameters, 0));
-        }, $path);
+        $hasNumericParameter = false;
 
-        return trim(preg_replace('/\{.*?\?\}/', '', $path), '/');
+        foreach ($parameters as $key => $value) {
+            if (is_int($key)) {
+                $hasNumericParameter = true;
+
+                break;
+            }
+        }
+
+        if ($hasNumericParameter || static::class !== self::class) {
+            $path = preg_replace_callback('/\{.*?\}/', function ($match) use (&$parameters) {
+                // Reset only the numeric keys...
+                $parameters = array_merge($parameters);
+
+                return (! isset($parameters[0]) && ! str_ends_with($match[0], '?}'))
+                    ? $match[0]
+                    : $this->encodeParameter(Arr::pull($parameters, 0));
+            }, $path);
+
+            if (str_contains($path, '?}')) {
+                $path = preg_replace('/\{.*?\?\}/', '', $path);
+            }
+        } elseif (str_contains($path, '?}')) {
+            $path = preg_replace('/\{[^}]*\?\}/', '', $path);
+        }
+
+        return trim($path, '/');
     }
 
     /**
@@ -340,17 +478,66 @@ class RouteUrlGenerator
      */
     protected function replaceNamedParameters($path, &$parameters)
     {
-        return preg_replace_callback('/\{(.*?)(\?)?\}/', function ($m) use (&$parameters) {
-            if (isset($parameters[$m[1]]) && $parameters[$m[1]] !== '') {
-                return $this->encodeParameter(Arr::pull($parameters, $m[1]));
-            } elseif (isset($this->defaultParameters[$m[1]])) {
-                return $this->encodeParameter($this->defaultParameters[$m[1]]);
-            } elseif (isset($parameters[$m[1]])) {
-                Arr::pull($parameters, $m[1]);
+        if (! str_contains($path, '{')) {
+            return $path;
+        }
+
+        if (str_contains($path, "\n")) {
+            return preg_replace_callback('/\{(.*?)(\?)?\}/', function ($m) use (&$parameters) {
+                if (isset($parameters[$m[1]]) && $parameters[$m[1]] !== '') {
+                    return $this->encodeParameter(Arr::pull($parameters, $m[1]));
+                } elseif (isset($this->defaultParameters[$m[1]])) {
+                    return $this->encodeParameter($this->defaultParameters[$m[1]]);
+                } elseif (isset($parameters[$m[1]])) {
+                    Arr::pull($parameters, $m[1]);
+                }
+
+                return $m[0];
+            }, $path);
+        }
+
+        $result = '';
+        $offset = 0;
+
+        while (($open = strpos($path, '{', $offset)) !== false) {
+            $close = strpos($path, '}', $open + 1);
+
+            if ($close === false) {
+                break;
             }
 
-            return $m[0];
-        }, $path);
+            $result .= substr($path, $offset, $open - $offset);
+
+            $inner = substr($path, $open + 1, $close - $open - 1);
+            $name = str_ends_with($inner, '?') ? substr($inner, 0, -1) : $inner;
+
+            if (isset($parameters[$name]) && $parameters[$name] !== '') {
+                if (str_contains($name, '.')) {
+                    $value = Arr::pull($parameters, $name);
+                } else {
+                    $value = $parameters[$name];
+                    unset($parameters[$name]);
+                }
+
+                $result .= $this->encodeParameter($value);
+            } elseif (isset($this->defaultParameters[$name])) {
+                $result .= $this->encodeParameter($this->defaultParameters[$name]);
+            } else {
+                if (isset($parameters[$name])) {
+                    if (str_contains($name, '.')) {
+                        Arr::pull($parameters, $name);
+                    } else {
+                        unset($parameters[$name]);
+                    }
+                }
+
+                $result .= substr($path, $open, $close - $open + 1);
+            }
+
+            $offset = $close + 1;
+        }
+
+        return $offset === 0 ? $path : $result.substr($path, $offset);
     }
 
     /**
@@ -367,9 +554,21 @@ class RouteUrlGenerator
             return $value->value();
         }
 
-        return is_string($value) || $value instanceof Stringable
-            ? strtr((string) $value, ['%' => '%25', '?' => '%3F', '#' => '%23'])
-            : $value;
+        if (is_string($value)) {
+            return strpbrk($value, '%?#') !== false
+                ? strtr($value, ['%' => '%25', '?' => '%3F', '#' => '%23'])
+                : $value;
+        }
+
+        if ($value instanceof Stringable) {
+            $value = (string) $value;
+
+            return strpbrk($value, '%?#') !== false
+                ? strtr($value, ['%' => '%25', '?' => '%3F', '#' => '%23'])
+                : $value;
+        }
+
+        return $value;
     }
 
     /**
@@ -380,6 +579,14 @@ class RouteUrlGenerator
      */
     protected function addQueryString($uri, array $parameters)
     {
+        if (static::class === self::class && $parameters === []) {
+            return $uri;
+        }
+
+        if (! str_contains($uri, '#')) {
+            return $uri.$this->getRouteQueryString($parameters);
+        }
+
         // If the URI has a fragment we will move it to the end of this URI since it will
         // need to come after any query string that may be added to the URL else it is
         // not going to be available. We will remove it then append it back on here.
@@ -404,6 +611,22 @@ class RouteUrlGenerator
         // these string parameters then use it as a starting point for the rest.
         if ($parameters === []) {
             return '';
+        }
+
+        $allStringKeys = true;
+
+        foreach ($parameters as $key => $value) {
+            if (! is_string($key)) {
+                $allStringKeys = false;
+
+                break;
+            }
+        }
+
+        if ($allStringKeys && static::class === self::class) {
+            $query = http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+
+            return $query === '' ? '' : "?{$query}";
         }
 
         $query = Arr::query(
@@ -436,7 +659,7 @@ class RouteUrlGenerator
      */
     protected function getStringParameters(array $parameters)
     {
-        return array_filter($parameters, 'is_string', ARRAY_FILTER_USE_KEY);
+        return array_filter($parameters, is_string(...), ARRAY_FILTER_USE_KEY);
     }
 
     /**
@@ -446,7 +669,7 @@ class RouteUrlGenerator
      */
     protected function getNumericParameters(array $parameters)
     {
-        return array_filter($parameters, 'is_numeric', ARRAY_FILTER_USE_KEY);
+        return array_filter($parameters, is_numeric(...), ARRAY_FILTER_USE_KEY);
     }
 
     /**

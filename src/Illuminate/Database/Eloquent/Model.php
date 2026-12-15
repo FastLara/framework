@@ -46,7 +46,20 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use Stringable;
 
+use function array_key_exists;
+use function array_slice;
+use function call_user_func;
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function sprintf;
 
 abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToString, HasBroadcastChannel, Jsonable, JsonSerializable, QueueableEntity, Stringable, UrlRoutable
 {
@@ -158,7 +171,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The connection resolver instance.
      *
-     * @var \Illuminate\Database\ConnectionResolverInterface
+     * @var \Illuminate\Database\ConnectionResolverInterface|null
      */
     protected static $resolver;
 
@@ -228,7 +241,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling lazy loading violations.
      *
-     * @var (callable(self, string): mixed)|null
+     * @var (callable(self, string, \Illuminate\Database\LazyLoadingViolationException): mixed)|null
      */
     protected static $lazyLoadingViolationCallback;
 
@@ -242,7 +255,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling discarded attribute violations.
      *
-     * @var (callable(self, array): mixed)|null
+     * @var (callable(self, array, \Illuminate\Database\Eloquent\MassAssignmentException): mixed)|null
      */
     protected static $discardedAttributeViolationCallback;
 
@@ -256,7 +269,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling missing attribute violations.
      *
-     * @var (callable(self, string): mixed)|null
+     * @var (callable(self, string, \Illuminate\Database\Eloquent\MissingAttributeException): mixed)|null
      */
     protected static $missingAttributeViolationCallback;
 
@@ -497,24 +510,28 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         static::$traitInitializers[$class] = [];
 
-        $uses = class_uses_recursive($class);
+        $conventionalBootMethods = $conventionalInitMethods = [];
 
-        $conventionalBootMethods = array_map(static fn ($trait) => 'boot'.class_basename($trait), $uses);
-        $conventionalInitMethods = array_map(static fn ($trait) => 'initialize'.class_basename($trait), $uses);
+        foreach (class_uses_recursive($class) as $trait) {
+            $name = class_basename($trait);
+            $conventionalBootMethods['boot'.$name] = true;
+            $conventionalInitMethods['initialize'.$name] = true;
+        }
 
         foreach ((new ReflectionClass($class))->getMethods() as $method) {
-            if (! in_array($method->getName(), $booted) &&
-                $method->isStatic() &&
-                (in_array($method->getName(), $conventionalBootMethods) ||
+            $name = $method->getName();
+
+            if ($method->isStatic() && ! isset($booted[$name]) &&
+                (isset($conventionalBootMethods[$name]) ||
                 $method->getAttributes(Boot::class) !== [])) {
                 $method->invoke(null);
 
-                $booted[] = $method->getName();
+                $booted[$name] = true;
             }
 
-            if (in_array($method->getName(), $conventionalInitMethods) ||
+            if (isset($conventionalInitMethods[$name]) ||
                 $method->getAttributes(Initialize::class) !== []) {
-                static::$traitInitializers[$class][] = $method->getName();
+                static::$traitInitializers[$class][] = $name;
             }
         }
 
@@ -739,7 +756,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return true;
         }
 
-        return array_any(static::$ignoreOnTouch, fn ($ignoredClass) => $class === $ignoredClass || is_subclass_of($class, $ignoredClass));
+        return array_any(static::$ignoreOnTouch, fn ($ignoredClass): bool => $class === $ignoredClass || is_subclass_of($class, $ignoredClass));
     }
 
     /**
@@ -879,7 +896,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             } elseif ($totallyGuarded || static::preventsSilentlyDiscardingAttributes()) {
                 $exception = new MassAssignmentException(sprintf(
                     'Add [%s] to fillable property to allow mass assignment on [%s].',
-                    $key, $this::class
+                    $key, static::class
                 ));
 
                 if (isset(static::$discardedAttributeViolationCallback)) {
@@ -897,7 +914,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
                 implode(', ', $keys),
-                $this::class
+                static::class
             ));
 
             if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1166,6 +1183,138 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         return $dispatcher === null || ($dispatcher::class === Dispatcher::class &&
             ! $dispatcher->hasListeners('eloquent.retrieved: '.$class));
+    }
+
+    /**
+     * Extract a plain scalar attribute from a homogeneous batch of stock models.
+     *
+     * @param  array<array-key, \Illuminate\Database\Eloquent\Model>  $models
+     * @return array<array-key, mixed>|null
+     *
+     * @internal
+     */
+    public static function extractDirectAttributeValues(array $models, ?string $key = null): ?array
+    {
+        if ($models === []) {
+            return [];
+        }
+
+        $first = reset($models);
+
+        if (! $first instanceof self) {
+            return null;
+        }
+
+        $class = $first::class;
+
+        if (! self::supportsScalarBatchHydration($class)) {
+            return null;
+        }
+
+        $resolvedKey = $key ?? $first->primaryKey;
+
+        if (! is_string($resolvedKey) || $resolvedKey === '' || is_numeric($resolvedKey) ||
+            property_exists($class, $resolvedKey)) {
+            return null;
+        }
+
+        if (! isset(static::$mutatorCache[$class])) {
+            $class::cacheMutatedAttributes($first);
+        }
+
+        $mutators = static::$mutatorCache[$class];
+
+        if ($mutators !== [] &&
+            ($mutators === ['use_factory']
+                ? (($resolvedKey[0] === 'u' || $resolvedKey[0] === 'U') && strtolower(str_replace(['_', '-', ' '], '', $resolvedKey)) === 'usefactory')
+                : self::isCachedMutatedAttribute($class, $mutators, $resolvedKey))) {
+            return null;
+        }
+
+        $expectedCasts = $first->casts;
+        $expectedIncrementing = $first->incrementing;
+        $expectedPrimaryKey = $first->primaryKey;
+        $expectedKeyType = $first->keyType;
+        $expectedTimestamps = $first->timestamps;
+        $defaultPrimitiveCasts = $class::$primitiveCastTypes === self::$primitiveCastTypes;
+
+        if (isset($expectedCasts[$resolvedKey])) {
+            $castType = $expectedCasts[$resolvedKey];
+
+            if (! is_string($castType) ||
+                (isset($class::$castTypeCache[$castType]) && $class::$castTypeCache[$castType] !== $castType) ||
+                (! $defaultPrimitiveCasts && ! in_array($castType, $class::$primitiveCastTypes, true))) {
+                return null;
+            }
+
+            if ($castType === 'int' || $castType === 'integer') {
+                $mode = 'int';
+            } elseif ($castType === 'string') {
+                $mode = 'string';
+            } else {
+                return null;
+            }
+        } elseif ($expectedIncrementing && $resolvedKey === $expectedPrimaryKey) {
+            if (($expectedKeyType === 'int' || $expectedKeyType === 'integer') &&
+                (! isset($class::$castTypeCache[$expectedKeyType]) || $class::$castTypeCache[$expectedKeyType] === $expectedKeyType) &&
+                ($defaultPrimitiveCasts || in_array($expectedKeyType, $class::$primitiveCastTypes, true))) {
+                $mode = 'pk_int';
+            } else {
+                return null;
+            }
+        } elseif (! $expectedTimestamps || ($resolvedKey != $class::CREATED_AT && $resolvedKey != $class::UPDATED_AT)) {
+            $mode = 'raw';
+        } else {
+            return null;
+        }
+
+        $values = [];
+
+        foreach ($models as $index => $model) {
+            if (! $model instanceof self ||
+                $model::class !== $class ||
+                property_exists($model, $resolvedKey) ||
+                $model->casts !== $expectedCasts ||
+                $model->incrementing !== $expectedIncrementing ||
+                $model->primaryKey !== $expectedPrimaryKey ||
+                $model->keyType !== $expectedKeyType ||
+                $model->timestamps !== $expectedTimestamps ||
+                $model->classCastCache !== [] ||
+                $model->attributeCastCache !== [] ||
+                ! array_key_exists($resolvedKey, $model->attributes)) {
+                return null;
+            }
+
+            $value = $model->attributes[$resolvedKey];
+
+            if ($value === null || $mode === 'raw') {
+                $values[$index] = $value;
+            } elseif ($mode === 'pk_int') {
+                if (is_int($value)) {
+                    $values[$index] = $value;
+                } elseif (is_string($value)) {
+                    $values[$index] = (int) $value;
+                } else {
+                    return null;
+                }
+            } elseif ($mode === 'int') {
+                if (is_int($value)) {
+                    $values[$index] = $value;
+                } elseif (is_scalar($value)) {
+                    $values[$index] = (int) $value;
+                } else {
+                    return null;
+                }
+            } elseif (is_string($value)) {
+                $values[$index] = $value;
+            } elseif (is_scalar($value)) {
+                $values[$index] = (string) $value;
+            } else {
+                return null;
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -1624,7 +1773,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $amount = (clone $this)->setAttribute($column, $amount)->getAttributeFromArray($column);
         }
 
-        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($column, $amount, $extra), function () use ($column) {
+        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($column, $amount, $extra), function () use ($column): void {
             $this->refreshSavedAttributes();
 
             $this->syncChanges();
@@ -1803,7 +1952,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             }
         }
 
-        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($dbColumns, $extra), function () use ($columns) {
+        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($dbColumns, $extra), function () use ($columns): void {
             $this->refreshSavedAttributes();
 
             $this->syncChanges();
@@ -1821,7 +1970,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function push()
     {
-        return $this->withoutRecursion(function () {
+        return $this->withoutRecursion(function (): bool {
             if (! $this->save()) {
                 return false;
             }
@@ -2506,7 +2655,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function callNamedScope($scope, array $parameters = [])
     {
-        if ($this->isScopeMethodWithAttribute($scope)) {
+        if (static::isScopeMethodWithAttribute($scope)) {
             return $this->{$scope}(...$parameters);
         }
 
@@ -2819,7 +2968,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         );
 
         $this->load((new BaseCollection($this->relations))->reject(
-            fn ($relation) => $relation instanceof Pivot
+            fn ($relation): bool => $relation instanceof Pivot
                 || (is_object($relation) && isset(class_uses_recursive($relation)[AsPivot::class]))
         )->keys()->all());
 
@@ -2848,7 +2997,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $this->getAttributes(), $except ? array_unique(array_merge($except, $defaults)) : $defaults
         );
 
-        return tap(new static, function ($instance) use ($attributes) {
+        return tap(new static, function ($instance) use ($attributes): void {
             $instance->setRawAttributes($attributes);
 
             $instance->setRelations($this->relations);
@@ -3355,7 +3504,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannelRoute()
     {
-        return str_replace('\\', '.', $this::class).'.{'.Str::camel(class_basename($this)).'}';
+        return str_replace('\\', '.', static::class).'.{'.Str::camel(class_basename($this)).'}';
     }
 
     /**
@@ -3365,7 +3514,38 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel()
     {
-        return str_replace('\\', '.', $this::class).'.'.$this->getKey();
+        return str_replace('\\', '.', static::class).'.'.$this->getKey();
+    }
+
+    /**
+     * Index names, not instances: attribute constructors must stay lazy.
+     *
+     * @return array<string, true>
+     */
+    private static function declaredAttributeNames(string $class): array
+    {
+        static $declared = [];
+
+        if (isset($declared[$class])) {
+            return $declared[$class];
+        }
+
+        $names = [];
+        $reflection = new ReflectionClass($class);
+
+        do {
+            foreach ([$reflection, ...$reflection->getTraits()] as $source) {
+                foreach ($source->getAttributes() as $attribute) {
+                    $names[strtolower($attribute->getName())] = true;
+                }
+            }
+        } while ($reflection = $reflection->getParentClass());
+
+        if (count($declared) < 256) {
+            $declared[$class] = $names;
+        }
+
+        return $names;
     }
 
     /**
@@ -3399,6 +3579,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         try {
+            if (! isset(self::declaredAttributeNames($class)[strtolower($attributeClass)])) {
+                return static::$classAttributes[$cacheKey] = null;
+            }
+
             $reflection = new ReflectionClass($class);
 
             do {

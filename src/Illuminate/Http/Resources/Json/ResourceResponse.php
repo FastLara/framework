@@ -6,6 +6,10 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
+use function array_key_exists;
+use function is_array;
+use function is_int;
+
 class ResourceResponse implements Responsable
 {
     /**
@@ -34,7 +38,7 @@ class ResourceResponse implements Responsable
             $this->calculateStatus(),
             [],
             $this->resource->jsonOptions()
-        ), function ($response) use ($request) {
+        ), function ($response) use ($request): void {
             $response->original = $this->resource->resource;
 
             $this->resource->withResponse($request, $response);
@@ -59,6 +63,24 @@ class ResourceResponse implements Responsable
             $data = [$this->wrapper() => $data];
         } elseif ($this->haveAdditionalInformationAndDataIsUnwrapped($data, $with, $additional)) {
             $data = [($this->wrapper() ?? 'data') => $data];
+        }
+
+        if ($with === [] && $additional === [] && is_array($data)) {
+            $hasNonSequentialNumericKey = false;
+
+            if (! array_is_list($data)) {
+                foreach ($data as $key => $value) {
+                    if (is_int($key)) {
+                        $hasNonSequentialNumericKey = true;
+
+                        break;
+                    }
+                }
+            }
+
+            if (! $hasNonSequentialNumericKey) {
+                return $data;
+            }
         }
 
         return array_merge_recursive($data, $with, $additional);

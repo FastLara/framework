@@ -2,6 +2,9 @@
 
 namespace Illuminate\View;
 
+use function array_key_exists;
+use function call_user_func;
+
 class AnonymousComponent extends Component
 {
     /**
@@ -35,6 +38,24 @@ class AnonymousComponent extends Component
      *
      * @return string
      */
+    public static function resolve($data)
+    {
+        if (static::$componentsResolver) {
+            return call_user_func(static::$componentsResolver, static::class, $data);
+        }
+
+        if (static::class === self::class && array_key_exists('view', $data) && array_key_exists('data', $data)) {
+            return new self($data['view'], $data['data']);
+        }
+
+        return parent::resolve($data);
+    }
+
+    /**
+     * Get the view / view contents that represent the component.
+     *
+     * @return string
+     */
     public function render()
     {
         return $this->view;
@@ -49,9 +70,20 @@ class AnonymousComponent extends Component
     {
         $this->attributes = $this->attributes ?: $this->newAttributeBag();
 
+        $parentAttributes = ($this->data['attributes'] ?? null)?->getAttributes();
+        $ownAttributes = $this->attributes->getAttributes();
+
+        if (! $parentAttributes) {
+            return array_merge(
+                $ownAttributes,
+                $this->data,
+                ['attributes' => $this->attributes]
+            );
+        }
+
         return array_merge(
-            ($this->data['attributes'] ?? null)?->getAttributes() ?: [],
-            $this->attributes->getAttributes(),
+            $parentAttributes,
+            $ownAttributes,
             $this->data,
             ['attributes' => $this->attributes]
         );

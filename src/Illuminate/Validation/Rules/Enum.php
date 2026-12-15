@@ -11,6 +11,8 @@ use Stringable;
 use TypeError;
 
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_null;
 
 class Enum implements Rule, ValidatorAwareRule, Stringable
 {
@@ -149,9 +151,9 @@ class Enum implements Rule, ValidatorAwareRule, Stringable
     {
         $cases = ! empty($this->only)
             ? $this->only
-            : array_filter($this->type::cases(), fn ($case) => ! in_array($case, $this->except, true));
+            : array_filter($this->type::cases(), fn ($case): bool => ! in_array($case, $this->except, true));
 
-        $values = array_map(function ($case) {
+        $values = array_map(function ($case): string {
             $value = enum_value($case);
 
             return '"'.str_replace('"', '""', (string) $value).'"';

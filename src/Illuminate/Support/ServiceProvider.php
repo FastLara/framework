@@ -10,6 +10,14 @@ use Illuminate\Contracts\Support\DeferrableProvider;
 use Illuminate\Database\Eloquent\Factory as ModelFactory;
 use Illuminate\View\Compilers\BladeCompiler;
 
+use function array_key_exists;
+use function count;
+use function func_get_args;
+use function function_exists;
+use function is_array;
+use function is_null;
+use function is_string;
+
 /**
  * @property array<string, string> $bindings All of the container bindings that should be registered.
  * @property array<array-key, string> $singletons All of the singletons that should be registered.
@@ -201,7 +209,7 @@ abstract class ServiceProvider
      */
     protected function loadViewsFrom($path, $namespace)
     {
-        $this->callAfterResolving('view', function ($view) use ($path, $namespace) {
+        $this->callAfterResolving('view', function ($view) use ($path, $namespace): void {
             if (isset($this->app->config['view']['paths']) &&
                 is_array($this->app->config['view']['paths'])) {
                 foreach ($this->app->config['view']['paths'] as $viewPath) {
@@ -223,7 +231,7 @@ abstract class ServiceProvider
      */
     protected function loadViewComponentsAs($prefix, array $components)
     {
-        $this->callAfterResolving(BladeCompiler::class, function ($blade) use ($prefix, $components) {
+        $this->callAfterResolving(BladeCompiler::class, function ($blade) use ($prefix, $components): void {
             foreach ($components as $alias => $component) {
                 $blade->component($component, is_string($alias) ? $alias : null, $prefix);
             }
@@ -252,7 +260,7 @@ abstract class ServiceProvider
      */
     protected function loadJsonTranslationsFrom($path)
     {
-        $this->callAfterResolving('translator', function ($translator) use ($path) {
+        $this->callAfterResolving('translator', function ($translator) use ($path): void {
             $translator->addJsonPath($path);
         });
     }
@@ -265,7 +273,7 @@ abstract class ServiceProvider
      */
     protected function loadMigrationsFrom($paths)
     {
-        $this->callAfterResolving('migrator', function ($migrator) use ($paths) {
+        $this->callAfterResolving('migrator', function ($migrator) use ($paths): void {
             foreach ((array) $paths as $path) {
                 $migrator->path($path);
             }
@@ -282,7 +290,7 @@ abstract class ServiceProvider
      */
     protected function loadFactoriesFrom($paths)
     {
-        $this->callAfterResolving(ModelFactory::class, function ($factory) use ($paths) {
+        $this->callAfterResolving(ModelFactory::class, function ($factory) use ($paths): void {
             foreach ((array) $paths as $path) {
                 $factory->load($path);
             }
@@ -462,7 +470,7 @@ abstract class ServiceProvider
     {
         $commands = is_array($commands) ? $commands : func_get_args();
 
-        Artisan::starting(function ($artisan) use ($commands) {
+        Artisan::starting(function ($artisan) use ($commands): void {
             $artisan->resolveCommands($commands);
         });
     }
@@ -502,7 +510,7 @@ abstract class ServiceProvider
      */
     protected function getProviderKey(?string $key = null): string
     {
-        $key ??= (new Stringable($this::class))
+        $key ??= (new Stringable(static::class))
             ->classBasename()
             ->before('ServiceProvider')
             ->kebab()
@@ -511,7 +519,7 @@ abstract class ServiceProvider
             ->value();
 
         if (empty($key)) {
-            $key = class_basename($this::class);
+            $key = class_basename(static::class);
         }
 
         return $key;
@@ -579,7 +587,7 @@ abstract class ServiceProvider
             ->unique()
             ->sort()
             ->values()
-            ->map(fn ($p) => '    '.$p.'::class,')
+            ->map(fn ($p): string => '    '.$p.'::class,')
             ->implode(PHP_EOL);
 
         $content = '<?php
@@ -621,7 +629,7 @@ return [
                 static fn (Collection $providerCollection) => $providerCollection->diff($providersToRemove),
                 static fn (Collection $providerCollection) => $providerCollection->reject(fn (string $p) => Str::contains($p, $providersToRemove))
             )
-            ->map(fn ($p) => '    '.$p.'::class,')
+            ->map(fn ($p): string => '    '.$p.'::class,')
             ->implode(PHP_EOL);
 
         $content = '<?php

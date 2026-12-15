@@ -18,6 +18,10 @@ use Symfony\Component\HttpFoundation\StreamedJsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function is_array;
+use function is_null;
+use function is_string;
+
 class ResponseFactory implements FactoryContract
 {
     use Macroable;
@@ -135,7 +139,7 @@ class ResponseFactory implements FactoryContract
      */
     public function eventStream(Closure $callback, array $headers = [], StreamedEvent|string|null $endStreamWith = '</stream>')
     {
-        return $this->stream(function () use ($callback, $endStreamWith) {
+        return $this->stream(function () use ($callback, $endStreamWith): void {
             try {
                 foreach ($callback() as $message) {
                     if (connection_aborted()) {
@@ -208,7 +212,7 @@ class ResponseFactory implements FactoryContract
                 ))->setCallback($callback);
             }
 
-            return new StreamedResponse(function () use ($callback) {
+            return new StreamedResponse(function () use ($callback): void {
                 foreach ($callback() as $chunk) {
                     echo $chunk;
                     when(ob_get_level() > 0, fn () => ob_flush());
@@ -246,7 +250,7 @@ class ResponseFactory implements FactoryContract
      */
     public function streamDownload($callback, $name = null, array $headers = [], $disposition = 'attachment')
     {
-        $withWrappedException = function () use ($callback) {
+        $withWrappedException = function () use ($callback): void {
             try {
                 $callback();
             } catch (Throwable $e) {

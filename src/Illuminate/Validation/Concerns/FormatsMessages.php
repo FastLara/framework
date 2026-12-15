@@ -9,6 +9,16 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
+use function array_slice;
+use function extension_loaded;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function is_scalar;
+use function is_string;
+
 trait FormatsMessages
 {
     use ReplacesAttributes;
@@ -266,7 +276,7 @@ trait FormatsMessages
 
         $nonce = random_int(100000000, PHP_INT_MAX);
 
-        $tokens = array_map(fn ($index) => "\0{$nonce}{$index}\0", array_flip(array_keys($values)));
+        $tokens = array_map(fn ($index): string => "\0{$nonce}{$index}\0", array_flip(array_keys($values)));
 
         $message = strtr($message, $tokens);
 

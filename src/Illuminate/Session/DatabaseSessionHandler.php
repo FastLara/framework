@@ -12,6 +12,8 @@ use Illuminate\Support\InteractsWithTime;
 use RuntimeException;
 use SessionHandlerInterface;
 
+use function is_null;
+
 class DatabaseSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface
 {
     use InteractsWithTime;
@@ -196,7 +198,7 @@ class DatabaseSessionHandler implements ExistenceAwareInterface, SessionHandlerI
             return $payload;
         }
 
-        return tap($payload, function (&$payload) {
+        return tap($payload, function (&$payload): void {
             $this->addUserInformation($payload)
                 ->addRequestInformation($payload);
         });

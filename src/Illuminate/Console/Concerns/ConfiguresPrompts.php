@@ -19,6 +19,11 @@ use Laravel\Prompts\TextPrompt;
 use stdClass;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function defined;
+use function is_array;
+use function is_callable;
+use function is_string;
+
 trait ConfiguresPrompts
 {
     /**
@@ -298,8 +303,8 @@ trait ConfiguresPrompts
 
         if ($required === false) {
             return array_is_list($options)
-                ? array_values(array_filter($answers, fn ($value) => $value !== 'None'))
-                : array_filter($answers, fn ($value) => $value !== '');
+                ? array_values(array_filter($answers, fn ($value): bool => $value !== 'None'))
+                : array_filter($answers, fn ($value): bool => $value !== '');
         }
 
         return $answers;

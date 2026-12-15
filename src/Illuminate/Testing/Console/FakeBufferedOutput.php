@@ -4,6 +4,9 @@ namespace Illuminate\Testing\Console;
 
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function count;
+use function in_array;
+
 /**
  * @internal
  */
@@ -76,7 +79,7 @@ class FakeBufferedOutput extends BufferedOutput
         }
 
         $this->expectedSubstrings = array_filter(
-            $this->expectedSubstrings, fn ($text) => ! str_contains($message, $text)
+            $this->expectedSubstrings, fn ($text): bool => ! str_contains($message, $text)
         );
     }
 

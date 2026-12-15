@@ -22,6 +22,8 @@ use Orchestra\Testbench\Attributes\WithConfig;
 use Orchestra\Testbench\TestCase;
 use Throwable;
 
+use function func_get_args;
+
 #[WithConfig('cache.default', 'redis')]
 #[WithConfig('cache.prefix', 'laravel-cache-')]
 class MemoizedStoreTest extends TestCase
@@ -30,14 +32,14 @@ class MemoizedStoreTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->afterApplicationCreated(function () {
+        $this->afterApplicationCreated(function (): void {
             $this->setUpRedis();
 
             Redis::connection(Config::get('cache.stores.redis.connection'))->flushDb();
             Redis::connection(Config::get('cache.stores.redis.lock_connection'))->flushDb();
         });
 
-        $this->beforeApplicationDestroyed(function () {
+        $this->beforeApplicationDestroyed(function (): void {
             $this->tearDownRedis();
         });
 
@@ -323,7 +325,7 @@ class MemoizedStoreTest extends TestCase
     {
         $redis = Cache::driver('redis');
         $events = [];
-        Event::listen('*', function ($type, $event) use (&$events) {
+        Event::listen('*', function ($type, $event) use (&$events): void {
             if ($event[0] instanceof CacheEvent) {
                 $events[] = $event[0];
             }
@@ -432,7 +434,7 @@ class MemoizedStoreTest extends TestCase
     {
         $this->freezeTime();
         $exceptions = [];
-        Exceptions::reportable(function (Throwable $e) use (&$exceptions) {
+        Exceptions::reportable(function (Throwable $e) use (&$exceptions): void {
             $exceptions[] = $e;
         });
         Config::set('cache.stores.no-lock', ['driver' => 'no-lock']);

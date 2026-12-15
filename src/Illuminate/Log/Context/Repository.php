@@ -15,6 +15,11 @@ use Illuminate\Support\Traits\Macroable;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function function_exists;
+use function in_array;
+use function is_array;
+
 class Repository
 {
     use Conditionable, Macroable, SerializesModels;
@@ -152,7 +157,7 @@ class Repository
      */
     public function pull($key, $default = null)
     {
-        return tap($this->get($key, $default), function () use ($key) {
+        return tap($this->get($key, $default), function () use ($key): void {
             $this->forget($key);
         });
     }
@@ -166,7 +171,7 @@ class Repository
      */
     public function pullHidden($key, $default = null)
     {
-        return tap($this->getHidden($key, $default), function () use ($key) {
+        return tap($this->getHidden($key, $default), function () use ($key): void {
             $this->forgetHidden($key);
         });
     }
@@ -262,7 +267,7 @@ class Repository
             return $this->get($key);
         }
 
-        return tap(value($value), function ($value) use ($key) {
+        return tap(value($value), function ($value) use ($key): void {
             $this->add($key, $value);
         });
     }
@@ -280,7 +285,7 @@ class Repository
             return $this->getHidden($key);
         }
 
-        return tap(value($value), function ($value) use ($key) {
+        return tap(value($value), function ($value) use ($key): void {
             $this->addHidden($key, $value);
         });
     }
@@ -652,7 +657,7 @@ class Repository
     {
         $unserialize = function ($value, $key, $hidden) {
             try {
-                return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value) {
+                return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value): void {
                     if ($value instanceof __PHP_Incomplete_Class) {
                         throw new RuntimeException('Value is incomplete class: '.json_encode($value));
                     }

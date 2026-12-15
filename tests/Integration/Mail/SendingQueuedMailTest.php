@@ -12,7 +12,7 @@ use Orchestra\Testbench\TestCase;
 
 class SendingQueuedMailTest extends TestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('mail.driver', 'array');
 
@@ -25,7 +25,7 @@ class SendingQueuedMailTest extends TestCase
 
         Mail::to('test@mail.com')->queue(new SendingQueuedMailTestMail);
 
-        Queue::assertPushed(SendQueuedMailable::class, function ($job) {
+        Queue::assertPushed(SendQueuedMailable::class, function ($job): bool {
             return $job->middleware[0] instanceof RateLimited;
         });
     }
@@ -60,7 +60,7 @@ class SendingQueuedMailTest extends TestCase
 
         Mail::to('test@mail.com')->later($delay, new SendingQueuedMailTestMail);
 
-        Queue::assertPushed(SendQueuedMailable::class, function ($job) use ($delay) {
+        Queue::assertPushed(SendQueuedMailable::class, function ($job) use ($delay): bool {
             return $job->delay === $delay;
         });
     }
@@ -78,7 +78,7 @@ class SendingQueuedMailTestMail extends Mailable
         return $this->view('view');
     }
 
-    public function middleware()
+    public function middleware(): array
     {
         return [new RateLimited('limiter')];
     }

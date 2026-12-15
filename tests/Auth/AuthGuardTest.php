@@ -189,14 +189,14 @@ class AuthGuardTest extends TestCase
         $provider->expects('validateCredentials')->times(3)->returns(true, true, false);
         $provider->expects('rehashPasswordIfRequired')->with($user, ['foo']);
 
-        $this->assertTrue($mock->attemptWhen(['foo'], function ($user, $guard) {
+        $this->assertTrue($mock->attemptWhen(['foo'], function ($user, $guard): bool {
             $this->assertInstanceOf(Authenticatable::class, $user);
             $this->assertInstanceOf(SessionGuard::class, $guard);
 
             return true;
         }));
 
-        $this->assertFalse($mock->attemptWhen(['foo'], function ($user, $guard) {
+        $this->assertFalse($mock->attemptWhen(['foo'], function ($user, $guard): bool {
             $this->assertInstanceOf(Authenticatable::class, $user);
             $this->assertInstanceOf(SessionGuard::class, $guard);
 
@@ -283,7 +283,7 @@ class AuthGuardTest extends TestCase
         $user = new GenericUser(['id' => 'foo']);
         $warnings = [];
 
-        set_error_handler(function ($level, $message) use (&$warnings) {
+        set_error_handler(function ($level, $message) use (&$warnings): bool {
             $warnings[] = $message;
 
             return true;
@@ -319,7 +319,7 @@ class AuthGuardTest extends TestCase
     {
         $guard = $this->getGuard();
 
-        $guard->macro('foo', function () {
+        $guard->macro('foo', function (): string {
             return 'bar';
         });
 
@@ -709,7 +709,7 @@ class AuthGuardTest extends TestCase
         $guard = $this->getGuard();
         $deprecations = [];
 
-        set_error_handler(function ($level, $message) use (&$deprecations) {
+        set_error_handler(function ($level, $message) use (&$deprecations): bool {
             $deprecations[] = $message;
 
             return true;

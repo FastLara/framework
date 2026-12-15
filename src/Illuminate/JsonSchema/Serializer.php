@@ -4,6 +4,10 @@ namespace Illuminate\JsonSchema;
 
 use RuntimeException;
 
+use function count;
+use function in_array;
+use function is_array;
+
 class Serializer
 {
     /**
@@ -37,7 +41,7 @@ class Serializer
                 $attributes['anyOf'][] = ['type' => 'null'];
             }
 
-            return array_filter($attributes, static function (mixed $value, string $key) {
+            return array_filter($attributes, static function (mixed $value, string $key): bool {
                 if (in_array($key, static::$ignore, true)) {
                     return false;
                 }
@@ -67,7 +71,7 @@ class Serializer
                 : [$attributes['type'], 'null'];
         }
 
-        $attributes = array_filter($attributes, static function (mixed $value, string $key) {
+        $attributes = array_filter($attributes, static function (mixed $value, string $key): bool {
             if (in_array($key, static::$ignore, true)) {
                 return false;
             }
@@ -80,7 +84,7 @@ class Serializer
                 unset($attributes['properties']);
             } else {
                 $required = array_map(
-                    'strval',
+                    strval(...),
                     array_keys(array_filter(
                         $attributes['properties'],
                         static fn (Types\Type $property) => static::isRequired($property),

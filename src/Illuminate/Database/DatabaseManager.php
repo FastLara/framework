@@ -14,7 +14,11 @@ use PDO;
 use RuntimeException;
 use UnitEnum;
 
+use function call_user_func;
 use function Illuminate\Support\enum_value;
+use function is_int;
+use function is_null;
+use function is_string;
 
 /**
  * @mixin \Illuminate\Database\Connection
@@ -77,7 +81,7 @@ class DatabaseManager implements ConnectionResolverInterface
         $this->app = $app;
         $this->factory = $factory;
 
-        $this->reconnector = function ($connection) {
+        $this->reconnector = function ($connection): void {
             $connection->setPdo(
                 $this->reconnect($connection->getNameWithReadWriteType())->getRawPdo()
             );
@@ -94,16 +98,12 @@ class DatabaseManager implements ConnectionResolverInterface
     {
         $name = enum_value($name) ?: $this->getDefaultConnection();
 
-        if ($this::class === self::class && is_string($name) && isset($this->connections[$name])) {
-            return $this->connections[$name];
-        }
-
-        [$database, $type] = $this->parseConnectionName($name);
-
         // If we haven't created this connection, we'll create it based on the config
         // provided in the application. Once we've created the connections we will
         // set the "fetch mode" for PDO which determines the query return types.
         if (! isset($this->connections[$name])) {
+            [$database, $type] = $this->parseConnectionName($name);
+
             $this->connections[$name] = $this->configure(
                 $this->makeConnection($database), $type
             );
@@ -135,7 +135,7 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     public static function calculateDynamicConnectionName(array $config)
     {
-        return 'dynamic_'.md5((new Collection($config))->map(function ($value, $key) {
+        return 'dynamic_'.md5((new Collection($config))->map(function ($value, $key): string {
             return $key.(is_string($value) || is_int($value) ? $value : '');
         })->implode(''));
     }
@@ -335,7 +335,7 @@ class DatabaseManager implements ConnectionResolverInterface
             return $this->connection($name);
         }
 
-        return tap($this->refreshPdoConnections($name), function ($connection) {
+        return tap($this->refreshPdoConnections($name), function ($connection): void {
             $this->dispatchConnectionEstablishedEvent($connection);
         });
     }

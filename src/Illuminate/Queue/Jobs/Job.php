@@ -15,6 +15,9 @@ use ReflectionClass;
 use ReflectionFunction;
 use Throwable;
 
+use function dirname;
+use function in_array;
+
 abstract class Job
 {
     use InteractsWithTime;

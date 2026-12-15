@@ -17,6 +17,19 @@ use stdClass;
 use Traversable;
 use ValueError;
 
+use function array_key_exists;
+use function array_slice;
+use function count;
+use function func_get_args;
+use function func_num_args;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_string;
+
 /**
  * @template TKey of array-key
  *
@@ -276,7 +289,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable
     public function containsStrict($key, $value = null)
     {
         if (func_num_args() === 2) {
-            return $this->contains(fn ($item) => data_get($item, $key) === $value);
+            return $this->contains(fn ($item): bool => data_get($item, $key) === $value);
         }
 
         if ($this->useAsCallable($key)) {
@@ -445,7 +458,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable
      */
     public function filter(?callable $callback = null)
     {
-        $callback ??= fn ($value) => (bool) $value;
+        $callback ??= fn ($value): bool => (bool) $value;
 
         return new static(function () use ($callback) {
             foreach ($this as $key => $value) {
@@ -1204,7 +1217,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable
                 $chunk[$iterator->key()] = $iterator->current();
 
                 if (count($chunk) == $size) {
-                    yield (new static($chunk))->tap(function () use (&$chunk, $step) {
+                    yield (new static($chunk))->tap(function () use (&$chunk, $step): void {
                         $chunk = array_slice($chunk, $step, null, true);
                     });
 
@@ -1659,7 +1672,7 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable
         /** @var callable(TValue, TKey): bool $callback */
         $callback = $this->useAsCallable($value) ? $value : $this->equality($value);
 
-        return $this->takeUntil(fn ($item, $key) => ! $callback($item, $key));
+        return $this->takeUntil(fn ($item, $key): bool => ! $callback($item, $key));
     }
 
     /**

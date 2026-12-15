@@ -11,6 +11,9 @@ use Illuminate\Support\Traits\Macroable;
 use Illuminate\View\Engines\EngineResolver;
 use InvalidArgumentException;
 
+use function count;
+use function is_array;
+
 class Factory implements FactoryContract
 {
     use Macroable,
@@ -128,9 +131,11 @@ class Factory implements FactoryContract
     {
         $data = array_merge($mergeData, $this->parseData($data));
 
-        return tap($this->viewInstance($path, $path, $data), function ($view) {
-            $this->callCreator($view);
-        });
+        $view = $this->viewInstance($path, $path, $data);
+
+        $this->callCreator($view);
+
+        return $view;
     }
 
     /**
@@ -152,9 +157,11 @@ class Factory implements FactoryContract
         // the caller for rendering or performing other view manipulations on this.
         $data = array_merge($mergeData, $this->parseData($data));
 
-        return tap($this->viewInstance($view, $path, $data), function ($view) {
-            $this->callCreator($view);
-        });
+        $view = $this->viewInstance($view, $path, $data);
+
+        $this->callCreator($view);
+
+        return $view;
     }
 
     /**
@@ -330,11 +337,13 @@ class Factory implements FactoryContract
      */
     protected function getExtension($path)
     {
-        $extensions = array_keys($this->extensions);
+        foreach ($this->extensions as $extension => $_) {
+            if (str_ends_with($path, '.'.$extension)) {
+                return $extension;
+            }
+        }
 
-        return Arr::first($extensions, function ($value) use ($path) {
-            return str_ends_with($path, '.'.$value);
-        });
+        return null;
     }
 
     /**

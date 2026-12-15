@@ -10,7 +10,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use LogicException;
 use ReflectionClass;
+use ReflectionMethod;
 use Traversable;
+
+use function array_key_exists;
+use function count;
+use function is_array;
 
 trait CollectsResources
 {
@@ -20,6 +25,13 @@ trait CollectsResources
      * @var array<class-string, class-string|false>
      */
     protected static $cachedCollectsAttributes = [];
+
+    /**
+     * Cached check for collected resource classes that inherit default JsonResource::jsonOptions().
+     *
+     * @var array<class-string, bool>
+     */
+    private static array $usesDefaultJsonOptions = [];
 
     /**
      * Map the given collection resource into its individual resources.
@@ -96,6 +108,20 @@ trait CollectsResources
         $collects = $this->collects();
 
         if (! $collects) {
+            return 0;
+        }
+
+        if (! isset(self::$usesDefaultJsonOptions[$collects])) {
+            $usesDefault = (new ReflectionMethod($collects, 'jsonOptions'))->getDeclaringClass()->getName() === JsonResource::class;
+
+            if (count(self::$usesDefaultJsonOptions) < 256) {
+                self::$usesDefaultJsonOptions[$collects] = $usesDefault;
+            }
+        } else {
+            $usesDefault = self::$usesDefaultJsonOptions[$collects];
+        }
+
+        if ($usesDefault) {
             return 0;
         }
 

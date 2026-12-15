@@ -8,6 +8,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
+use function count;
+use function is_array;
+
 class SQLiteGrammar extends Grammar
 {
     /**
@@ -169,7 +172,7 @@ class SQLiteGrammar extends Grammar
             return '';
         }
 
-        $indexes = array_map('trim', explode(',', $indexHint->index));
+        $indexes = array_map(trim(...), explode(',', $indexHint->index));
 
         foreach ($indexes as $index) {
             if (! preg_match('/^[a-zA-Z0-9_$]+$/', $index)) {
@@ -316,7 +319,7 @@ class SQLiteGrammar extends Grammar
         return (new Collection($values))
             ->reject(fn ($value, $key) => $this->isJsonSelector($key))
             ->merge($jsonGroups)
-            ->map(function ($value, $key) use ($jsonGroups) {
+            ->map(function ($value, $key) use ($jsonGroups): string {
                 $column = last(explode('.', $key));
 
                 $value = isset($jsonGroups[$key]) ? $this->compileJsonPatch($column, $value) : $this->parameter($value);

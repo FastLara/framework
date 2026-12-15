@@ -16,6 +16,8 @@ use Orchestra\Testbench\Attributes\WithMigration;
 use Orchestra\Testbench\Factories\UserFactory;
 use Orchestra\Testbench\TestCase;
 
+use function is_null;
+
 #[WithMigration]
 class ForgotPasswordTest extends TestCase
 {
@@ -44,11 +46,11 @@ class ForgotPasswordTest extends TestCase
 
     protected function defineRoutes($router)
     {
-        $router->get('password/reset/{token}', function ($token) {
+        $router->get('password/reset/{token}', function ($token): string {
             return 'Reset password!';
         })->name('password.reset');
 
-        $router->get('custom/password/reset/{token}', function ($token) {
+        $router->get('custom/password/reset/{token}', function ($token): string {
             return 'Custom reset password!';
         })->name('custom.password.reset');
     }
@@ -67,7 +69,7 @@ class ForgotPasswordTest extends TestCase
 
         Notification::assertSentTo(
             $user,
-            function (ResetPassword $notification, $channels) use ($user) {
+            function (ResetPassword $notification, $channels) use ($user): bool {
                 $message = $notification->toMail($user);
 
                 return ! is_null($notification->token)
@@ -88,7 +90,7 @@ class ForgotPasswordTest extends TestCase
             'email' => $user->email,
         ]);
 
-        Event::assertDispatched(PasswordResetLinkSent::class, function ($event) {
+        Event::assertDispatched(PasswordResetLinkSent::class, function ($event): bool {
             $this->assertEquals(1, $event->user->id);
 
             return true;
@@ -113,7 +115,7 @@ class ForgotPasswordTest extends TestCase
 
         Notification::assertSentTo(
             $user,
-            function (ResetPassword $notification, $channels) use ($user) {
+            function (ResetPassword $notification, $channels) use ($user): bool {
                 $message = $notification->toMail($user);
 
                 return ! is_null($notification->token)
@@ -144,7 +146,7 @@ class ForgotPasswordTest extends TestCase
 
         Notification::assertSentTo(
             $user,
-            function (ResetPassword $notification, $channels) use ($user) {
+            function (ResetPassword $notification, $channels) use ($user): bool {
                 $message = $notification->toMail($user);
 
                 return ! is_null($notification->token)

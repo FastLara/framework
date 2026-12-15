@@ -27,7 +27,19 @@ use PDO;
 use PDOStatement;
 use RuntimeException;
 
+use function call_user_func;
+use function count;
+use function extension_loaded;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_resource;
+use function is_string;
 
 class Connection implements ConnectionInterface
 {
@@ -264,6 +276,8 @@ class Connection implements ConnectionInterface
      */
     protected $latestPdoTypeRetrieved = null;
 
+    private bool $singleRoundTripReads = false;
+
     /**
      * Create a new database connection instance.
      *
@@ -274,6 +288,12 @@ class Connection implements ConnectionInterface
     public function __construct($pdo, $database = '', $tablePrefix = '', array $config = [])
     {
         $this->pdo = $pdo;
+
+        if ($this::class === PostgresConnection::class) {
+            $this->singleRoundTripReads = in_array(
+                $config['single_round_trip_reads'] ?? Env::get('FASTLARA_PG_SINGLE_READS', false), [true, 1, '1'], true
+            );
+        }
 
         if ($this::class === MySqlConnection::class || $this::class === SQLiteConnection::class) {
             $driver = $this::class === MySqlConnection::class ? 'mysql' : 'sqlite';
@@ -780,9 +800,20 @@ class Connection implements ConnectionInterface
      */
     private function executeSelectStatement($query, $bindings, $useReadPdo)
     {
-        $statement = $this->prepared(
-            $this->getPdoForSelect($useReadPdo)->prepare($query)
-        );
+        $pdo = $this->getPdoForSelect($useReadPdo);
+
+        // PQexecParams sends parameters separately without creating a named
+        // server statement. Do not alter the connection's PDO settings.
+        if ($this->singleRoundTripReads && $this->transactions === 0 &&
+            ($pdo::class === \Pdo\Pgsql::class || ($pdo::class === PDO::class && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql')) &&
+            strncasecmp($query, 'select ', 7) === 0 && ! $pdo->inTransaction() &&
+            ($this->events === null || ($this->events::class === \Illuminate\Events\Dispatcher::class &&
+                $this->events->canReuseUnobservedStatement()))) {
+            $option = PHP_VERSION_ID >= 80400 ? \Pdo\Pgsql::ATTR_DISABLE_PREPARES : PDO::PGSQL_ATTR_DISABLE_PREPARES;
+            $statement = $this->prepared($pdo->prepare($query, [$option => true]));
+        } else {
+            $statement = $this->prepared($pdo->prepare($query));
+        }
 
         $this->bindValues($statement, $this->prepareBindings($bindings));
         $statement->execute();
@@ -800,7 +831,7 @@ class Connection implements ConnectionInterface
      */
     public function selectResultSets($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
     {
-        return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing) {
+        return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing): array {
             if ($this->pretending()) {
                 return [];
             }
@@ -1332,7 +1363,7 @@ class Connection implements ConnectionInterface
 
         $key = count($this->queryDurationHandlers) - 1;
 
-        $this->listen(function ($event) use ($threshold, $handler, $key) {
+        $this->listen(function ($event) use ($threshold, $handler, $key): void {
             if (! $this->queryDurationHandlers[$key]['has_run'] && $this->totalQueryDuration() > $threshold) {
                 $handler($this, $event);
 
@@ -1392,13 +1423,13 @@ class Connection implements ConnectionInterface
 
         $startedAt = null;
 
-        $this->events?->listen(TransactionBeginning::class, function ($event) use (&$startedAt) {
+        $this->events?->listen(TransactionBeginning::class, function ($event) use (&$startedAt): void {
             if ($event->connection === $this && $this->transactionLevel() === 1) {
                 $startedAt = microtime(true);
             }
         });
 
-        $this->events?->listen([TransactionCommitted::class, TransactionRolledBack::class], function ($event) use (&$startedAt, $threshold, $handler) {
+        $this->events?->listen([TransactionCommitted::class, TransactionRolledBack::class], function ($event) use (&$startedAt, $threshold, $handler): void {
             if ($event->connection !== $this || $this->transactionLevel() !== 0 || is_null($startedAt)) {
                 return;
             }
@@ -2027,6 +2058,18 @@ class Connection implements ConnectionInterface
     }
 
     /**
+     * Explicitly opted-in first-level relations, grouped by model class.
+     *
+     * @internal
+     */
+    public function relationBatchFor(string $model): array
+    {
+        $relations = $this->config['relation_batches'][$model] ?? [];
+
+        return is_array($relations) ? $relations : [];
+    }
+
+    /**
      * Get the basic connection information as an array for debugging.
      *
      * @return array
@@ -2227,7 +2270,7 @@ class Connection implements ConnectionInterface
      */
     public function getRawQueryLog()
     {
-        return array_map(fn (array $log) => [
+        return array_map(fn (array $log): array => [
             'raw_query' => $this->queryGrammar->substituteBindingsIntoRawSql(
                 $log['query'],
                 $this->prepareBindings($log['bindings'])

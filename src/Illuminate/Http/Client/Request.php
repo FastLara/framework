@@ -8,6 +8,10 @@ use Illuminate\Support\Traits\Macroable;
 use Illuminate\Support\Uri;
 use LogicException;
 
+use function is_array;
+use function is_null;
+use function is_string;
+
 class Request implements ArrayAccess
 {
     use Macroable;
@@ -147,7 +151,7 @@ class Request implements ArrayAccess
             return false;
         }
 
-        return (new Collection($this->data))->contains(function ($file) use ($name, $value, $filename) {
+        return (new Collection($this->data))->contains(function ($file) use ($name, $value, $filename): bool {
             return $file['name'] == $name &&
                 (! $value || $file['contents'] == $value) &&
                 (! $filename || $file['filename'] == $filename);

@@ -5,6 +5,8 @@ namespace Illuminate\Tests\Container;
 use Illuminate\Container\RewindableGenerator;
 use PHPUnit\Framework\TestCase;
 
+use function count;
+
 class RewindableGeneratorTest extends TestCase
 {
     public function testCountUsesProvidedValue()
@@ -22,7 +24,7 @@ class RewindableGeneratorTest extends TestCase
 
         $generator = new RewindableGenerator(function () {
             yield 'foo';
-        }, function () use (&$called) {
+        }, function () use (&$called): int {
             $called++;
 
             return 500;

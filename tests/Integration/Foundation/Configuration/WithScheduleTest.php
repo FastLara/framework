@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 use Orchestra\Testbench\TestCase;
 use ReflectionProperty;
 
+use function count;
+
 class WithScheduleTest extends TestCase
 {
     protected function setUp(): void
@@ -21,13 +23,13 @@ class WithScheduleTest extends TestCase
         parent::setUp();
 
         Carbon::setTestNow('2023-01-01');
-        ScheduleListCommand::resolveTerminalWidthUsing(fn () => 80);
+        ScheduleListCommand::resolveTerminalWidthUsing(fn (): int => 80);
     }
 
     protected function resolveApplication()
     {
         return Application::configure(static::applicationBasePath())
-            ->withSchedule(function ($schedule) {
+            ->withSchedule(function ($schedule): void {
                 $schedule->command('schedule:clear-cache')->everyMinute();
             })
             ->withCommands([__DIR__.'/Fixtures/console.php'])
@@ -106,7 +108,7 @@ class WithScheduleTest extends TestCase
         }
     }
 
-    protected function setCurrentApplication(Application $app)
+    protected function setCurrentApplication(Application $app): void
     {
         $app->instance('app', $app);
         $app->instance(Container::class, $app);

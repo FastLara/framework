@@ -2,6 +2,7 @@
 
 namespace Illuminate\Validation\Concerns;
 
+use ArrayAccess;
 use Brick\Math\BigDecimal;
 use Brick\Math\BigNumber;
 use Brick\Math\Exception\MathException as BrickMathException;
@@ -26,11 +27,29 @@ use Illuminate\Validation\FakeDnsGetRecordWrapper;
 use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationData;
+use Illuminate\Validation\ValidationRuleParser;
 use InvalidArgumentException;
 use Stringable;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use ValueError;
+
+use function array_key_exists;
+use function array_slice;
+use function count;
+use function gettype;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_object;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+use function sprintf;
+use function strlen;
 
 trait ValidatesAttributes
 {
@@ -282,7 +301,8 @@ trait ValidatesAttributes
             return $this->checkDateTimeOrder($format, $value, $parameters[0], $operator);
         }
 
-        if (is_null($date = $this->getDateTimestamp($parameters[0]))) {
+        if ($this->comparesToWildcardField() ||
+            is_null($date = $this->getDateTimestamp($parameters[0]))) {
             $date = $this->getDateTimestamp($this->getValue($parameters[0]));
         }
 
@@ -330,7 +350,8 @@ trait ValidatesAttributes
 
         $format = $this->getDateFormat($second) ?: $format;
 
-        if (! $secondDate = $this->getDateTimeWithOptionalFormat($format, $second)) {
+        if ($this->comparesToWildcardField() ||
+            ! $secondDate = $this->getDateTimeWithOptionalFormat($format, $second)) {
             if (is_null($second = $this->getValue($second))) {
                 return true;
             }
@@ -521,9 +542,19 @@ trait ValidatesAttributes
         $this->requireParameterCount(2, $parameters, 'between');
 
         try {
-            $size = BigNumber::of($this->getSize($attribute, $value));
+            $rawSize = $this->getSize($attribute, $value);
+            $min = $this->trim($parameters[0]);
+            $max = $this->trim($parameters[1]);
 
-            return $size->isGreaterThanOrEqualTo($this->trim($parameters[0])) && $size->isLessThanOrEqualTo($this->trim($parameters[1]));
+            if (($sizeInt = $this->parseFastInt($rawSize)) !== null &&
+                ($minInt = $this->parseFastInt($min)) !== null &&
+                ($maxInt = $this->parseFastInt($max)) !== null) {
+                return $sizeInt >= $minInt && $sizeInt <= $maxInt;
+            }
+
+            $size = BigNumber::of($rawSize);
+
+            return $size->isGreaterThanOrEqualTo($min) && $size->isLessThanOrEqualTo($max);
         } catch (MathException|BrickMathException) {
             return false;
         }
@@ -907,9 +938,8 @@ trait ValidatesAttributes
      * @param  array<string,string>  $parameters
      * @param  int  $width
      * @param  int  $height
-     * @return bool
      */
-    private function failsMinRatioCheck($parameters, $width, $height)
+    private function failsMinRatioCheck($parameters, $width, $height): bool
     {
         if (! isset($parameters['min_ratio'])) {
             return false;
@@ -930,9 +960,8 @@ trait ValidatesAttributes
      * @param  array<string,string>  $parameters
      * @param  int  $width
      * @param  int  $height
-     * @return bool
      */
-    private function failsMaxRatioCheck($parameters, $width, $height)
+    private function failsMaxRatioCheck($parameters, $width, $height): bool
     {
         if (! isset($parameters['max_ratio'])) {
             return false;
@@ -1015,7 +1044,7 @@ trait ValidatesAttributes
 
         foreach ($groupsToCompare as $group) {
             if (str_starts_with($group, 'equal-to:')) {
-                $groups[$group] ??= array_slice(array_filter($values, fn ($item) => $item == $value), 0, 2, true);
+                $groups[$group] ??= array_slice(array_filter($values, fn ($item): bool => $item == $value), 0, 2, true);
             }
 
             yield from $groups[$group] ?? [];
@@ -1178,7 +1207,7 @@ trait ValidatesAttributes
 
         return [
             array_fill_keys(["$type:$float", ...$exact], ''),
-            [...$exact, ...array_map(fn ($type) => "$type:$float", $typesComparedAsFloats), 'any'],
+            [...$exact, ...array_map(fn ($type): string => "$type:$float", $typesComparedAsFloats), 'any'],
         ];
     }
 
@@ -1232,7 +1261,7 @@ trait ValidatesAttributes
             return $values;
         }
 
-        $groups = $this->distinctValueGroups[$this->getPrimaryAttribute($attribute)][(int) $ignoreCase] ??= (function () use ($values, $ignoreCase) {
+        $groups = $this->distinctValueGroups[$this->getPrimaryAttribute($attribute)][(int) $ignoreCase] ??= (function () use ($values, $ignoreCase): array {
             $groups = [];
 
             foreach ($values as $key => $item) {
@@ -1318,7 +1347,7 @@ trait ValidatesAttributes
 
         $pattern = str_replace('\*', '[^.]*', preg_quote($attribute, '#'));
 
-        return Arr::where(Arr::dot($attributeData), function ($value, $key) use ($pattern) {
+        return Arr::where(Arr::dot($attributeData), function ($value, $key) use ($pattern): bool {
             return (bool) preg_match('#^'.$pattern.'\z#', $key);
         });
     }
@@ -1341,22 +1370,26 @@ trait ValidatesAttributes
             return false;
         }
 
-        if (preg_match('/[\r\n]/', (string) $value) > 0) {
+        if (strpbrk((string) $value, "\r\n") !== false) {
             return false;
         }
 
-        $validations = (new Collection($parameters))
-            ->unique()
-            ->map(fn ($validation) => match (true) {
-                $validation === 'strict' => new NoRFCWarningsValidation(),
-                $validation === 'dns' => new DNSCheckValidation(static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : null),
-                $validation === 'spoof' => new SpoofCheckValidation(),
-                $validation === 'filter' => new FilterEmailValidation(),
-                $validation === 'filter_unicode' => FilterEmailValidation::unicode(),
-                is_string($validation) && class_exists($validation) => $this->container->make($validation),
-                default => new RFCValidation(),
-            })
-            ->all() ?: [new RFCValidation];
+        if ($parameters === []) {
+            $validations = [new RFCValidation];
+        } else {
+            $validations = (new Collection($parameters))
+                ->unique()
+                ->map(fn ($validation) => match (true) {
+                    $validation === 'strict' => new NoRFCWarningsValidation(),
+                    $validation === 'dns' => new DNSCheckValidation(static::$fakeDnsLookups ? new FakeDnsGetRecordWrapper : null),
+                    $validation === 'spoof' => new SpoofCheckValidation(),
+                    $validation === 'filter' => new FilterEmailValidation(),
+                    $validation === 'filter_unicode' => FilterEmailValidation::unicode(),
+                    is_string($validation) && class_exists($validation) => $this->container->make($validation),
+                    default => new RFCValidation(),
+                })
+                ->all() ?: [new RFCValidation];
+        }
 
         $emailValidator = Container::getInstance()->make(EmailValidator::class);
 
@@ -1688,7 +1721,7 @@ trait ValidatesAttributes
 
         if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
-                return BigNumber::of($this->getSize($attribute, $value))->isGreaterThan($this->trim($parameters[0]));
+                return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '>');
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1700,7 +1733,11 @@ trait ValidatesAttributes
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value) && $this->isNumeric($comparedToValue)) {
             try {
-                return BigNumber::of($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)))->isGreaterThan($this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)));
+                return $this->compareNumericValues(
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)),
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)),
+                    '>',
+                );
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1735,7 +1772,7 @@ trait ValidatesAttributes
 
         if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
-                return BigNumber::of($this->getSize($attribute, $value))->isLessThan($this->trim($parameters[0]));
+                return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '<');
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1747,7 +1784,11 @@ trait ValidatesAttributes
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value) && $this->isNumeric($comparedToValue)) {
             try {
-                return BigNumber::of($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)))->isLessThan($this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)));
+                return $this->compareNumericValues(
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)),
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)),
+                    '<',
+                );
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1782,7 +1823,7 @@ trait ValidatesAttributes
 
         if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
-                return BigNumber::of($this->getSize($attribute, $value))->isGreaterThanOrEqualTo($this->trim($parameters[0]));
+                return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '>=');
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1794,7 +1835,11 @@ trait ValidatesAttributes
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value) && $this->isNumeric($comparedToValue)) {
             try {
-                return BigNumber::of($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)))->isGreaterThanOrEqualTo($this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)));
+                return $this->compareNumericValues(
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)),
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)),
+                    '>=',
+                );
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1829,7 +1874,7 @@ trait ValidatesAttributes
 
         if (is_null($comparedToValue) && ($this->isNumeric($value) && $this->isNumeric($parameters[0]))) {
             try {
-                return BigNumber::of($this->getSize($attribute, $value))->isLessThanOrEqualTo($this->trim($parameters[0]));
+                return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '<=');
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1841,7 +1886,11 @@ trait ValidatesAttributes
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value) && $this->isNumeric($comparedToValue)) {
             try {
-                return BigNumber::of($this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)))->isLessThanOrEqualTo($this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)));
+                return $this->compareNumericValues(
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value)),
+                    $this->ensureExponentWithinAllowedRange($attribute, $this->trim($comparedToValue)),
+                    '<=',
+                );
             } catch (MathException|BrickMathException) {
                 return false;
             }
@@ -1948,15 +1997,46 @@ trait ValidatesAttributes
     {
         $this->requireParameterCount(1, $parameters, 'in_array');
 
-        $explicitPath = ValidationData::getLeadingExplicitAttributePath($parameters[0]);
+        $groups = $this->getInArrayValueGroups($parameters[0]);
+
+        [, $groupsToCompare] = $this->getDistinctValueGroups($value, 'strict');
+
+        foreach ($groupsToCompare as $group) {
+            if (in_array($value, $groups[$group] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the values of the given attribute for the "in_array" rule, grouped by value.
+     *
+     * @param  string  $attribute
+     * @return array<string, array>
+     */
+    protected function getInArrayValueGroups($attribute)
+    {
+        if (property_exists($this, 'inArrayValueGroups') && array_key_exists($attribute, $this->inArrayValueGroups)) {
+            return $this->inArrayValueGroups[$attribute];
+        }
+
+        $explicitPath = ValidationData::getLeadingExplicitAttributePath($attribute);
 
         $attributeData = ValidationData::extractDataFromPath($explicitPath, $this->data);
 
-        $otherValues = Arr::where(Arr::dot($attributeData), function ($value, $key) use ($parameters) {
-            return Str::is($parameters[0], $key);
+        $values = Arr::where(Arr::dot($attributeData), function ($value, $key) use ($attribute) {
+            return Str::is($attribute, $key);
         });
 
-        return in_array($value, $otherValues, true);
+        $groups = $this->groupDistinctValues($values, 'strict');
+
+        if (property_exists($this, 'inArrayValueGroups')) {
+            $this->inArrayValueGroups[$attribute] = $groups;
+        }
+
+        return $groups;
     }
 
     /**
@@ -1990,8 +2070,12 @@ trait ValidatesAttributes
      */
     public function validateInteger($attribute, $value, array $parameters = [])
     {
+        if (is_int($value)) {
+            return true;
+        }
+
         if (($parameters[0] ?? null) === 'strict') {
-            return is_int($value);
+            return false;
         }
 
         return filter_var($value, FILTER_VALIDATE_INT) !== false;
@@ -2082,7 +2166,7 @@ trait ValidatesAttributes
         }
 
         try {
-            return BigNumber::of($this->getSize($attribute, $value))->isLessThanOrEqualTo($this->trim($parameters[0]));
+            return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '<=');
         } catch (MathException|BrickMathException) {
             return false;
         }
@@ -2192,7 +2276,7 @@ trait ValidatesAttributes
         $this->requireParameterCount(1, $parameters, 'min');
 
         try {
-            return BigNumber::of($this->getSize($attribute, $value))->isGreaterThanOrEqualTo($this->trim($parameters[0]));
+            return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '>=');
         } catch (MathException|BrickMathException) {
             return false;
         }
@@ -2437,6 +2521,34 @@ trait ValidatesAttributes
      */
     public function validatePresent($attribute, $value)
     {
+        if (is_string($attribute) || is_int($attribute)) {
+            if (array_key_exists($attribute, $this->data)) {
+                return true;
+            }
+
+            if (is_int($attribute) || ! str_contains($attribute, '.')) {
+                return false;
+            }
+
+            $current = $this->data;
+
+            foreach (explode('.', $attribute) as $segment) {
+                if (is_array($current)) {
+                    if (! array_key_exists($segment, $current)) {
+                        return false;
+                    }
+
+                    $current = $current[$segment];
+                } elseif ($current instanceof ArrayAccess && Arr::exists($current, $segment)) {
+                    $current = $current[$segment];
+                } else {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         return Arr::has($this->data, $attribute);
     }
 
@@ -3000,7 +3112,7 @@ trait ValidatesAttributes
      */
     protected function anyFailingRequired(array $attributes)
     {
-        return array_any($attributes, fn ($key) => ! $this->validateRequired($key, $this->getValue($key)));
+        return array_any($attributes, fn ($key): bool => ! $this->validateRequired($key, $this->getValue($key)));
     }
 
     /**
@@ -3010,7 +3122,7 @@ trait ValidatesAttributes
      */
     protected function allFailingRequired(array $attributes)
     {
-        return array_all($attributes, fn ($key) => ! $this->validateRequired($key, $this->getValue($key)));
+        return array_all($attributes, fn ($key): bool => ! $this->validateRequired($key, $this->getValue($key)));
     }
 
     /**
@@ -3043,7 +3155,7 @@ trait ValidatesAttributes
         $this->requireParameterCount(1, $parameters, 'size');
 
         try {
-            return BigNumber::of($this->getSize($attribute, $value))->isEqualTo($this->trim($parameters[0]));
+            return $this->compareNumericValues($this->getSize($attribute, $value), $this->trim($parameters[0]), '==');
         } catch (MathException|BrickMathException) {
             return false;
         }
@@ -3152,7 +3264,7 @@ trait ValidatesAttributes
     public function validateTimezone($attribute, $value, $parameters = [])
     {
         return in_array($value, timezone_identifiers_list(
-            constant(DateTimeZone::class.'::'.Str::upper($parameters[0] ?? 'ALL')),
+            DateTimeZone::{Str::upper($parameters[0] ?? 'ALL')},
             isset($parameters[1]) ? Str::upper($parameters[1]) : null,
         ), true);
     }
@@ -3214,13 +3326,15 @@ trait ValidatesAttributes
      */
     protected function getSize($attribute, $value)
     {
-        $hasNumeric = $this->hasRule($attribute, $this->numericRules);
-
         // This method will determine if the attribute is a number, string, or file and
         // return the proper size accordingly. If it is a number, then number itself
         // is the size. If it is a file, we take kilobytes, and for a string the
         // entire length of the string will be considered the attribute size.
-        if ($this->isNumeric($value) && $hasNumeric) {
+        if ($this->isNumeric($value) && $this->hasRule($attribute, $this->numericRules)) {
+            if (is_int($value)) {
+                return (string) $value;
+            }
+
             return (string) $this->ensureExponentWithinAllowedRange($attribute, $this->trim($value));
         } elseif (is_array($value)) {
             return count($value);
@@ -3229,6 +3343,60 @@ trait ValidatesAttributes
         }
 
         return mb_strlen($value ?? '');
+    }
+
+    /**
+     * Compare two numeric values using native ints when safe, falling back to BigNumber.
+     */
+    private function compareNumericValues(mixed $left, mixed $right, string $operator): bool
+    {
+        if (($leftInt = $this->parseFastInt($left)) !== null && ($rightInt = $this->parseFastInt($right)) !== null) {
+            return match ($operator) {
+                '<' => $leftInt < $rightInt,
+                '<=' => $leftInt <= $rightInt,
+                '>' => $leftInt > $rightInt,
+                '>=' => $leftInt >= $rightInt,
+                '==' => $leftInt === $rightInt,
+            };
+        }
+
+        $number = BigNumber::of($left);
+
+        return match ($operator) {
+            '<' => $number->isLessThan($right),
+            '<=' => $number->isLessThanOrEqualTo($right),
+            '>' => $number->isGreaterThan($right),
+            '>=' => $number->isGreaterThanOrEqualTo($right),
+            '==' => $number->isEqualTo($right),
+        };
+    }
+
+    /**
+     * Parse an exact in-range integer without arbitrary-precision allocation.
+     */
+    private function parseFastInt(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        $maxDigits = PHP_INT_SIZE >= 8 ? 18 : 9;
+
+        if ($value[0] === '-') {
+            $digits = substr($value, 1);
+
+            return $digits !== '' && strlen($digits) <= $maxDigits && ctype_digit($digits)
+                ? -(int) $digits
+                : null;
+        }
+
+        return strlen($value) <= $maxDigits && ctype_digit($value)
+            ? (int) $value
+            : null;
     }
 
     /**
@@ -3244,6 +3412,22 @@ trait ValidatesAttributes
         }
 
         return $value instanceof File;
+    }
+
+    /**
+     * Determine if the current rule compares against a wildcard field, whose asterisks were replaced by data keys.
+     *
+     * @return bool
+     */
+    protected function comparesToWildcardField()
+    {
+        if (! is_string($this->currentRule)) {
+            return false;
+        }
+
+        [, $parameters] = ValidationRuleParser::parse($this->currentRule);
+
+        return str_contains($parameters[0] ?? '', '*');
     }
 
     /**
@@ -3363,16 +3547,16 @@ trait ValidatesAttributes
     {
         $stringValue = (string) $value;
 
-        if (! is_numeric($value) || ! Str::contains($stringValue, 'e', ignoreCase: true)) {
+        if (! is_numeric($value) || stripos($stringValue, 'e') === false) {
             return $value;
         }
 
-        $scale = (int) (Str::contains($stringValue, 'e')
+        $scale = (int) (str_contains($stringValue, 'e')
             ? Str::after($stringValue, 'e')
             : Str::after($stringValue, 'E'));
 
         $withinRange = (
-            $this->ensureExponentWithinAllowedRangeUsing ?? fn ($scale) => $scale <= 1000 && $scale >= -1000
+            $this->ensureExponentWithinAllowedRangeUsing ?? fn ($scale): bool => $scale <= 1000 && $scale >= -1000
         )($scale, $attribute, $value);
 
         if (! $withinRange) {

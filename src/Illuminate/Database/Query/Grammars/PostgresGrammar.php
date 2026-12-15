@@ -8,6 +8,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
+use function count;
+use function func_num_args;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
+use function sprintf;
+
 class PostgresGrammar extends Grammar
 {
     /**
@@ -857,7 +865,7 @@ class PostgresGrammar extends Grammar
     public static function customOperators(array $operators)
     {
         static::$customOperators = array_values(
-            array_merge(static::$customOperators, array_filter(array_filter($operators, 'is_string')))
+            array_merge(static::$customOperators, array_filter(array_filter($operators, is_string(...))))
         );
     }
 

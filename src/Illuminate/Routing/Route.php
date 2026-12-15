@@ -30,7 +30,15 @@ use ReflectionClass;
 use ReflectionException;
 use Symfony\Component\Routing\Route as SymfonyRoute;
 
+use function array_key_exists;
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
 
 class Route
 {
@@ -105,6 +113,18 @@ class Route
      * @var array|null
      */
     public $parameterNames;
+
+    /**
+     * The URI for which optional parameter names were cached.
+     */
+    private ?string $optionalParameterNamesUri = null;
+
+    /**
+     * The cached optional parameter names for the route.
+     *
+     * @var array<string, null>
+     */
+    private array $optionalParameterNames = [];
 
     /**
      * The array of the matched parameters' original values.
@@ -524,7 +544,7 @@ class Route
      */
     public function parametersWithoutNulls()
     {
-        return array_filter($this->parameters(), fn ($p) => ! is_null($p));
+        return array_filter($this->parameters(), fn ($p): bool => ! is_null($p));
     }
 
     /**
@@ -544,7 +564,13 @@ class Route
      */
     protected function compileParameterNames()
     {
-        preg_match_all('/\{(.*?)\}/', $this->getDomain().$this->uri, $matches);
+        $source = $this->getDomain().$this->uri;
+
+        if (! str_contains($source, '{')) {
+            return [];
+        }
+
+        preg_match_all('/\{(.*?)\}/', $source, $matches);
 
         return array_map(fn ($m) => trim($m, '?'), $matches[1]);
     }
@@ -886,7 +912,7 @@ class Route
     {
         $this->bindingFields = [];
 
-        return tap(RouteUri::parse($uri), function ($uri) {
+        return tap(RouteUri::parse($uri), function ($uri): void {
             $this->bindingFields = $uri->bindingFields;
         })->uri;
     }
@@ -1537,9 +1563,21 @@ class Route
      */
     public function getOptionalParameterNames()
     {
-        preg_match_all('/\{(\w+?)\?\}/', $this->uri(), $matches);
+        $uri = $this->uri();
 
-        return isset($matches[1]) ? array_fill_keys($matches[1], null) : [];
+        if (! str_contains($uri, '?}')) {
+            return [];
+        }
+
+        if ($this->optionalParameterNamesUri === $uri) {
+            return $this->optionalParameterNames;
+        }
+
+        preg_match_all('/\{(\w+?)\?\}/', $uri, $matches);
+
+        $this->optionalParameterNamesUri = $uri;
+
+        return $this->optionalParameterNames = isset($matches[1]) ? array_fill_keys($matches[1], null) : [];
     }
 
     /**

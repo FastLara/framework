@@ -6,6 +6,14 @@ use Closure;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Assert as PHPUnit;
 
+use function count;
+use function func_get_args;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function sprintf;
+
 trait Has
 {
     /**
@@ -94,7 +102,7 @@ trait Has
         if (! is_null($callback)) {
             return $this->has($key, function (self $scope) use ($length, $callback) {
                 return $scope
-                    ->tap(function (self $scope) use ($length) {
+                    ->tap(function (self $scope) use ($length): void {
                         if (! is_null($length)) {
                             $scope->count($length);
                         }

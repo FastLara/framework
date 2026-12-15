@@ -13,17 +13,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
+use function gettype;
+
 class ValidationExcludeIfTest extends TestCase
 {
     public function testItReturnsStringVersionOfRuleWhenCast()
     {
-        $rule = new ExcludeIf(function () {
+        $rule = new ExcludeIf(function (): bool {
             return true;
         });
 
         $this->assertSame('exclude', (string) $rule);
 
-        $rule = new ExcludeIf(function () {
+        $rule = new ExcludeIf(function (): bool {
             return false;
         });
 
@@ -42,7 +44,7 @@ class ValidationExcludeIfTest extends TestCase
     {
         new ExcludeIf(false);
         new ExcludeIf(true);
-        new ExcludeIf(fn () => true);
+        new ExcludeIf(fn (): bool => true);
 
         $this->addToAssertionCount(1);
     }
@@ -71,7 +73,7 @@ class ValidationExcludeIfTest extends TestCase
     {
         $this->expectException(Exception::class);
 
-        serialize(new ExcludeIf(function () {
+        serialize(new ExcludeIf(function (): bool {
             return true;
         }));
     }
