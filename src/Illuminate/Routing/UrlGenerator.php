@@ -650,9 +650,15 @@ class UrlGenerator implements UrlGeneratorContract
             $root = $this->cachedRoot;
         }
 
-        $start = str_starts_with($root, 'http://') ? 'http://' : 'https://';
+        if (str_starts_with($root, 'http://')) {
+            return $scheme === 'http://' ? $root : $scheme.substr($root, 7);
+        }
 
-        return preg_replace('~'.$start.'~', $scheme, $root, 1);
+        if (str_starts_with($root, 'https://')) {
+            return $scheme === 'https://' ? $root : $scheme.substr($root, 8);
+        }
+
+        return preg_replace('~https://~', $scheme, $root, 1);
     }
 
     /**
