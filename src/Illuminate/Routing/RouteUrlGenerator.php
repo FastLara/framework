@@ -208,7 +208,7 @@ class RouteUrlGenerator
         $routeParameters = $route->parameterNames();
 
         if ($routeParameters === []) {
-            return $parameters === [] ? [] : $this->normalizeFormattedParameters($route, $parameters);
+            return $this->normalizeFormattedParameters($route, $parameters);
         }
 
         $namedParameters = [];
@@ -222,6 +222,7 @@ class RouteUrlGenerator
             if (isset($parameters[$name])) {
                 // Named parameters don't need any special handling...
                 $namedParameters[$name] = $parameters[$name];
+                $hasEmptyNamed = $hasEmptyNamed || $parameters[$name] === '';
                 unset($parameters[$name]);
 
                 continue;
@@ -422,7 +423,7 @@ class RouteUrlGenerator
      */
     protected function replaceRouteParameters($path, array &$parameters)
     {
-        if (! str_contains($path, '{')) {
+        if (static::class === self::class && ! str_contains($path, '{')) {
             return trim($path, '/');
         }
 
@@ -442,7 +443,7 @@ class RouteUrlGenerator
             }
         }
 
-        if ($hasNumericParameter) {
+        if ($hasNumericParameter || static::class !== self::class) {
             $path = preg_replace_callback('/\{.*?\}/', function ($match) use (&$parameters) {
                 // Reset only the numeric keys...
                 $parameters = array_merge($parameters);
@@ -572,7 +573,7 @@ class RouteUrlGenerator
      */
     protected function addQueryString($uri, array $parameters)
     {
-        if ($parameters === []) {
+        if (static::class === self::class && $parameters === []) {
             return $uri;
         }
 
@@ -616,7 +617,7 @@ class RouteUrlGenerator
             }
         }
 
-        if ($allStringKeys) {
+        if ($allStringKeys && static::class === self::class) {
             $query = http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
 
             return $query === '' ? '' : "?{$query}";

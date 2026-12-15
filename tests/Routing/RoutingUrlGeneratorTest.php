@@ -26,6 +26,19 @@ include_once 'Fixtures/Enums.php';
 
 class RoutingUrlGeneratorTest extends TestCase
 {
+    public function testStaticRouteStillUsesCustomParameterFormatter()
+    {
+        $url = new class(new RouteCollection, Request::create('https://example.org')) extends UrlGenerator
+        {
+            public function formatParameters($parameters)
+            {
+                return parent::formatParameters($parameters) + ['lang' => 'en'];
+            }
+        };
+
+        $this->assertSame('https://example.org/posts?lang=en', $url->toRoute(new Route('GET', 'posts', fn () => null), [], true));
+    }
+
     public function testBasicGeneration()
     {
         $url = new UrlGenerator(
