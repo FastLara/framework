@@ -89,9 +89,28 @@ class SupportHelpersTest extends TestCase
 
         try {
             $this->assertSame('value-false', e('value', false));
+            $this->assertSame('-true', e(null));
         } finally {
             EncodedHtmlString::flushState();
         }
+
+        $deferredHtmlable = new class implements \Illuminate\Contracts\Support\DeferringDisplayableValue
+        {
+            public function resolveDisplayableValue()
+            {
+                return new \Illuminate\Support\HtmlString('<b>ok</b>');
+            }
+        };
+        $this->assertSame('<b>ok</b>', e($deferredHtmlable));
+
+        $customEncoded = new class('<b>x</b>') extends EncodedHtmlString
+        {
+            public static function convert($value, bool $withQuote = true, bool $doubleEncode = true)
+            {
+                return 'custom:'.$value;
+            }
+        };
+        $this->assertSame('custom:<b>x</b>', $customEncoded->toHtml());
     }
 
     public function testBlank()

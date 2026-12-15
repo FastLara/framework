@@ -4,13 +4,17 @@ namespace Illuminate\View;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Container\Util;
+use Illuminate\Contracts\Container\SelfBuilding;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
 use ReflectionClass;
+use ReflectionIntersectionType;
 use ReflectionMethod;
 use ReflectionProperty;
+use ReflectionUnionType;
 
 abstract class Component
 {
@@ -78,6 +82,34 @@ abstract class Component
     protected static $constructorParametersCache = [];
 
     /**
+     * The cache of constructor resolution plans, keyed by class.
+     *
+     * @var array<class-string, array{params: array<string, bool>, allowDirect: bool}|false>
+     */
+    protected static $constructorPlanCache = [];
+
+    /**
+     * The cache of public method zero-parameter flags, keyed by class.
+     *
+     * @var array<class-string, array<string, bool>>
+     */
+    protected static $methodParameterCache = [];
+
+    /**
+     * The cache of whether a component overrides createVariableFromMethod().
+     *
+     * @var array<class-string, bool>
+     */
+    protected static $customCreateVariableMethodCache = [];
+
+    /**
+     * The cache of whether a component overrides extractPublicProperties() or extractPublicMethods().
+     *
+     * @var array<class-string, bool>
+     */
+    protected static $customDataExtractorCache = [];
+
+    /**
      * The cache of ignored parameter names.
      *
      * @var array
@@ -110,15 +142,108 @@ abstract class Component
             return call_user_func(static::$componentsResolver, static::class, $data);
         }
 
-        $parameters = static::extractConstructorParameters();
-
-        $dataKeys = array_keys($data);
-
-        if (empty(array_diff($parameters, $dataKeys))) {
-            return new static(...array_intersect_key($data, array_flip($parameters)));
+        if (! isset(static::$constructorPlanCache[static::class])) {
+            static::compileConstructorPlan();
         }
 
-        return Container::getInstance()->make(static::class, $data);
+        $plan = static::$constructorPlanCache[static::class];
+
+        if ($plan === false) {
+            $parameters = static::extractConstructorParameters();
+
+            $dataKeys = array_keys($data);
+
+            if (empty(array_diff($parameters, $dataKeys))) {
+                return new static(...array_intersect_key($data, array_flip($parameters)));
+            }
+
+            return Container::getInstance()->make(static::class, $data);
+        }
+
+        if ($plan['params'] === []) {
+            return new static;
+        }
+
+        $args = [];
+        $allProvided = true;
+
+        foreach ($plan['params'] as $name => $mustProvide) {
+            if (array_key_exists($name, $data)) {
+                $args[$name] = $data[$name];
+            } else {
+                $allProvided = false;
+
+                if ($mustProvide) {
+                    return Container::getInstance()->make(static::class, $data);
+                }
+            }
+        }
+
+        if ($allProvided) {
+            return new static(...$args);
+        }
+
+        $container = Container::getInstance();
+
+        if ($plan['allowDirect'] && $container->canInstantiateDirectly(static::class)) {
+            return new static(...$args);
+        }
+
+        return $container->make(static::class, $data);
+    }
+
+    /**
+     * Compile and cache the constructor resolution plan for the component.
+     *
+     * @return void
+     */
+    protected static function compileConstructorPlan()
+    {
+        $class = new ReflectionClass(static::class);
+
+        if ($class->getMethod('extractConstructorParameters')->getDeclaringClass()->getName() !== self::class) {
+            static::$constructorPlanCache[static::class] = false;
+
+            return;
+        }
+
+        $constructor = $class->getConstructor();
+
+        if (! $constructor) {
+            static::$constructorParametersCache[static::class] = [];
+            static::$constructorPlanCache[static::class] = ['params' => [], 'allowDirect' => true];
+
+            return;
+        }
+
+        $names = [];
+        $params = [];
+
+        foreach ($constructor->getParameters() as $parameter) {
+            $name = $parameter->getName();
+            $names[] = $name;
+
+            $type = $parameter->getType();
+
+            $params[$name] = ! $parameter->isDefaultValueAvailable() ||
+                $parameter->isVariadic() ||
+                $parameter->isPassedByReference() ||
+                $parameter->getAttributes() !== [] ||
+                Util::getParameterClassName($parameter) !== null ||
+                $type instanceof ReflectionUnionType ||
+                $type instanceof ReflectionIntersectionType;
+        }
+
+        $allowDirect = $class->isInstantiable() &&
+            $class->getAttributes() === [] &&
+            ! $class->implementsInterface(SelfBuilding::class) &&
+            $constructor->isPublic();
+
+        static::$constructorParametersCache[static::class] = $names;
+        static::$constructorPlanCache[static::class] = [
+            'params' => $params,
+            'allowDirect' => $allowDirect,
+        ];
     }
 
     /**
@@ -133,9 +258,15 @@ abstract class Component
 
             $constructor = $class->getConstructor();
 
-            static::$constructorParametersCache[static::class] = $constructor
-                ? (new Collection($constructor->getParameters()))->map->getName()->all()
-                : [];
+            $names = [];
+
+            if ($constructor) {
+                foreach ($constructor->getParameters() as $parameter) {
+                    $names[] = $parameter->getName();
+                }
+            }
+
+            static::$constructorParametersCache[static::class] = $names;
         }
 
         return static::$constructorParametersCache[static::class];
@@ -150,30 +281,31 @@ abstract class Component
     {
         $view = $this->render();
 
-        if ($view instanceof ViewContract) {
+        if ($view instanceof ViewContract || $view instanceof Htmlable) {
             return $view;
         }
 
-        if ($view instanceof Htmlable) {
-            return $view;
+        if ($view instanceof RawTemplate) {
+            return $this->createBladeViewFromRawTemplate($view);
         }
 
-        $resolver = function ($view) {
-            if ($view instanceof ViewContract) {
-                return $view;
-            }
+        if ($view instanceof Closure) {
+            return function (array $data = []) use ($view) {
+                $resolved = $view($data);
 
-            if ($view instanceof RawTemplate) {
-                return $this->createBladeViewFromRawTemplate($view);
-            }
+                if ($resolved instanceof ViewContract) {
+                    return $resolved;
+                }
 
-            return $this->extractBladeViewFromString($view);
-        };
+                if ($resolved instanceof RawTemplate) {
+                    return $this->createBladeViewFromRawTemplate($resolved);
+                }
 
-        return $view instanceof Closure ? function (array $data = []) use ($view, $resolver) {
-            return $resolver($view($data));
+                return $this->extractBladeViewFromString($resolved);
+            };
         }
-        : $resolver($view);
+
+        return $this->extractBladeViewFromString($view);
     }
 
     /**
@@ -184,7 +316,7 @@ abstract class Component
      */
     protected function extractBladeViewFromString($contents)
     {
-        $key = sprintf('%s::%s', static::class, $contents);
+        $key = static::class.'::'.$contents;
 
         if (isset(static::$bladeViewCache[$key])) {
             return static::$bladeViewCache[$key];
@@ -204,7 +336,7 @@ abstract class Component
      */
     protected function createBladeViewFromRawTemplate(RawTemplate $template)
     {
-        $key = sprintf('%s::%s', static::class, $template->template);
+        $key = static::class.'::'.$template->template;
 
         return static::$rawTemplateViewCache[$key] ??= $this->createBladeViewFromString(
             $this->factory(), $template->template
@@ -250,7 +382,48 @@ abstract class Component
     {
         $this->attributes = $this->attributes ?: $this->newAttributeBag();
 
-        return array_merge($this->extractPublicProperties(), $this->extractPublicMethods());
+        $class = $this::class;
+
+        if (! isset(static::$customDataExtractorCache[$class])) {
+            $reflection = new ReflectionClass($this);
+
+            static::$customDataExtractorCache[$class] =
+                $reflection->getMethod('extractPublicProperties')->getDeclaringClass()->getName() !== self::class ||
+                $reflection->getMethod('extractPublicMethods')->getDeclaringClass()->getName() !== self::class;
+        }
+
+        if (static::$customDataExtractorCache[$class]) {
+            return array_merge($this->extractPublicProperties(), $this->extractPublicMethods());
+        }
+
+        if (! isset(static::$propertyCache[$class], static::$methodParameterCache[$class])) {
+            $this->extractPublicProperties();
+            $this->extractPublicMethods();
+        }
+
+        $data = [];
+
+        foreach (static::$propertyCache[$class] as $property) {
+            $data[$property] = $this->{$property};
+        }
+
+        $methodParameters = static::$methodParameterCache[$class];
+
+        if ($methodParameters !== []) {
+            if (static::$customCreateVariableMethodCache[$class]) {
+                foreach ($methodParameters as $method => $_) {
+                    $data[$method] = $this->createVariableFromMethod(new ReflectionMethod($this, $method));
+                }
+            } else {
+                foreach ($methodParameters as $method => $hasNoParameters) {
+                    $data[$method] = $hasNoParameters
+                        ? $this->createInvokableVariable($method)
+                        : $this->{$method}(...);
+                }
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -264,11 +437,15 @@ abstract class Component
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
+            $properties = [];
 
-            static::$propertyCache[$class] = (new Collection($reflection->getProperties(ReflectionProperty::IS_PUBLIC)))
-                ->reject(fn (ReflectionProperty $property) => $property->isStatic() || $this->shouldIgnore($property->getName()))
-                ->map(fn (ReflectionProperty $property) => $property->getName())
-                ->all();
+            foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+                if (! $property->isStatic() && ! $this->shouldIgnore($name = $property->getName())) {
+                    $properties[] = $name;
+                }
+            }
+
+            static::$propertyCache[$class] = $properties;
         }
 
         $values = [];
@@ -289,18 +466,46 @@ abstract class Component
     {
         $class = $this::class;
 
-        if (! isset(static::$methodCache[$class])) {
+        if (! isset(static::$methodCache[$class], static::$methodParameterCache[$class])) {
             $reflection = new ReflectionClass($this);
+            $methods = [];
+            $methodParameters = [];
 
-            static::$methodCache[$class] = (new Collection($reflection->getMethods(ReflectionMethod::IS_PUBLIC)))
-                ->reject(fn (ReflectionMethod $method) => $this->shouldIgnore($method->getName()))
-                ->map(fn (ReflectionMethod $method) => $method->getName());
+            foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                if (! $this->shouldIgnore($name = $method->getName())) {
+                    $methods[] = $name;
+                    $methodParameters[$name] = $method->getNumberOfParameters() === 0;
+                }
+            }
+
+            static::$methodCache[$class] = new Collection($methods);
+            static::$methodParameterCache[$class] = $methodParameters;
+            static::$customCreateVariableMethodCache[$class] = $reflection
+                ->getMethod('createVariableFromMethod')
+                ->getDeclaringClass()
+                ->getName() !== self::class;
+        }
+
+        $methodParameters = static::$methodParameterCache[$class];
+
+        if ($methodParameters === []) {
+            return [];
         }
 
         $values = [];
 
-        foreach (static::$methodCache[$class] as $method) {
-            $values[$method] = $this->createVariableFromMethod(new ReflectionMethod($this, $method));
+        if (static::$customCreateVariableMethodCache[$class]) {
+            foreach ($methodParameters as $method => $_) {
+                $values[$method] = $this->createVariableFromMethod(new ReflectionMethod($this, $method));
+            }
+
+            return $values;
+        }
+
+        foreach ($methodParameters as $method => $hasNoParameters) {
+            $values[$method] = $hasNoParameters
+                ? $this->createInvokableVariable($method)
+                : $this->{$method}(...);
         }
 
         return $values;
@@ -325,9 +530,7 @@ abstract class Component
      */
     protected function createInvokableVariable(string $method)
     {
-        return new InvokableComponentVariable(function () use ($method) {
-            return $this->{$method}();
-        });
+        return new InvokableComponentVariable($this->{$method}(...));
     }
 
     /**
@@ -455,10 +658,13 @@ abstract class Component
                 return static::$ignoredParameterNames[static::class] = [];
             }
 
-            static::$ignoredParameterNames[static::class] = (new Collection($constructor->getParameters()))
-                ->map
-                ->getName()
-                ->all();
+            $names = [];
+
+            foreach ($constructor->getParameters() as $parameter) {
+                $names[] = $parameter->getName();
+            }
+
+            static::$ignoredParameterNames[static::class] = $names;
         }
 
         return static::$ignoredParameterNames[static::class];
@@ -474,7 +680,11 @@ abstract class Component
         static::$bladeViewCache = [];
         static::$rawTemplateViewCache = [];
         static::$constructorParametersCache = [];
+        static::$constructorPlanCache = [];
         static::$methodCache = [];
+        static::$methodParameterCache = [];
+        static::$customCreateVariableMethodCache = [];
+        static::$customDataExtractorCache = [];
         static::$propertyCache = [];
     }
 

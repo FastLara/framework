@@ -73,7 +73,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
         $this->engine = $engine;
         $this->factory = $factory;
 
-        $this->data = $data instanceof Arrayable ? $data->toArray() : (array) $data;
+        $this->data = is_array($data) ? $data : ($data instanceof Arrayable ? $data->toArray() : (array) $data);
     }
 
     /**
@@ -210,7 +210,8 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function gatherData()
     {
-        $data = array_merge($this->factory->getShared(), $this->data);
+        $shared = $this->factory->getShared();
+        $data = $this->data === [] ? $shared : ($shared === [] ? $this->data : array_merge($shared, $this->data));
 
         foreach ($data as $key => $value) {
             if ($value instanceof Renderable) {

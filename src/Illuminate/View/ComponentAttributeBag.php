@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Conditionable;
@@ -61,6 +60,14 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function first($default = null)
     {
+        if ($this::class === self::class) {
+            if ($this->attributes === []) {
+                return value($default);
+            }
+
+            return $this->attributes[array_key_first($this->attributes)] ?? value($default);
+        }
+
         return $this->getIterator()->current() ?? value($default);
     }
 
@@ -102,6 +109,12 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
     {
         if (is_null($keys)) {
             $values = $this->attributes;
+        } elseif ($this->attributes === []) {
+            $values = [];
+        } elseif (is_string($keys)) {
+            $values = array_key_exists($keys, $this->attributes)
+                ? [$keys => $this->attributes[$keys]]
+                : [];
         } else {
             $keys = Arr::wrap($keys);
 
@@ -121,6 +134,35 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
     {
         if (is_null($keys)) {
             $values = $this->attributes;
+        } elseif ($this->attributes === []) {
+            $values = [];
+        } elseif (is_string($keys)) {
+            $values = $this->attributes;
+
+            if (array_key_exists($keys, $values)) {
+                unset($values[$keys]);
+            } elseif (str_contains($keys, '.')) {
+                $values = Arr::except($values, [$keys]);
+            }
+        } elseif (is_array($keys)) {
+            if ($keys === []) {
+                $values = $this->attributes;
+            } else {
+                $values = $this->attributes;
+                $dotted = [];
+
+                foreach ($keys as $key) {
+                    if (array_key_exists($key, $values)) {
+                        unset($values[$key]);
+                    } elseif (is_string($key) && str_contains($key, '.')) {
+                        $dotted[] = $key;
+                    }
+                }
+
+                if ($dotted !== []) {
+                    $values = Arr::except($values, $dotted);
+                }
+            }
         } else {
             $keys = Arr::wrap($keys);
 
@@ -138,7 +180,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function filter($callback)
     {
-        return new static((new Collection($this->attributes))->filter($callback)->all());
+        return new static(array_filter($this->attributes, $callback, ARRAY_FILTER_USE_BOTH));
     }
 
     /**
@@ -149,9 +191,41 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function whereStartsWith($needles)
     {
-        return $this->filter(function ($value, $key) use ($needles) {
-            return Str::startsWith($key, $needles);
-        });
+        if ($this::class !== self::class) {
+            return $this->filter(function ($value, $key) use ($needles) {
+                return Str::startsWith($key, $needles);
+            });
+        }
+
+        if ($this->attributes === []) {
+            return new static([]);
+        }
+
+        if (is_string($needles)) {
+            if ($needles === '') {
+                return new static([]);
+            }
+
+            $filtered = [];
+
+            foreach ($this->attributes as $key => $value) {
+                if (str_starts_with((string) $key, $needles)) {
+                    $filtered[$key] = $value;
+                }
+            }
+
+            return new static($filtered);
+        }
+
+        $filtered = [];
+
+        foreach ($this->attributes as $key => $value) {
+            if (Str::startsWith($key, $needles)) {
+                $filtered[$key] = $value;
+            }
+        }
+
+        return new static($filtered);
     }
 
     /**
@@ -162,9 +236,41 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function whereDoesntStartWith($needles)
     {
-        return $this->filter(function ($value, $key) use ($needles) {
-            return ! Str::startsWith($key, $needles);
-        });
+        if ($this::class !== self::class) {
+            return $this->filter(function ($value, $key) use ($needles) {
+                return ! Str::startsWith($key, $needles);
+            });
+        }
+
+        if ($this->attributes === []) {
+            return new static([]);
+        }
+
+        if (is_string($needles)) {
+            if ($needles === '') {
+                return new static($this->attributes);
+            }
+
+            $filtered = [];
+
+            foreach ($this->attributes as $key => $value) {
+                if (! str_starts_with((string) $key, $needles)) {
+                    $filtered[$key] = $value;
+                }
+            }
+
+            return new static($filtered);
+        }
+
+        $filtered = [];
+
+        foreach ($this->attributes as $key => $value) {
+            if (! Str::startsWith($key, $needles)) {
+                $filtered[$key] = $value;
+            }
+        }
+
+        return new static($filtered);
     }
 
     /**
@@ -208,9 +314,11 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function class($classList)
     {
-        $classList = Arr::wrap($classList);
+        if (is_string($classList)) {
+            return $this->merge(['class' => $classList]);
+        }
 
-        return $this->merge(['class' => Arr::toCssClasses($classList)]);
+        return $this->merge(['class' => Arr::toCssClasses(is_array($classList) ? $classList : Arr::wrap($classList))]);
     }
 
     /**
@@ -221,9 +329,11 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function style($styleList)
     {
-        $styleList = Arr::wrap($styleList);
+        if (is_string($styleList)) {
+            return $this->merge(['style' => rtrim($styleList, ';').';']);
+        }
 
-        return $this->merge(['style' => Arr::toCssStyles($styleList)]);
+        return $this->merge(['style' => Arr::toCssStyles(is_array($styleList) ? $styleList : Arr::wrap($styleList))]);
     }
 
     /**
@@ -234,47 +344,140 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function merge(array $attributeDefaults = [], $escape = true)
     {
-        $attributeDefaults = array_map(function ($value) use ($escape) {
-            if ($value instanceof AppendableAttributeValue) {
-                return $value;
-            }
+        if ($this->attributes === [] && $attributeDefaults === []) {
+            return new static([]);
+        }
 
-            return $this->shouldEscapeAttributeValue($escape, $value)
-                ? e($value)
-                : $value;
-        }, $attributeDefaults);
-
-        [$appendableAttributes, $nonAppendableAttributes] = (new Collection($this->attributes))
-            ->partition(function ($value, $key) use ($attributeDefaults) {
-                return $key === 'class' || $key === 'style' || (
-                    isset($attributeDefaults[$key]) &&
-                    $attributeDefaults[$key] instanceof AppendableAttributeValue
-                );
-            });
-
-        $attributes = $appendableAttributes->mapWithKeys(function ($value, $key) use ($attributeDefaults, $escape) {
-            $defaultsValue = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue
-                ? $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape)
-                : ($attributeDefaults[$key] ?? '');
-
-            if ($key === 'style') {
-                $value = Str::finish($value, ';');
-
-                if (is_string($defaultsValue) && $defaultsValue !== '') {
-                    $defaultsValue = Str::finish($defaultsValue, ';');
-                }
-            }
-
-            return [$key => implode(' ', array_unique(array_filter([$defaultsValue, $value])))];
-        })->merge($nonAppendableAttributes)->all();
+        $isStock = $this::class === self::class;
+        $merged = [];
 
         foreach ($attributeDefaults as $key => $value) {
-            if ($value instanceof AppendableAttributeValue) {
-                $attributeDefaults[$key] = $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape);
+            if ($isStock && is_string($value)) {
+                $resolved = $escape ? e($value) : $value;
+            } elseif ($value instanceof AppendableAttributeValue) {
+                $resolved = $isStock
+                    ? ($escape && $value->value !== null && ! is_bool($value->value) && ! $value->value instanceof Htmlable && ! $value->value instanceof Closure ? e($value->value) : $value->value)
+                    : $this->resolveAppendableAttributeDefault($attributeDefaults, $key, $escape);
+            } elseif ($isStock
+                ? ($escape && $value !== null && ! is_bool($value) && ! $value instanceof Htmlable && ! $value instanceof Closure)
+                : $this->shouldEscapeAttributeValue($escape, $value)
+            ) {
+                $resolved = e($value);
+            } else {
+                $resolved = $value;
+            }
+
+            if (is_int($key)) {
+                $merged[] = $resolved;
+            } else {
+                $merged[$key] = $resolved;
             }
         }
 
-        return new static(array_merge($attributeDefaults, $attributes));
+        if ($this->attributes === []) {
+            return new static($merged);
+        }
+
+        $extraClass = array_key_exists('class', $this->attributes) && ! array_key_exists('class', $merged);
+        $extraStyle = array_key_exists('style', $this->attributes) && ! array_key_exists('style', $merged);
+
+        if (! ($extraClass && $extraStyle)) {
+            if ($extraClass) {
+                $v = $this->attributes['class'];
+                $merged['class'] = $v ? (string) $v : '';
+            } elseif ($extraStyle) {
+                $merged['style'] = rtrim((string) $this->attributes['style'], ';').';';
+            }
+
+            foreach ($this->attributes as $key => $value) {
+                if (($extraClass && $key === 'class') || ($extraStyle && $key === 'style')) {
+                    continue;
+                }
+
+                $isAppendableDefault = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue;
+
+                if ($key === 'class' || $key === 'style' || $isAppendableDefault) {
+                    $defaultsValue = $merged[$key];
+
+                    if ($key === 'style') {
+                        $value = rtrim((string) $value, ';').';';
+
+                        if (is_string($defaultsValue) && $defaultsValue !== '') {
+                            $defaultsValue = rtrim($defaultsValue, ';').';';
+                        }
+                    }
+
+                    if ($defaultsValue) {
+                        $merged[$key] = $value
+                            ? ((string) $defaultsValue === (string) $value ? (string) $defaultsValue : $defaultsValue.' '.$value)
+                            : (string) $defaultsValue;
+                    } else {
+                        $merged[$key] = $value ? (string) $value : '';
+                    }
+                } elseif (is_int($key)) {
+                    $merged[] = $value;
+                } else {
+                    $merged[$key] = $value;
+                }
+            }
+
+            return new static($merged);
+        }
+
+        $appendable = [];
+        $nonAppendable = [];
+
+        foreach ($this->attributes as $key => $value) {
+            $isAppendableDefault = isset($attributeDefaults[$key]) && $attributeDefaults[$key] instanceof AppendableAttributeValue;
+
+            if ($key === 'class' || $key === 'style' || $isAppendableDefault) {
+                $defaultsValue = $isAppendableDefault
+                    ? $merged[$key]
+                    : ($merged[$key] ?? '');
+
+                if ($key === 'style') {
+                    $value = rtrim((string) $value, ';').';';
+
+                    if (is_string($defaultsValue) && $defaultsValue !== '') {
+                        $defaultsValue = rtrim($defaultsValue, ';').';';
+                    }
+                }
+
+                if ($defaultsValue) {
+                    $combined = $value
+                        ? ((string) $defaultsValue === (string) $value ? (string) $defaultsValue : $defaultsValue.' '.$value)
+                        : (string) $defaultsValue;
+                } else {
+                    $combined = $value ? (string) $value : '';
+                }
+
+                if (array_key_exists($key, $merged)) {
+                    $merged[$key] = $combined;
+                } else {
+                    $appendable[$key] = $combined;
+                }
+            } elseif (is_int($key)) {
+                $nonAppendable[] = $value;
+            } elseif (array_key_exists($key, $merged)) {
+                $merged[$key] = $value;
+            } else {
+                $nonAppendable[$key] = $value;
+            }
+        }
+
+        foreach ($appendable as $key => $value) {
+            $merged[$key] = $value;
+        }
+
+        foreach ($nonAppendable as $key => $value) {
+            if (is_int($key)) {
+                $merged[] = $value;
+            } else {
+                $merged[$key] = $value;
+            }
+        }
+
+        return new static($merged);
     }
 
     /**
@@ -336,7 +539,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function isEmpty()
     {
-        return trim((string) $this) === '';
+        return $this->attributes === [] || trim((string) $this) === '';
     }
 
     /**
@@ -391,7 +594,7 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
             $key = is_numeric($key) ? $default : $key;
 
             $props[] = $key;
-            $props[] = Str::kebab($key);
+            $props[] = is_string($key) && ctype_lower($key) ? $key : Str::kebab($key);
         }
 
         return $props;
@@ -493,6 +696,10 @@ class ComponentAttributeBag implements Arrayable, ArrayAccess, IteratorAggregate
      */
     public function __toString()
     {
+        if ($this->attributes === []) {
+            return '';
+        }
+
         $string = '';
 
         foreach ($this->attributes as $key => $value) {
