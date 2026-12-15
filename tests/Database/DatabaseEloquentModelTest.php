@@ -990,6 +990,19 @@ class DatabaseEloquentModelTest extends TestCase
         ], $model->toArray());
     }
 
+    public function testClassAttributeIndexPreservesTraitPrecedenceAndLazyConstruction()
+    {
+        EloquentProbeAttribute::$calls = 0;
+        $model = new EloquentProbeChild;
+        $this->assertSame(0, EloquentProbeAttribute::$calls);
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame(1, EloquentProbeAttribute::$calls);
+        $model::clearBootedModels();
+        $this->assertSame('trait', $model::probe());
+        $this->assertSame(2, EloquentProbeAttribute::$calls);
+    }
+
     public function testWarmedInitializersReadCurrentClassAttributeCache()
     {
         $model = new class extends Model
@@ -5611,6 +5624,36 @@ class EloquentModelScalarTestWithInitTrait extends Model
     use EloquentModelScalarInitTrait;
 
     public $timestamps = false;
+}
+
+#[\Attribute(\Attribute::TARGET_CLASS)]
+class EloquentProbeAttribute
+{
+    public static int $calls = 0;
+
+    public function __construct(public string $source)
+    {
+        self::$calls++;
+    }
+}
+
+#[EloquentProbeAttribute('parent')]
+class EloquentProbeParent extends Model
+{
+    public static function probe()
+    {
+        return static::resolveClassAttribute(EloquentProbeAttribute::class, 'source');
+    }
+}
+
+#[EloquentProbeAttribute('trait')]
+trait EloquentProbeTrait
+{
+}
+
+class EloquentProbeChild extends EloquentProbeParent
+{
+    use EloquentProbeTrait;
 }
 
 class EloquentModelChangingCast implements CastsAttributes

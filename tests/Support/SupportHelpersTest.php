@@ -1331,6 +1331,23 @@ class SupportHelpersTest extends TestCase
         $this->assertSame('default', env('foo', 'default'));
     }
 
+    public function testEnvOnlyEvaluatesDefaultsForMissingValues()
+    {
+        $key = 'FASTLARA_TEST_MISSING_'.bin2hex(random_bytes(8));
+        $fallback = fn () => 'fallback';
+
+        try {
+            $this->assertSame('fallback', Env::get($key, $fallback));
+            $_SERVER[$key] = '(NULL)';
+            $this->assertNull(Env::get($key, fn () => $this->fail('Unexpected default')));
+            $this->assertNull(Env::getOrFail($key));
+            $_SERVER[$key] = '"false"';
+            $this->assertSame('false', Env::get($key));
+        } finally {
+            unset($_SERVER[$key]);
+        }
+    }
+
     public function testEnvEscapedString()
     {
         $_SERVER['foo'] = '"null"';

@@ -497,24 +497,28 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         static::$traitInitializers[$class] = [];
 
-        $uses = class_uses_recursive($class);
+        $conventionalBootMethods = $conventionalInitMethods = [];
 
-        $conventionalBootMethods = array_map(static fn ($trait) => 'boot'.class_basename($trait), $uses);
-        $conventionalInitMethods = array_map(static fn ($trait) => 'initialize'.class_basename($trait), $uses);
+        foreach (class_uses_recursive($class) as $trait) {
+            $name = class_basename($trait);
+            $conventionalBootMethods['boot'.$name] = true;
+            $conventionalInitMethods['initialize'.$name] = true;
+        }
 
         foreach ((new ReflectionClass($class))->getMethods() as $method) {
-            if (! in_array($method->getName(), $booted) &&
-                $method->isStatic() &&
-                (in_array($method->getName(), $conventionalBootMethods) ||
+            $name = $method->getName();
+
+            if ($method->isStatic() && ! isset($booted[$name]) &&
+                (isset($conventionalBootMethods[$name]) ||
                 $method->getAttributes(Boot::class) !== [])) {
                 $method->invoke(null);
 
-                $booted[] = $method->getName();
+                $booted[$name] = true;
             }
 
-            if (in_array($method->getName(), $conventionalInitMethods) ||
+            if (isset($conventionalInitMethods[$name]) ||
                 $method->getAttributes(Initialize::class) !== []) {
-                static::$traitInitializers[$class][] = $method->getName();
+                static::$traitInitializers[$class][] = $name;
             }
         }
 
@@ -3501,6 +3505,37 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
+     * Index names, not instances: attribute constructors must stay lazy.
+     *
+     * @return array<string, true>
+     */
+    private static function declaredAttributeNames(string $class): array
+    {
+        static $declared = [];
+
+        if (isset($declared[$class])) {
+            return $declared[$class];
+        }
+
+        $names = [];
+        $reflection = new ReflectionClass($class);
+
+        do {
+            foreach ([$reflection, ...$reflection->getTraits()] as $source) {
+                foreach ($source->getAttributes() as $attribute) {
+                    $names[strtolower($attribute->getName())] = true;
+                }
+            }
+        } while ($reflection = $reflection->getParentClass());
+
+        if (count($declared) < 256) {
+            $declared[$class] = $names;
+        }
+
+        return $names;
+    }
+
+    /**
      * Resolve a class attribute value from the model.
      *
      * @template TAttribute of object
@@ -3531,6 +3566,10 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         }
 
         try {
+            if (! isset(self::declaredAttributeNames($class)[strtolower($attributeClass)])) {
+                return static::$classAttributes[$cacheKey] = null;
+            }
+
             $reflection = new ReflectionClass($class);
 
             do {

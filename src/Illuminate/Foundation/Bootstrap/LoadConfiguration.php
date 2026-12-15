@@ -162,10 +162,45 @@ class LoadConfiguration
             return [];
         }
 
+        if (static::class === self::class && ($flat = $this->flatConfigurationFiles($configPath)) !== null) {
+            return $flat;
+        }
+
         foreach (Finder::create()->files()->name('*.php')->in($configPath) as $file) {
             $directory = $this->getNestedDirectory($file, $configPath);
 
             $files[$directory.basename($file->getRealPath(), '.php')] = $file->getRealPath();
+        }
+
+        ksort($files, SORT_NATURAL);
+
+        return $files;
+    }
+
+    /**
+     * Avoid a recursive Finder for a flat directory of regular PHP files.
+     * Leave nested directories, links and unusual names to the normal finder.
+     */
+    private function flatConfigurationFiles(string $path): ?array
+    {
+        if (! is_dir($path) || ! is_readable($path)) {
+            return null;
+        }
+
+        $files = [];
+
+        foreach (scandir($path, SCANDIR_SORT_NONE) as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+
+            $file = $path.DIRECTORY_SEPARATOR.$name;
+
+            if (! preg_match('/\A[a-zA-Z0-9_-]+\.php\z/', $name) || ! is_file($file) || is_link($file)) {
+                return null;
+            }
+
+            $files[substr($name, 0, -4)] = $file;
         }
 
         ksort($files, SORT_NATURAL);
