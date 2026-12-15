@@ -22,7 +22,7 @@ class ReleaseMiddlewareTest extends TestCase
 
     public function testJobIsReleasedWhenConditionIsTrueUsingClosure()
     {
-        $job = new ReleaseTestJob(release: new SerializableClosure(fn () => true), releaseAfter: 60);
+        $job = new ReleaseTestJob(release: new SerializableClosure(fn (): bool => true), releaseAfter: 60);
 
         $this->assertJobWasReleased($job, releaseAfter: 60);
     }
@@ -36,7 +36,7 @@ class ReleaseMiddlewareTest extends TestCase
 
     public function testJobRunsWhenConditionIsFalseUsingClosure()
     {
-        $job = new ReleaseTestJob(release: new SerializableClosure(fn () => false));
+        $job = new ReleaseTestJob(release: new SerializableClosure(fn (): bool => false));
 
         $this->assertJobRanSuccessfully($job);
     }
@@ -57,7 +57,7 @@ class ReleaseMiddlewareTest extends TestCase
 
     public function testJobRunsWhenConditionIsTrueWithUnlessUsingClosure()
     {
-        $job = new ReleaseTestJob(release: new SerializableClosure(fn () => true), useUnless: true);
+        $job = new ReleaseTestJob(release: new SerializableClosure(fn (): bool => true), useUnless: true);
 
         $this->assertJobRanSuccessfully($job);
     }
@@ -71,12 +71,12 @@ class ReleaseMiddlewareTest extends TestCase
 
     public function testJobIsReleasedWhenConditionIsFalseWithUnlessUsingClosure()
     {
-        $job = new ReleaseTestJob(release: new SerializableClosure(fn () => false), useUnless: true, releaseAfter: 60);
+        $job = new ReleaseTestJob(release: new SerializableClosure(fn (): bool => false), useUnless: true, releaseAfter: 60);
 
         $this->assertJobWasReleased($job, releaseAfter: 60);
     }
 
-    protected function assertJobRanSuccessfully(ReleaseTestJob $class)
+    protected function assertJobRanSuccessfully(ReleaseTestJob $class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -93,7 +93,7 @@ class ReleaseMiddlewareTest extends TestCase
         $this->assertTrue($class::$handled);
     }
 
-    protected function assertJobWasReleased(ReleaseTestJob $class, int $releaseAfter = 0)
+    protected function assertJobWasReleased(ReleaseTestJob $class, int $releaseAfter = 0): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);

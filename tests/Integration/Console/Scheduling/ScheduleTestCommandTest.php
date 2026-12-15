@@ -9,6 +9,8 @@ use Illuminate\Console\Scheduling\ScheduleTestCommand;
 use Illuminate\Support\Carbon;
 use Orchestra\Testbench\TestCase;
 
+use function sprintf;
+
 class ScheduleTestCommandTest extends TestCase
 {
     public $schedule;
@@ -42,7 +44,7 @@ class ScheduleTestCommandTest extends TestCase
     {
         $this->schedule->command(BarCommandStub::class)->name('bar-command');
         $this->schedule->job(BarJobStub::class);
-        $this->schedule->call(fn () => true)->name('callback');
+        $this->schedule->call(fn (): bool => true)->name('callback');
 
         $expectedOutput = windows_os()
             ? 'Running ["artisan" bar:command]'
@@ -65,7 +67,7 @@ class ScheduleTestCommandTest extends TestCase
     {
         $this->schedule->command(BarCommandStub::class)->name('bar-command');
         $this->schedule->job(BarJobStub::class);
-        $this->schedule->call(fn () => true)->name('callback');
+        $this->schedule->call(fn (): bool => true)->name('callback');
 
         $this->artisan(ScheduleTestCommand::class)
             ->assertSuccessful()

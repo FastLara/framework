@@ -26,6 +26,8 @@ use Illuminate\Image\Transformations\Sharpen;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
+use function in_array;
+
 class ImageTest extends TestCase
 {
     public function test_cover_returns_new_instance()
@@ -330,7 +332,7 @@ class ImageTest extends TestCase
         $container->instance('config', new Repository(['images' => ['default' => 'fake']]));
 
         $manager = new ImageManager($container);
-        $manager->extend('fake', fn () => new class implements Driver
+        $manager->extend('fake', fn (): object => new class implements Driver
         {
             public function process(string $contents, ImagePipeline $pipeline): string
             {
@@ -374,7 +376,7 @@ class ImageTest extends TestCase
         $container->instance('config', new Repository(['images' => ['default' => 'fake']]));
 
         $manager = new ImageManager($container);
-        $manager->extend('fake', fn () => new class implements Driver
+        $manager->extend('fake', fn (): object => new class implements Driver
         {
             public function process(string $contents, ImagePipeline $pipeline): string
             {

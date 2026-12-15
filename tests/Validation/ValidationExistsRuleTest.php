@@ -59,7 +59,7 @@ class ValidationExistsRuleTest extends TestCase
         $rule->where('foo', 'bar');
         $this->assertSame('exists:mysql.users,column,foo,"bar"', (string) $rule);
 
-        $rule = new Exists('Illuminate\Tests\Validation\User', 'column');
+        $rule = new Exists(User::class, 'column');
         $rule->where('foo', 'bar');
         $this->assertSame('exists:users,column,foo,"bar"', (string) $rule);
 
@@ -135,10 +135,10 @@ class ValidationExistsRuleTest extends TestCase
     public function testItChoosesValidRecordsUsingConditionalModifiers()
     {
         $rule = new Exists('users', 'id');
-        $rule->when(true, function ($rule) {
+        $rule->when(true, function ($rule): void {
             $rule->whereNotIn('type', ['foo', 'bar']);
         });
-        $rule->unless(true, function ($rule) {
+        $rule->unless(true, function ($rule): void {
             $rule->whereNotIn('type', ['baz', 'other']);
         });
 
@@ -279,7 +279,7 @@ class ValidationExistsRuleTest extends TestCase
         $this->assertSame($passes, $v->passes());
     }
 
-    public static function literalWhereValuesProvider()
+    public static function literalWhereValuesProvider(): array
     {
         $breakout = 'x\\",id,NOT_NULL,type,"';
 
@@ -333,9 +333,9 @@ class ValidationExistsRuleTest extends TestCase
         $this->assertTrue($v->passes());
     }
 
-    protected function createSchema()
+    protected function createSchema(): void
     {
-        $this->schema('default')->create('users', function ($table) {
+        $this->schema('default')->create('users', function ($table): void {
             $table->unsignedInteger('id');
             $table->string('type');
         });

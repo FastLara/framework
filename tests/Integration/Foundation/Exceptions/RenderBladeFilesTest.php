@@ -12,9 +12,9 @@ use function Orchestra\Testbench\package_path;
 #[WithConfig('app.debug', true)]
 class RenderBladeFilesTest extends TestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
-        after_resolving($app, 'view.engine.resolver', function ($resolver) {
+        after_resolving($app, 'view.engine.resolver', function ($resolver): void {
             $resolver->resolve('blade')->getCompiler()->withoutComponentTags();
         });
     }

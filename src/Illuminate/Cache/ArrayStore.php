@@ -8,6 +8,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\InteractsWithTime;
 use RuntimeException;
 
+use function array_key_exists;
+use function is_null;
+
 class ArrayStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
     use InteractsWithTime, RetrievesMultipleKeys;
@@ -115,7 +118,7 @@ class ArrayStore extends TaggableStore implements CanFlushLocks, LockProvider
     public function increment($key, $value = 1)
     {
         if (! is_null($existing = $this->get($key))) {
-            return tap(((int) $existing) + $value, function ($incremented) use ($key) {
+            return tap(((int) $existing) + $value, function ($incremented) use ($key): void {
                 $value = $this->serializesValues ? serialize($incremented) : $incremented;
 
                 $this->storage[$key]['value'] = $value;

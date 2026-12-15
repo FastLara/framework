@@ -12,6 +12,11 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function call_user_func;
+use function in_array;
+use function is_null;
+use function sprintf;
+
 abstract class Component
 {
     /**
@@ -357,7 +362,7 @@ abstract class Component
      */
     protected function extractPublicProperties()
     {
-        $class = $this::class;
+        $class = static::class;
 
         if (! isset(static::$propertyCache[$class])) {
             $reflection = new ReflectionClass($this);
@@ -388,7 +393,7 @@ abstract class Component
      */
     protected function extractPublicMethods()
     {
-        $class = $this::class;
+        $class = static::class;
 
         if (! isset(static::$methodCache[$class], static::$methodParameterCache[$class])) {
             $reflection = new ReflectionClass($this);

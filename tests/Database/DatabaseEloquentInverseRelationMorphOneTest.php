@@ -30,14 +30,14 @@ class DatabaseEloquentInverseRelationMorphOneTest extends TestCase
         $this->createSchema();
     }
 
-    protected function createSchema()
+    protected function createSchema(): void
     {
-        $this->schema()->create('test_posts', function ($table) {
+        $this->schema()->create('test_posts', function ($table): void {
             $table->increments('id');
             $table->timestamps();
         });
 
-        $this->schema()->create('test_images', function ($table) {
+        $this->schema()->create('test_images', function ($table): void {
             $table->increments('id');
             $table->morphs('imageable');
             $table->timestamps();
@@ -234,7 +234,7 @@ class MorphOneInversePostModelFactory extends Factory
 {
     protected $model = MorphOneInversePostModel::class;
 
-    public function definition()
+    public function definition(): array
     {
         return [];
     }
@@ -262,7 +262,7 @@ class MorphOneInverseImageModelFactory extends Factory
 {
     protected $model = MorphOneInverseImageModel::class;
 
-    public function definition()
+    public function definition(): array
     {
         return [
             'imageable_type' => MorphOneInversePostModel::class,

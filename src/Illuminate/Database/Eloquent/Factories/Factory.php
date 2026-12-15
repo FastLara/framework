@@ -20,7 +20,14 @@ use ReflectionClass;
 use Throwable;
 use UnitEnum;
 
+use function array_key_exists;
+use function count;
+use function func_get_args;
+use function get_class;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_callable;
+use function is_string;
 
 /**
  * @template TModel of \Illuminate\Database\Eloquent\Model
@@ -127,7 +134,7 @@ abstract class Factory
     /**
      * @deprecated use $modelNameResolvers
      *
-     * @var callable(self): class-string<TModel>
+     * @var (callable(self): class-string<TModel>)|null
      */
     protected static $modelNameResolver;
 
@@ -141,7 +148,7 @@ abstract class Factory
     /**
      * The factory name resolver.
      *
-     * @var callable
+     * @var callable|null
      */
     protected static $factoryNameResolver;
 
@@ -362,7 +369,7 @@ abstract class Factory
      */
     protected function store(Collection $results)
     {
-        $results->each(function ($model) {
+        $results->each(function ($model): void {
             if (! isset($this->connection)) {
                 $model->setConnection($model->newQueryWithoutScopes()->getConnection()->getName());
             }
@@ -387,8 +394,8 @@ abstract class Factory
      */
     protected function createChildren(Model $model)
     {
-        Model::unguarded(function () use ($model) {
-            $this->has->each(function ($has) use ($model) {
+        Model::unguarded(function () use ($model): void {
+            $this->has->each(function ($has) use ($model): void {
                 $has->recycle($this->recycle)->createFor($model);
             });
         });
@@ -425,7 +432,7 @@ abstract class Factory
             }
 
             if ($this->count === null) {
-                return tap($this->makeInstance($parent), function ($instance) {
+                return tap($this->makeInstance($parent), function ($instance): void {
                     $this->callAfterMaking(new Collection([$instance]));
                 });
             }
@@ -510,7 +517,7 @@ abstract class Factory
     protected function makeInstance(?Model $parent)
     {
         return Model::unguarded(function () use ($parent) {
-            return tap($this->newModel($this->getExpandedAttributes($parent)), function ($instance) {
+            return tap($this->newModel($this->getExpandedAttributes($parent)), function ($instance): void {
                 if (isset($this->connection)) {
                     $instance->setConnection($this->connection);
                 }
@@ -830,8 +837,8 @@ abstract class Factory
      */
     protected function callAfterMaking(Collection $instances)
     {
-        $instances->each(function ($model) {
-            $this->afterMaking->each(function ($callback) use ($model) {
+        $instances->each(function ($model): void {
+            $this->afterMaking->each(function ($callback) use ($model): void {
                 $callback($model);
             });
         });
@@ -844,8 +851,8 @@ abstract class Factory
      */
     protected function callAfterCreating(Collection $instances, ?Model $parent = null)
     {
-        $instances->each(function ($model) use ($parent) {
-            $this->afterCreating->each(function ($callback) use ($model, $parent) {
+        $instances->each(function ($model) use ($parent): void {
+            $this->afterCreating->each(function ($callback) use ($model, $parent): void {
                 $callback($model, $parent);
             });
         });
@@ -1057,7 +1064,7 @@ abstract class Factory
      */
     public static function resolveFactoryName(string $modelName)
     {
-        $resolver = static::$factoryNameResolver ?? function (string $modelName) {
+        $resolver = static::$factoryNameResolver ?? function (string $modelName): string {
             $appNamespace = static::appNamespace();
 
             $modelName = Str::startsWith($modelName, $appNamespace.'Models\\')

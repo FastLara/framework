@@ -6,6 +6,8 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
+use function array_key_exists;
+
 class ResourceResponse implements Responsable
 {
     /**
@@ -34,7 +36,7 @@ class ResourceResponse implements Responsable
             $this->calculateStatus(),
             [],
             $this->resource->jsonOptions()
-        ), function ($response) use ($request) {
+        ), function ($response) use ($request): void {
             $response->original = $this->resource->resource;
 
             $this->resource->withResponse($request, $response);

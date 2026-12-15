@@ -4,6 +4,8 @@ namespace Illuminate\View\Concerns;
 
 use Illuminate\Support\LazyCollection;
 
+use function count;
+
 trait ManagesLoops
 {
     /**

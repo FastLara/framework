@@ -5,6 +5,8 @@ namespace Illuminate\Database\Schema;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 
+use function is_array;
+
 class PostgresSchemaState extends SchemaState
 {
     /**
@@ -23,7 +25,7 @@ class PostgresSchemaState extends SchemaState
             $commands->push($this->baseDumpCommand().' -t '.$this->getMigrationTable().' --data-only >> '.$path);
         }
 
-        $commands->map(function ($command, $path) {
+        $commands->map(function ($command, $path): void {
             $this->makeProcess($command)->mustRun($this->output, array_merge($this->baseVariables($this->connection->getConfig()), [
                 'LARAVEL_LOAD_PATH' => $path,
             ]));

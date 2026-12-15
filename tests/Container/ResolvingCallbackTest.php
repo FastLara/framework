@@ -87,7 +87,7 @@ class ResolvingCallbackTest extends TestCase
         $container->resolving('foo', function ($object) {
             return $object->name = 'taylor';
         });
-        $container->bind('foo', function () {
+        $container->bind('foo', function (): stdClass {
             return new stdClass;
         });
         $instance = $container->make('foo');
@@ -101,7 +101,7 @@ class ResolvingCallbackTest extends TestCase
         $container->resolving(function ($object) {
             return $object->name = 'taylor';
         });
-        $container->bind('foo', function () {
+        $container->bind('foo', function (): stdClass {
             return new stdClass;
         });
         $instance = $container->make('foo');
@@ -115,7 +115,7 @@ class ResolvingCallbackTest extends TestCase
         $container->resolving(stdClass::class, function ($object) {
             return $object->name = 'taylor';
         });
-        $container->bind('foo', function () {
+        $container->bind('foo', function (): stdClass {
             return new stdClass;
         });
         $instance = $container->make('foo');
@@ -130,7 +130,7 @@ class ResolvingCallbackTest extends TestCase
         $container->resolving('std', function ($object) {
             return $object->name = 'taylor';
         });
-        $container->bind('foo', function () {
+        $container->bind('foo', function (): stdClass {
             return new stdClass;
         });
         $instance = $container->make('foo');
@@ -143,7 +143,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -161,7 +161,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(function () use (&$callCounter) {
+        $container->resolving(function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -179,7 +179,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -205,7 +205,7 @@ class ResolvingCallbackTest extends TestCase
         $container->make(ResolvingImplementationStub::class);
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -220,7 +220,7 @@ class ResolvingCallbackTest extends TestCase
         $container->bind(ResolvingContractStub::class, ResolvingImplementationStub::class);
 
         $callCounter = 0;
-        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -237,7 +237,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving('foo', function () use (&$callCounter) {
+        $container->resolving('foo', function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -255,7 +255,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -281,11 +281,11 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
-        $container->bind(ResolvingContractStub::class, function () {
+        $container->bind(ResolvingContractStub::class, function (): ResolvingImplementationStub {
             return new ResolvingImplementationStub;
         });
 
@@ -307,12 +307,12 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
         $container->bind(ResolvingContractStub::class, ResolvingImplementationStub::class);
-        $container->bind(ResolvingContractStub::class, function () {
+        $container->bind(ResolvingContractStub::class, function (): ResolvingImplementationStub {
             return new ResolvingImplementationStub;
         });
 
@@ -333,19 +333,19 @@ class ResolvingCallbackTest extends TestCase
     {
         $container = new Container;
 
-        $container->resolving(ResolvingContractStub::class, function ($obj, $app) use ($container) {
+        $container->resolving(ResolvingContractStub::class, function ($obj, $app) use ($container): void {
             $this->assertInstanceOf(ResolvingContractStub::class, $obj);
             $this->assertInstanceOf(ResolvingImplementationStubTwo::class, $obj);
             $this->assertSame($container, $app);
         });
 
-        $container->afterResolving(ResolvingContractStub::class, function ($obj, $app) use ($container) {
+        $container->afterResolving(ResolvingContractStub::class, function ($obj, $app) use ($container): void {
             $this->assertInstanceOf(ResolvingContractStub::class, $obj);
             $this->assertInstanceOf(ResolvingImplementationStubTwo::class, $obj);
             $this->assertSame($container, $app);
         });
 
-        $container->afterResolving(function ($obj, $app) use ($container) {
+        $container->afterResolving(function ($obj, $app) use ($container): void {
             $this->assertInstanceOf(ResolvingContractStub::class, $obj);
             $this->assertInstanceOf(ResolvingImplementationStubTwo::class, $obj);
             $this->assertSame($container, $app);
@@ -360,12 +360,12 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $resolvingCallCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$resolvingCallCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$resolvingCallCounter): void {
             $resolvingCallCounter++;
         });
 
         $rebindCallCounter = 0;
-        $container->rebinding(ResolvingContractStub::class, function () use (&$rebindCallCounter) {
+        $container->rebinding(ResolvingContractStub::class, function () use (&$rebindCallCounter): void {
             $rebindCallCounter++;
         });
 
@@ -383,7 +383,7 @@ class ResolvingCallbackTest extends TestCase
         $this->assertEquals(3, $resolvingCallCounter);
         $this->assertEquals(1, $rebindCallCounter);
 
-        $container->bind(ResolvingContractStub::class, fn () => new ResolvingImplementationStubTwo);
+        $container->bind(ResolvingContractStub::class, fn (): ResolvingImplementationStubTwo => new ResolvingImplementationStubTwo);
         $this->assertEquals(4, $resolvingCallCounter);
         $this->assertEquals(2, $rebindCallCounter);
 
@@ -397,7 +397,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -412,7 +412,7 @@ class ResolvingCallbackTest extends TestCase
         $container->make(ResolvingImplementationStubTwo::class);
         $this->assertEquals(2, $callCounter);
 
-        $container->bind(ResolvingContractStub::class, fn () => new ResolvingImplementationStubTwo);
+        $container->bind(ResolvingContractStub::class, fn (): ResolvingImplementationStubTwo => new ResolvingImplementationStubTwo);
         $this->assertEquals(2, $callCounter);
 
         $container->make(ResolvingContractStub::class);
@@ -425,11 +425,11 @@ class ResolvingCallbackTest extends TestCase
 
         $callCounter = 0;
 
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
-        $container->resolving(ResolvingImplementationStubTwo::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStubTwo::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -454,7 +454,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -470,7 +470,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -488,7 +488,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -506,7 +506,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingImplementationStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -521,7 +521,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->resolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -537,7 +537,7 @@ class ResolvingCallbackTest extends TestCase
         $container = new Container;
 
         $callCounter = 0;
-        $container->afterResolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->afterResolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -560,7 +560,7 @@ class ResolvingCallbackTest extends TestCase
         $container->bind(ResolvingContractStub::class, ResolvingImplementationStub::class);
 
         // When we add a before resolving callback that increment the counter by one.
-        $container->beforeResolving(ResolvingContractStub::class, function () use (&$callCounter) {
+        $container->beforeResolving(ResolvingContractStub::class, function () use (&$callCounter): void {
             $callCounter++;
         });
 
@@ -580,7 +580,7 @@ class ResolvingCallbackTest extends TestCase
         $callCounter = 0;
 
         // When we add a global before resolving callback that increment that counter by one.
-        $container->beforeResolving(function () use (&$callCounter) {
+        $container->beforeResolving(function () use (&$callCounter): void {
             $callCounter++;
         });
 

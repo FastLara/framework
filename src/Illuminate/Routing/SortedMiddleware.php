@@ -8,6 +8,9 @@ use ReflectionClass;
 use ReflectionFunction;
 use ReflectionReference;
 
+use function is_null;
+use function is_string;
+
 class SortedMiddleware extends Collection
 {
     /**

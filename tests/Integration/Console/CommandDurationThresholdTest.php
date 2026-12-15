@@ -10,6 +10,8 @@ use Orchestra\Testbench\TestCase;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
+use function func_get_args;
+
 class CommandDurationThresholdTest extends TestCase
 {
     public function testItCanHandleExceedingCommandDuration(): void
@@ -18,7 +20,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $called = false;
-        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(1), function () use (&$called) {
+        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(1), function () use (&$called): void {
             $called = true;
         });
 
@@ -39,7 +41,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $called = false;
-        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(1), function () use (&$called) {
+        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(1), function () use (&$called): void {
             $called = true;
         });
 
@@ -60,7 +62,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $args = null;
-        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(0), function () use (&$args) {
+        $kernel->whenCommandLifecycleIsLongerThan(CarbonInterval::seconds(0), function () use (&$args): void {
             $args = func_get_args();
         });
 
@@ -81,7 +83,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $called = false;
-        $kernel->whenCommandLifecycleIsLongerThan(1000, function () use (&$called) {
+        $kernel->whenCommandLifecycleIsLongerThan(1000, function () use (&$called): void {
             $called = true;
         });
 
@@ -102,7 +104,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $called = false;
-        $kernel->whenCommandLifecycleIsLongerThan(1000, function () use (&$called) {
+        $kernel->whenCommandLifecycleIsLongerThan(1000, function () use (&$called): void {
             $called = true;
         });
 
@@ -119,7 +121,7 @@ class CommandDurationThresholdTest extends TestCase
 
     public function testItCanExceedThresholdWhenSpecifyingDurationAsDateTime(): void
     {
-        retry(2, function () {
+        retry(2, function (): void {
             Carbon::setTestNow($now = Carbon::now());
 
             $input = new StringInput('foo');
@@ -127,7 +129,7 @@ class CommandDurationThresholdTest extends TestCase
 
             $kernel = $this->app[Kernel::class];
             $kernel->command('foo', fn () => null);
-            $kernel->whenCommandLifecycleIsLongerThan($now->copy()->addSecond()->addMillisecond(), function () use (&$called) {
+            $kernel->whenCommandLifecycleIsLongerThan($now->copy()->addSecond()->addMillisecond(), function () use (&$called): void {
                 $called = true;
             });
 
@@ -150,7 +152,7 @@ class CommandDurationThresholdTest extends TestCase
         $kernel->command('foo', fn () => null);
         $input = new StringInput('foo');
         $called = false;
-        $kernel->whenCommandLifecycleIsLongerThan($now->copy()->addSecond()->addMillisecond(), function () use (&$called) {
+        $kernel->whenCommandLifecycleIsLongerThan($now->copy()->addSecond()->addMillisecond(), function () use (&$called): void {
             $called = true;
         });
 
@@ -185,7 +187,7 @@ class CommandDurationThresholdTest extends TestCase
         $startedAt = null;
         $kernel = $this->app[Kernel::class];
         $kernel->command('foo', fn () => null);
-        $kernel->whenCommandLifecycleIsLongerThan(0, function ($started) use (&$startedAt) {
+        $kernel->whenCommandLifecycleIsLongerThan(0, function ($started) use (&$startedAt): void {
             $startedAt = $started;
         });
 

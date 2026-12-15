@@ -19,12 +19,12 @@ use Illuminate\Tests\Integration\Http\Fixtures\ModelInspectorTestModelResource;
 
 class ModelInspectorTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('parent_test_models', function (Blueprint $table) {
+        Schema::create('parent_test_models', function (Blueprint $table): void {
             $table->id();
         });
-        Schema::create('model_info_extractor_test_model', function (Blueprint $table) {
+        Schema::create('model_info_extractor_test_model', function (Blueprint $table): void {
             $table->increments('id');
             $table->uuid();
             $table->string('name');

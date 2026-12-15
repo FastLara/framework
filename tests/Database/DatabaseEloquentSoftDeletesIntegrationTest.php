@@ -15,6 +15,8 @@ use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Carbon;
 use PHPUnit\Framework\TestCase;
 
+use function count;
+
 class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
 {
     protected function setUp(): void
@@ -39,7 +41,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
      */
     public function createSchema()
     {
-        $this->schema()->create('users', function ($table) {
+        $this->schema()->create('users', function ($table): void {
             $table->increments('id');
             $table->integer('user_id')->nullable(); // circular reference to parent User
             $table->integer('group_id')->nullable();
@@ -48,7 +50,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             $table->softDeletes();
         });
 
-        $this->schema()->create('posts', function ($table) {
+        $this->schema()->create('posts', function ($table): void {
             $table->increments('id');
             $table->integer('user_id');
             $table->string('title');
@@ -57,7 +59,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             $table->softDeletes();
         });
 
-        $this->schema()->create('comments', function ($table) {
+        $this->schema()->create('comments', function ($table): void {
             $table->increments('id');
             $table->integer('owner_id')->nullable();
             $table->string('owner_type')->nullable();
@@ -67,7 +69,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             $table->softDeletes();
         });
 
-        $this->schema()->create('addresses', function ($table) {
+        $this->schema()->create('addresses', function ($table): void {
             $table->increments('id');
             $table->integer('user_id');
             $table->string('address');
@@ -75,7 +77,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             $table->softDeletes();
         });
 
-        $this->schema()->create('groups', function ($table) {
+        $this->schema()->create('groups', function ($table): void {
             $table->increments('id');
             $table->string('name');
             $table->timestamps();
@@ -149,7 +151,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
 
         $count = 0;
         $query = SoftDeletesTestUser::query();
-        $query->chunk(2, function ($user) use (&$count) {
+        $query->chunk(2, function ($user) use (&$count): void {
             $count += count($user);
         });
         $this->assertEquals(1, $count);
@@ -157,7 +159,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         $query = SoftDeletesTestUser::query();
         $this->assertCount(1, $query->pluck('email')->all());
 
-        Paginator::currentPageResolver(function () {
+        Paginator::currentPageResolver(function (): int {
             return 1;
         });
 
@@ -354,7 +356,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         try {
             $this->createUsers();
 
-            SoftDeletesTestUser::restoring(function () {
+            SoftDeletesTestUser::restoring(function (): bool {
                 return false;
             });
 
@@ -386,11 +388,11 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
 
             $restored = false;
 
-            SoftDeletesTestUser::saving(function () {
+            SoftDeletesTestUser::saving(function (): bool {
                 return false;
             });
 
-            SoftDeletesTestUser::restored(function () use (&$restored) {
+            SoftDeletesTestUser::restored(function () use (&$restored): void {
                 $restored = true;
             });
 
@@ -841,17 +843,17 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         $users = SoftDeletesTestUser::where('email', 'doesnt@exist.com')->orHas('posts')->get();
         $this->assertCount(1, $users);
 
-        $users = SoftDeletesTestUser::whereHas('posts', function ($query) {
+        $users = SoftDeletesTestUser::whereHas('posts', function ($query): void {
             $query->where('title', 'First Title');
         })->get();
         $this->assertCount(1, $users);
 
-        $users = SoftDeletesTestUser::whereHas('posts', function ($query) {
+        $users = SoftDeletesTestUser::whereHas('posts', function ($query): void {
             $query->where('title', 'Another Title');
         })->get();
         $this->assertCount(0, $users);
 
-        $users = SoftDeletesTestUser::where('email', 'doesnt@exist.com')->orWhereHas('posts', function ($query) {
+        $users = SoftDeletesTestUser::where('email', 'doesnt@exist.com')->orWhereHas('posts', function ($query): void {
             $query->where('title', 'First Title');
         })->get();
         $this->assertCount(1, $users);
@@ -874,12 +876,12 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         $users = SoftDeletesTestUser::has('posts')->get();
         $this->assertCount(0, $users);
 
-        $users = SoftDeletesTestUser::whereHas('posts', function ($q) {
+        $users = SoftDeletesTestUser::whereHas('posts', function ($q): void {
             $q->onlyTrashed();
         })->get();
         $this->assertCount(1, $users);
 
-        $users = SoftDeletesTestUser::whereHas('posts', function ($q) {
+        $users = SoftDeletesTestUser::whereHas('posts', function ($q): void {
             $q->withTrashed();
         })->get();
         $this->assertCount(1, $users);
@@ -934,22 +936,22 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
         $user = SoftDeletesTestUser::withCount('posts')->orderBy('postsCount', 'desc')->first();
         $this->assertEquals(2, $user->posts_count);
 
-        $user = SoftDeletesTestUser::withCount(['posts' => function ($q) {
+        $user = SoftDeletesTestUser::withCount(['posts' => function ($q): void {
             $q->onlyTrashed();
         }])->orderBy('postsCount', 'desc')->first();
         $this->assertEquals(1, $user->posts_count);
 
-        $user = SoftDeletesTestUser::withCount(['posts' => function ($q) {
+        $user = SoftDeletesTestUser::withCount(['posts' => function ($q): void {
             $q->withTrashed();
         }])->orderBy('postsCount', 'desc')->first();
         $this->assertEquals(3, $user->posts_count);
 
-        $user = SoftDeletesTestUser::withCount(['posts' => function ($q) {
+        $user = SoftDeletesTestUser::withCount(['posts' => function ($q): void {
             $q->withTrashed()->where('title', 'First Title');
         }])->orderBy('postsCount', 'desc')->first();
         $this->assertEquals(1, $user->posts_count);
 
-        $user = SoftDeletesTestUser::withCount(['posts' => function ($q) {
+        $user = SoftDeletesTestUser::withCount(['posts' => function ($q): void {
             $q->where('title', 'First Title');
         }])->orderBy('postsCount', 'desc')->first();
         $this->assertEquals(0, $user->posts_count);
@@ -977,19 +979,19 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
 
         $abigail->delete();
 
-        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q) {
+        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q): void {
             $q->withoutGlobalScope(SoftDeletingScope::class);
         }])->first();
 
         $this->assertEquals($abigail->email, $comment->owner->email);
 
-        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q) {
+        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q): void {
             $q->withTrashed();
         }])->first();
 
         $this->assertEquals($abigail->email, $comment->owner->email);
 
-        $comment = TestCommentWithoutSoftDelete::with(['owner' => function ($q) {
+        $comment = TestCommentWithoutSoftDelete::with(['owner' => function ($q): void {
             $q->withTrashed();
         }])->first();
 
@@ -1011,7 +1013,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             'owner_id' => $abigail->id,
         ]);
 
-        TestCommentWithoutSoftDelete::with(['owner' => function ($q) {
+        TestCommentWithoutSoftDelete::with(['owner' => function ($q): void {
             $q->thisMethodDoesNotExist();
         }])->first();
     }
@@ -1028,7 +1030,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
             'owner_id' => $abigail->id,
         ]);
 
-        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q) {
+        $comment = SoftDeletesTestCommentWithTrashed::with(['owner' => function ($q): void {
             $q->where('email', 'taylorotwell@gmail.com');
         }])->first();
 
@@ -1094,7 +1096,7 @@ class DatabaseEloquentSoftDeletesIntegrationTest extends TestCase
      *
      * @return \Illuminate\Tests\Database\SoftDeletesTestUser[]
      */
-    protected function createUsers()
+    protected function createUsers(): array
     {
         $taylor = SoftDeletesTestUser::create(['id' => 1, 'email' => 'taylorotwell@gmail.com', 'user_id' => 2]);
         $abigail = SoftDeletesTestUser::create(['id' => 2, 'email' => 'abigailotwell@gmail.com']);

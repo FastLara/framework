@@ -27,6 +27,9 @@ use RuntimeException;
 use Throwable;
 
 use function Illuminate\Support\enum_value;
+use function is_callable;
+use function is_null;
+use function is_string;
 
 /**
  * @mixin \Illuminate\Log\Logger
@@ -142,7 +145,7 @@ class LogManager implements LoggerInterface
                 return $this->channels[$name] = $loggerWithContext;
             });
         } catch (Throwable $e) {
-            return tap($this->createEmergencyLogger(), function ($logger) use ($e) {
+            return tap($this->createEmergencyLogger(), function ($logger) use ($e): void {
                 $logger->emergency('Unable to create configured logger. Using emergency logger.', [
                     'exception' => $e,
                 ]);
@@ -413,7 +416,7 @@ class LogManager implements LoggerInterface
             );
         }
 
-        (new Collection($config['processors'] ?? []))->each(function ($processor) {
+        (new Collection($config['processors'] ?? []))->each(function ($processor): void {
             $processor = $processor['processor'] ?? $processor;
 
             if (! is_a($processor, ProcessorInterface::class, true)) {

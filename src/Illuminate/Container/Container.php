@@ -23,6 +23,18 @@ use ReflectionFunction;
 use ReflectionParameter;
 use TypeError;
 
+use function array_key_exists;
+use function array_slice;
+use function call_user_func;
+use function count;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_int;
+use function is_null;
+use function is_string;
+
 class Container implements ArrayAccess, ContainerContract
 {
     use ReflectsClosures;
@@ -750,7 +762,7 @@ class Container implements ArrayAccess, ContainerContract
      */
     public function refresh($abstract, $target, $method)
     {
-        return $this->rebinding($abstract, function ($app, $instance) use ($target, $method) {
+        return $this->rebinding($abstract, function ($app, $instance) use ($target, $method): void {
             $target->{$method}($instance);
         });
     }

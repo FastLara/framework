@@ -5,18 +5,26 @@ namespace Illuminate\Redis\Connections;
 use Closure;
 use ErrorException;
 use Illuminate\Contracts\Redis\Connection as ConnectionContract;
+use Illuminate\Redis\DetectsLostConnections;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use RedisClusterException;
 use RedisException;
 use Throwable;
+
+use function array_slice;
+use function call_user_func;
+use function count;
+use function func_get_args;
+use function in_array;
+use function is_array;
+use function is_null;
 
 /**
  * @mixin \Redis
  */
 class PhpRedisConnection extends Connection implements ConnectionContract
 {
-    use PacksPhpRedisValues;
+    use DetectsLostConnections, PacksPhpRedisValues;
 
     /**
      * The connection creation callback.
@@ -434,7 +442,7 @@ class PhpRedisConnection extends Connection implements ConnectionContract
     public function getManyViaPipeline(array $keys)
     {
         return $this->retryOnceOnLostConnection(function () use ($keys) {
-            return $this->executePipeline($this->client()->pipeline(), function ($pipeline) use ($keys) {
+            return $this->executePipeline($this->client()->pipeline(), function ($pipeline) use ($keys): void {
                 foreach ($keys as $key) {
                     $pipeline->get($key);
                 }
@@ -455,7 +463,7 @@ class PhpRedisConnection extends Connection implements ConnectionContract
     {
         return $this->retryOnceOnLostConnection(function () use ($callback, $atomic) {
             try {
-                $results = $this->executePipeline($this->client()->pipeline(), function ($pipeline) use ($callback, $atomic) {
+                $results = $this->executePipeline($this->client()->pipeline(), function ($pipeline) use ($callback, $atomic): void {
                     if ($atomic) {
                         $pipeline->multi();
                     }
@@ -560,7 +568,7 @@ class PhpRedisConnection extends Connection implements ConnectionContract
      */
     public function subscribe($channels, Closure $callback)
     {
-        $this->client->subscribe((array) $channels, function ($redis, $channel, $message) use ($callback) {
+        $this->client->subscribe((array) $channels, function ($redis, $channel, $message) use ($callback): void {
             $callback($message, $channel);
         });
     }
@@ -573,7 +581,7 @@ class PhpRedisConnection extends Connection implements ConnectionContract
      */
     public function psubscribe($channels, Closure $callback)
     {
-        $this->client->psubscribe((array) $channels, function ($redis, $pattern, $channel, $message) use ($callback) {
+        $this->client->psubscribe((array) $channels, function ($redis, $pattern, $channel, $message) use ($callback): void {
             $callback($message, $channel);
         });
     }
@@ -687,32 +695,6 @@ class PhpRedisConnection extends Connection implements ConnectionContract
         if ($this->causedByLostConnection($e)) {
             $this->rebuildClient();
         }
-    }
-
-    /**
-     * Determine if the given exception was caused by a lost connection to the Redis server.
-     *
-     * @return bool
-     */
-    protected function causedByLostConnection(Throwable $e)
-    {
-        if (! $e instanceof RedisClusterException && ! $e instanceof RedisException && ! $e instanceof ErrorException) {
-            return false;
-        }
-
-        return Str::contains($e->getMessage(), [
-            'went away',
-            'socket',
-            'Error while reading',
-            'read error on connection',
-            'READONLY',
-            'Connection lost',
-            'Connection closed',
-            'Error processing response from Redis node',
-            'Connection reset by peer',
-            "Can't communicate with any node in the cluster",
-            'Broken pipe',
-        ]);
     }
 
     /**

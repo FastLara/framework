@@ -16,6 +16,7 @@ use ReflectionException;
 use RuntimeException;
 
 use function Illuminate\Support\enum_value;
+use function is_null;
 
 /**
  * @mixin \Illuminate\Cache\Repository
@@ -395,7 +396,7 @@ class CacheManager implements FactoryContract
      */
     public function repository(Store $store, array $config = [])
     {
-        return tap(new Repository($store, Arr::only($config, ['store'])), function ($repository) use ($config) {
+        return tap(new Repository($store, Arr::only($config, ['store'])), function ($repository) use ($config): void {
             if ($config['events'] ?? true) {
                 $this->setEventDispatcher($repository);
             }

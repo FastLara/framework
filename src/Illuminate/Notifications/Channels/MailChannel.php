@@ -16,6 +16,10 @@ use Illuminate\Support\Str;
 use Symfony\Component\Mailer\Header\MetadataHeader;
 use Symfony\Component\Mailer\Header\TagHeader;
 
+use function in_array;
+use function is_null;
+use function is_string;
+
 class MailChannel
 {
     /**
@@ -79,7 +83,7 @@ class MailChannel
      */
     protected function messageBuilder($notifiable, $notification, $message)
     {
-        return function ($mailMessage) use ($notifiable, $notification, $message) {
+        return function ($mailMessage) use ($notifiable, $notification, $message): void {
             $this->buildMessage($mailMessage, $notifiable, $notification, $message);
         };
     }

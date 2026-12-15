@@ -3,7 +3,11 @@
 namespace Illuminate\Queue\Middleware;
 
 use Closure;
+use Laravel\SerializableClosure\SerializableClosure;
 use Throwable;
+
+use function call_user_func;
+use function is_array;
 
 class FailOnException
 {
@@ -37,7 +41,7 @@ class FailOnException
     protected function failForExceptions(array $exceptions)
     {
         return static function (Throwable $throwable) use ($exceptions) {
-            return array_any($exceptions, fn ($exception) => $throwable instanceof $exception);
+            return array_any($exceptions, fn ($exception): bool => $throwable instanceof $exception);
         };
     }
 
@@ -60,5 +64,26 @@ class FailOnException
 
             throw $e;
         }
+    }
+
+    /**
+     * Prepare the middleware for serialization.
+     *
+     * @return array{callback: \Laravel\SerializableClosure\SerializableClosure}
+     */
+    public function __serialize(): array
+    {
+        return ['callback' => new SerializableClosure($this->callback)];
+    }
+
+    /**
+     * Restore the middleware after serialization.
+     *
+     * @param  array{callback: \Laravel\SerializableClosure\SerializableClosure}  $data
+     * @return void
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->callback = $data['callback']->getClosure();
     }
 }

@@ -30,7 +30,14 @@ use ReflectionClass;
 use ReflectionException;
 use Symfony\Component\Routing\Route as SymfonyRoute;
 
+use function array_key_exists;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
 
 class Route
 {
@@ -536,7 +543,7 @@ class Route
      */
     public function parametersWithoutNulls()
     {
-        return array_filter($this->parameters(), fn ($p) => ! is_null($p));
+        return array_filter($this->parameters(), fn ($p): bool => ! is_null($p));
     }
 
     /**
@@ -904,7 +911,7 @@ class Route
     {
         $this->bindingFields = [];
 
-        return tap(RouteUri::parse($uri), function ($uri) {
+        return tap(RouteUri::parse($uri), function ($uri): void {
             $this->bindingFields = $uri->bindingFields;
         })->uri;
     }

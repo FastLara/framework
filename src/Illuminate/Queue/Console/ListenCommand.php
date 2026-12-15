@@ -8,6 +8,8 @@ use Illuminate\Queue\ListenerOptions;
 use Illuminate\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function sprintf;
+
 #[AsCommand(name: 'queue:listen')]
 class ListenCommand extends Command
 {
@@ -120,7 +122,7 @@ class ListenCommand extends Command
      */
     protected function setOutputHandler(Listener $listener)
     {
-        $listener->setOutputHandler(function ($type, $line) {
+        $listener->setOutputHandler(function ($type, $line): void {
             $this->output->write($line);
         });
     }

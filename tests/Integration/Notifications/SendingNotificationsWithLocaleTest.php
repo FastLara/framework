@@ -20,7 +20,7 @@ use Orchestra\Testbench\TestCase;
 
 class SendingNotificationsWithLocaleTest extends TestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('mail.driver', 'array');
 
@@ -43,7 +43,7 @@ class SendingNotificationsWithLocaleTest extends TestCase
     {
         parent::setUp();
 
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email');
             $table->string('name')->nullable();
@@ -154,7 +154,7 @@ class SendingNotificationsWithLocaleTest extends TestCase
     {
         Carbon::setTestNow('2018-07-25');
 
-        Event::listen(LocaleUpdated::class, function ($event) {
+        Event::listen(LocaleUpdated::class, function ($event): void {
             Carbon::setLocale($event->locale);
         });
 
@@ -281,7 +281,7 @@ class NotifiableEmailLocalePreferredUser extends Model implements HasLocalePrefe
 
 class GreetingMailNotification extends Notification
 {
-    public function via($notifiable)
+    public function via($notifiable): array
     {
         return [MailChannel::class];
     }
@@ -296,7 +296,7 @@ class GreetingMailNotification extends Notification
 
 class GreetingMailNotificationWithMailable extends Notification
 {
-    public function via($notifiable)
+    public function via($notifiable): array
     {
         return [MailChannel::class];
     }

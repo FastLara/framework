@@ -4,6 +4,8 @@ namespace Illuminate\Database\Eloquent\Factories;
 
 use Countable;
 
+use function count;
+
 class Sequence implements Countable
 {
     /**
@@ -55,7 +57,7 @@ class Sequence implements Countable
      */
     public function __invoke($attributes = [], $parent = null)
     {
-        return tap(value($this->sequence[$this->index % $this->count], $this, $attributes, $parent), function () {
+        return tap(value($this->sequence[$this->index % $this->count], $this, $attributes, $parent), function (): void {
             $this->index = $this->index + 1;
         });
     }

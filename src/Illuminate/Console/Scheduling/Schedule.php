@@ -29,6 +29,12 @@ use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Throwable;
 
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin \Illuminate\Console\Scheduling\PendingEventAttributes
@@ -228,7 +234,7 @@ class Schedule
         }
 
         $this->events[] = $event = new CallbackEvent(
-            $this->eventMutex, function () use ($job, $queue, $connection) {
+            $this->eventMutex, function () use ($job, $queue, $connection): void {
                 $job = is_string($job) ? Container::getInstance()->make($job) : $job;
 
                 if ($job instanceof ShouldQueue) {
@@ -419,11 +425,11 @@ class Schedule
         });
 
         if (str_starts_with($key, '--')) {
-            $value = $value->map(function ($value) use ($key) {
+            $value = $value->map(function ($value) use ($key): string {
                 return "{$key}={$value}";
             });
         } elseif (str_starts_with($key, '-')) {
-            $value = $value->map(function ($value) use ($key) {
+            $value = $value->map(function ($value) use ($key): string {
                 return "{$key} {$value}";
             });
         }
@@ -589,7 +595,11 @@ class Schedule
 
         Container::getInstance()->make(EventDispatcher::class)->listen(
             [ScheduledTaskFinished::class, ScheduledTaskFailed::class],
-            function ($event) use ($threshold, $handler) {
+            function ($event) use ($threshold, $handler): void {
+                if ($event instanceof ScheduledTaskFinished && $event->task->exitCode != 0 && ! $event->task->runInBackground) {
+                    return;
+                }
+
                 if (! is_null($event->runtime) && $event->runtime > $threshold) {
                     $handler($event->task, $event->runtime);
                 }

@@ -9,6 +9,9 @@ use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Throwable;
 
+use function count;
+use function is_callable;
+
 class ConcurrencyLimiter
 {
     /**
@@ -61,7 +64,7 @@ class ConcurrencyLimiter
 
         if (is_callable($callback)) {
             try {
-                return tap($callback(), function () use ($slot, $id) {
+                return tap($callback(), function () use ($slot, $id): void {
                     $this->release($slot, $id);
                 });
             } catch (Throwable $exception) {
@@ -84,7 +87,7 @@ class ConcurrencyLimiter
     {
         $prefix = $this->getPrefix();
 
-        $slots = array_map(function ($i) use ($prefix) {
+        $slots = array_map(function ($i) use ($prefix): string {
             return $prefix.$i;
         }, range(1, $this->maxLocks));
 

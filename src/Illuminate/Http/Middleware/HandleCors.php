@@ -7,6 +7,8 @@ use Fruitcake\Cors\CorsService;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 
+use function is_string;
+
 class HandleCors
 {
     /**
@@ -105,7 +107,7 @@ class HandleCors
     {
         $paths = $this->container['config']->get('cors.paths', []);
 
-        return $paths[$host] ?? array_filter($paths, function ($path) {
+        return $paths[$host] ?? array_filter($paths, function ($path): bool {
             return is_string($path);
         });
     }

@@ -14,6 +14,10 @@ use Illuminate\View\ViewFinderInterface;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function in_array;
+use function is_array;
+use function is_null;
+
 /**
  * @author Spatie bvba <info@spatie.be>
  * @author Taylor Otwell <taylor@laravel.com>
@@ -204,7 +208,7 @@ class ComponentTagCompiler
             \/>
         /x";
 
-        return preg_replace_callback($pattern, function (array $matches) {
+        return preg_replace_callback($pattern, function (array $matches): string {
             $this->boundAttributes = [];
 
             $attributes = $this->getAttributesFromAttributeString($matches['attributes']);
@@ -226,7 +230,7 @@ class ComponentTagCompiler
 
         [$data, $attributes] = $this->partitionDataAndAttributes($class, $attributes);
 
-        $data = $data->mapWithKeys(function ($value, $key) {
+        $data = $data->mapWithKeys(function ($value, $key): array {
             return [Str::camel($key) => $value];
         });
 
@@ -251,8 +255,8 @@ class ComponentTagCompiler
         $escapeAttributes = $class !== DynamicComponent::class;
 
         $boundAttributes = $escapeAttributes ? '' : '<?php $component->withBoundAttributes(['.$attributes->keys()
-            ->filter(fn ($key) => isset($this->boundAttributes[$key]))
-            ->map(fn ($key) => "'{$key}'")
+            ->filter(fn ($key): bool => isset($this->boundAttributes[$key]))
+            ->map(fn ($key): string => "'{$key}'")
             ->implode(',').']); ?>
 ';
 
@@ -546,7 +550,7 @@ class ComponentTagCompiler
             >
         /x";
 
-        $value = preg_replace_callback($pattern, function ($matches) {
+        $value = preg_replace_callback($pattern, function ($matches): string {
             $name = $this->stripQuotes($matches['inlineName'] ?: $matches['name'] ?: $matches['boundName']) ?: "'slot'";
 
             if (Str::contains($name, '-') && ! empty($matches['inlineName'])) {
@@ -608,7 +612,7 @@ class ComponentTagCompiler
             return [];
         }
 
-        return (new Collection($matches))->mapWithKeys(function ($match) {
+        return (new Collection($matches))->mapWithKeys(function ($match): array {
             $attribute = $match['attribute'];
             $value = $match['value'] ?? null;
 
@@ -645,7 +649,7 @@ class ComponentTagCompiler
     {
         $pattern = "/\s\:\\\$(\w+)/x";
 
-        return preg_replace_callback($pattern, function (array $matches) {
+        return preg_replace_callback($pattern, function (array $matches): string {
             return " :{$matches[1]}=\"\${$matches[1]}\"";
         }, $value);
     }

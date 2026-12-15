@@ -12,6 +12,8 @@ use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function count;
+
 class InteractsWithIOTest extends TestCase
 {
     #[DataProvider('iterableDataProvider')]
@@ -22,7 +24,7 @@ class InteractsWithIOTest extends TestCase
         $command->setOutput(new OutputStyle(new ArgvInput(), $bufferedOutput));
 
         $calledTimes = 0;
-        $result = $command->withProgressBar($iterable, function ($value, $bar, $key) use (&$calledTimes, $iterable) {
+        $result = $command->withProgressBar($iterable, function ($value, $bar, $key) use (&$calledTimes, $iterable): void {
             $this->assertInstanceOf(ProgressBar::class, $bar);
             $this->assertSame(array_values($iterable)[$calledTimes], $value);
             $this->assertSame(array_keys($iterable)[$calledTimes], $key);
@@ -49,7 +51,7 @@ class InteractsWithIOTest extends TestCase
         $totalSteps = 5;
 
         $called = false;
-        $command->withProgressBar($totalSteps, function ($bar) use (&$called) {
+        $command->withProgressBar($totalSteps, function ($bar) use (&$called): void {
             $this->assertInstanceOf(ProgressBar::class, $bar);
             $called = true;
         });

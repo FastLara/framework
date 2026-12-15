@@ -18,6 +18,8 @@ use Orchestra\Testbench\TestCase;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function is_float;
+
 class ScheduleRunCommandTest extends TestCase
 {
     /**
@@ -37,7 +39,7 @@ class ScheduleRunCommandTest extends TestCase
             ->everyMinute();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 
@@ -47,7 +49,7 @@ class ScheduleRunCommandTest extends TestCase
         // Verify the event sequence
         Event::assertDispatched(ScheduledTaskStarting::class);
         Event::assertDispatched(ScheduledTaskFinished::class);
-        Event::assertDispatched(ScheduledTaskFailed::class, function ($event) use ($task) {
+        Event::assertDispatched(ScheduledTaskFailed::class, function ($event) use ($task): bool {
             return $event->task === $task &&
                    $event->exception->getMessage() === 'Scheduled command [exit 1] failed with exit code [1].' &&
                    is_float($event->runtime);
@@ -72,7 +74,7 @@ class ScheduleRunCommandTest extends TestCase
             ->runInBackground();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 
@@ -102,7 +104,7 @@ class ScheduleRunCommandTest extends TestCase
             ->everyMinute();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 
@@ -133,7 +135,7 @@ class ScheduleRunCommandTest extends TestCase
             ->everyMinute();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 
@@ -164,7 +166,7 @@ class ScheduleRunCommandTest extends TestCase
             ->runInBackground();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 
@@ -205,16 +207,16 @@ class ScheduleRunCommandTest extends TestCase
 
         $ran = false;
         $schedule = $this->app->make(Schedule::class);
-        $task = $schedule->call(function () use (&$ran) {
+        $task = $schedule->call(function () use (&$ran): void {
             $ran = true;
         })->name('test')->withoutOverlapping()->everyMinute();
 
         $this->artisan('schedule:run');
 
-        Event::assertDispatched(ScheduledTaskStarting::class, function ($event) use ($task) {
+        Event::assertDispatched(ScheduledTaskStarting::class, function ($event) use ($task): bool {
             return $event->task === $task;
         });
-        Event::assertDispatched(ScheduledTaskFinished::class, function ($event) use ($task) {
+        Event::assertDispatched(ScheduledTaskFinished::class, function ($event) use ($task): bool {
             return $event->task === $task &&
                    $event->task->skippedBecauseOverlapping === true;
         });
@@ -234,7 +236,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $ran = false;
         $schedule = $this->app->make(Schedule::class);
-        $task = $schedule->call(function () use (&$ran) {
+        $task = $schedule->call(function () use (&$ran): void {
             $ran = true;
         })->name('test')->onOneServer()->everyMinute();
 
@@ -242,7 +244,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $this->artisan('schedule:run');
 
-        Event::assertDispatched(ScheduledTaskSkipped::class, function ($event) use ($task) {
+        Event::assertDispatched(ScheduledTaskSkipped::class, function ($event) use ($task): bool {
             return $event->task === $task &&
                    $event->reason === ScheduledTaskSkipReason::RanOnAnotherServer;
         });
@@ -255,11 +257,11 @@ class ScheduleRunCommandTest extends TestCase
     {
         Event::fake([ScheduledTaskSkipped::class]);
 
-        $task = $this->app->make(Schedule::class)->call(fn () => null)->everyMinute()->when(fn () => false);
+        $task = $this->app->make(Schedule::class)->call(fn () => null)->everyMinute()->when(fn (): bool => false);
 
         $this->artisan('schedule:run');
 
-        Event::assertDispatched(ScheduledTaskSkipped::class, function ($event) use ($task) {
+        Event::assertDispatched(ScheduledTaskSkipped::class, function ($event) use ($task): bool {
             return $event->task === $task &&
                    $event->reason === ScheduledTaskSkipReason::ConditionNotMet;
         });
@@ -283,7 +285,7 @@ class ScheduleRunCommandTest extends TestCase
             ->runInBackground();
 
         // Make sure it will run regardless of schedule
-        $task->when(function () {
+        $task->when(function (): bool {
             return true;
         });
 

@@ -11,13 +11,13 @@ use function Orchestra\Testbench\artisan;
 class EloquentTransactionWithAfterCommitUsingRefreshDatabaseOnMultipleConnectionsTest extends EloquentTransactionWithAfterCommitUsingRefreshDatabaseTest
 {
     /** {@inheritDoc} */
-    protected function connectionsToTransact()
+    protected function connectionsToTransact(): array
     {
         return [null, 'second'];
     }
 
     /** {@inheritDoc} */
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
         artisan($this, 'migrate', ['--database' => 'second']);
     }
@@ -26,7 +26,7 @@ class EloquentTransactionWithAfterCommitUsingRefreshDatabaseOnMultipleConnection
     {
         $called = false;
 
-        DB::afterCommit(function () use (&$called) {
+        DB::afterCommit(function () use (&$called): void {
             $called = true;
         });
 
@@ -37,13 +37,13 @@ class EloquentTransactionWithAfterCommitUsingRefreshDatabaseOnMultipleConnection
     {
         $calls = [];
 
-        DB::transaction(function () use (&$calls) {
-            DB::afterCommit(function () use (&$calls) {
+        DB::transaction(function () use (&$calls): void {
+            DB::afterCommit(function () use (&$calls): void {
                 $calls[] = 'first transaction callback';
             });
 
-            DB::connection('second')->transaction(function () use (&$calls) {
-                DB::connection('second')->afterCommit(function () use (&$calls) {
+            DB::connection('second')->transaction(function () use (&$calls): void {
+                DB::connection('second')->afterCommit(function () use (&$calls): void {
                     $calls[] = 'second transaction callback';
                 });
             });

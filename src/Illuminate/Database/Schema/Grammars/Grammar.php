@@ -10,7 +10,11 @@ use Illuminate\Support\Fluent;
 use RuntimeException;
 use UnitEnum;
 
+use function count;
 use function Illuminate\Support\enum_value;
+use function is_bool;
+use function is_null;
+use function sprintf;
 
 abstract class Grammar extends BaseGrammar
 {
@@ -420,7 +424,7 @@ abstract class Grammar extends BaseGrammar
      */
     protected function getCommandsByName(Blueprint $blueprint, $name)
     {
-        return array_filter($blueprint->getCommands(), function ($value) use ($name) {
+        return array_filter($blueprint->getCommands(), function ($value) use ($name): bool {
             return $value->name == $name;
         });
     }
@@ -451,7 +455,7 @@ abstract class Grammar extends BaseGrammar
      */
     public function prefixArray($prefix, array $values)
     {
-        return array_map(function ($value) use ($prefix) {
+        return array_map(function ($value) use ($prefix): string {
             return $prefix.' '.$value;
         }, $values);
     }

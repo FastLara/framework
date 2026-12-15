@@ -6,6 +6,8 @@ use Illuminate\Database\Connection;
 use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
+use function call_user_func;
+
 abstract class SchemaState
 {
     /**
@@ -56,7 +58,7 @@ abstract class SchemaState
             return Process::fromShellCommandline(...$arguments)->setTimeout(null);
         };
 
-        $this->handleOutputUsing(function () {
+        $this->handleOutputUsing(function (): void {
             //
         });
     }

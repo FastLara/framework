@@ -8,12 +8,14 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use PHPUnit\Framework\TestCase;
 
+use function func_get_args;
+
 class AttachableTest extends TestCase
 {
     public function testItCanHaveMacroConstructors(): void
     {
         Attachment::macro('fromInvoice', function ($name) {
-            return Attachment::fromData(fn () => 'pdf content', $name);
+            return Attachment::fromData(fn (): string => 'pdf content', $name);
         });
         $mailable = new Mailable;
 
@@ -38,7 +40,7 @@ class AttachableTest extends TestCase
 
     public function testItCanUtiliseExistingApisOnNonMailBasedResourcesWithPath(): void
     {
-        Attachment::macro('size', function () {
+        Attachment::macro('size', function (): int {
             return 99;
         });
         $notification = new class()
@@ -75,7 +77,7 @@ class AttachableTest extends TestCase
 
     public function testItCanUtiliseExistingApisOnNonMailBasedResourcesWithArgs(): void
     {
-        Attachment::macro('size', function () {
+        Attachment::macro('size', function (): int {
             return 99;
         });
         $notification = new class()
@@ -93,7 +95,7 @@ class AttachableTest extends TestCase
         {
             public function toMailAttachment()
             {
-                return Attachment::fromData(fn () => 'expected attachment body', 'bar')
+                return Attachment::fromData(fn (): string => 'expected attachment body', 'bar')
                     ->withMime('text/css');
             }
         };

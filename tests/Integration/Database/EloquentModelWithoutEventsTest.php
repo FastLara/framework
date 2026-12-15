@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\Schema;
 
 class EloquentModelWithoutEventsTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('auto_filled_models', function (Blueprint $table) {
+        Schema::create('auto_filled_models', function (Blueprint $table): void {
             $table->increments('id');
             $table->text('project')->nullable();
         });
@@ -40,7 +40,7 @@ class AutoFilledModel extends Model
     {
         parent::boot();
 
-        static::saving(function ($model) {
+        static::saving(function ($model): void {
             $model->project = 'Laravel';
         });
     }

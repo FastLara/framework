@@ -46,7 +46,17 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use Stringable;
 
+use function array_key_exists;
+use function call_user_func;
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+use function sprintf;
 
 abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToString, HasBroadcastChannel, Jsonable, JsonSerializable, QueueableEntity, Stringable, UrlRoutable
 {
@@ -158,7 +168,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The connection resolver instance.
      *
-     * @var \Illuminate\Database\ConnectionResolverInterface
+     * @var \Illuminate\Database\ConnectionResolverInterface|null
      */
     protected static $resolver;
 
@@ -228,7 +238,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling lazy loading violations.
      *
-     * @var (callable(self, string): mixed)|null
+     * @var (callable(self, string, \Illuminate\Database\LazyLoadingViolationException): mixed)|null
      */
     protected static $lazyLoadingViolationCallback;
 
@@ -242,7 +252,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling discarded attribute violations.
      *
-     * @var (callable(self, array): mixed)|null
+     * @var (callable(self, array, \Illuminate\Database\Eloquent\MassAssignmentException): mixed)|null
      */
     protected static $discardedAttributeViolationCallback;
 
@@ -256,7 +266,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     /**
      * The callback that is responsible for handling missing attribute violations.
      *
-     * @var (callable(self, string): mixed)|null
+     * @var (callable(self, string, \Illuminate\Database\Eloquent\MissingAttributeException): mixed)|null
      */
     protected static $missingAttributeViolationCallback;
 
@@ -743,7 +753,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return true;
         }
 
-        return array_any(static::$ignoreOnTouch, fn ($ignoredClass) => $class === $ignoredClass || is_subclass_of($class, $ignoredClass));
+        return array_any(static::$ignoreOnTouch, fn ($ignoredClass): bool => $class === $ignoredClass || is_subclass_of($class, $ignoredClass));
     }
 
     /**
@@ -883,7 +893,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             } elseif ($totallyGuarded || static::preventsSilentlyDiscardingAttributes()) {
                 $exception = new MassAssignmentException(sprintf(
                     'Add [%s] to fillable property to allow mass assignment on [%s].',
-                    $key, $this::class
+                    $key, static::class
                 ));
 
                 if (isset(static::$discardedAttributeViolationCallback)) {
@@ -901,7 +911,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $exception = new MassAssignmentException(sprintf(
                 'Add fillable property [%s] to allow mass assignment on [%s].',
                 implode(', ', $keys),
-                $this::class
+                static::class
             ));
 
             if (isset(static::$discardedAttributeViolationCallback)) {
@@ -1760,7 +1770,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $amount = (clone $this)->setAttribute($column, $amount)->getAttributeFromArray($column);
         }
 
-        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($column, $amount, $extra), function () use ($column) {
+        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($column, $amount, $extra), function () use ($column): void {
             $this->refreshSavedAttributes();
 
             $this->syncChanges();
@@ -1939,7 +1949,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             }
         }
 
-        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($dbColumns, $extra), function () use ($columns) {
+        return tap($this->setKeysForSaveQuery($this->newQueryWithoutScopes())->{$method}($dbColumns, $extra), function () use ($columns): void {
             $this->refreshSavedAttributes();
 
             $this->syncChanges();
@@ -1957,7 +1967,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function push()
     {
-        return $this->withoutRecursion(function () {
+        return $this->withoutRecursion(function (): bool {
             if (! $this->save()) {
                 return false;
             }
@@ -2642,7 +2652,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function callNamedScope($scope, array $parameters = [])
     {
-        if ($this->isScopeMethodWithAttribute($scope)) {
+        if (static::isScopeMethodWithAttribute($scope)) {
             return $this->{$scope}(...$parameters);
         }
 
@@ -2955,7 +2965,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         );
 
         $this->load((new BaseCollection($this->relations))->reject(
-            fn ($relation) => $relation instanceof Pivot
+            fn ($relation): bool => $relation instanceof Pivot
                 || (is_object($relation) && isset(class_uses_recursive($relation)[AsPivot::class]))
         )->keys()->all());
 
@@ -2984,7 +2994,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             $this->getAttributes(), $except ? array_unique(array_merge($except, $defaults)) : $defaults
         );
 
-        return tap(new static, function ($instance) use ($attributes) {
+        return tap(new static, function ($instance) use ($attributes): void {
             $instance->setRawAttributes($attributes);
 
             $instance->setRelations($this->relations);
@@ -3491,7 +3501,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannelRoute()
     {
-        return str_replace('\\', '.', $this::class).'.{'.Str::camel(class_basename($this)).'}';
+        return str_replace('\\', '.', static::class).'.{'.Str::camel(class_basename($this)).'}';
     }
 
     /**
@@ -3501,7 +3511,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function broadcastChannel()
     {
-        return str_replace('\\', '.', $this::class).'.'.$this->getKey();
+        return str_replace('\\', '.', static::class).'.'.$this->getKey();
     }
 
     /**

@@ -5,15 +5,17 @@ namespace Illuminate\Tests\Support;
 use Illuminate\Support\Traits\Conditionable;
 use PHPUnit\Framework\TestCase;
 
+use function in_array;
+
 class SupportConditionableTest extends TestCase
 {
     public function testWhenConditionCallback()
     {
         // With static condition
         $logger = (new ConditionableLogger())
-            ->when(2, function ($logger, $condition) {
+            ->when(2, function ($logger, $condition): void {
                 $logger->log('when', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -23,9 +25,9 @@ class SupportConditionableTest extends TestCase
         $logger = (new ConditionableLogger())->log('init')
             ->when(function ($logger) {
                 return $logger->has('init');
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('when', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -36,9 +38,9 @@ class SupportConditionableTest extends TestCase
     {
         // With static condition
         $logger = (new ConditionableLogger())
-            ->when(null, function ($logger, $condition) {
+            ->when(null, function ($logger, $condition): void {
                 $logger->log('when', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -48,9 +50,9 @@ class SupportConditionableTest extends TestCase
         $logger = (new ConditionableLogger())
             ->when(function ($logger) {
                 return $logger->has('missing');
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('when', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -61,9 +63,9 @@ class SupportConditionableTest extends TestCase
     {
         // With static condition
         $logger = (new ConditionableLogger())
-            ->unless(null, function ($logger, $condition) {
+            ->unless(null, function ($logger, $condition): void {
                 $logger->log('unless', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -73,9 +75,9 @@ class SupportConditionableTest extends TestCase
         $logger = (new ConditionableLogger())
             ->unless(function ($logger) {
                 return $logger->has('missing');
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('unless', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -86,9 +88,9 @@ class SupportConditionableTest extends TestCase
     {
         // With static condition
         $logger = (new ConditionableLogger())
-            ->unless(2, function ($logger, $condition) {
+            ->unless(2, function ($logger, $condition): void {
                 $logger->log('unless', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 
@@ -98,9 +100,9 @@ class SupportConditionableTest extends TestCase
         $logger = (new ConditionableLogger())->log('init')
             ->unless(function ($logger) {
                 return $logger->has('init');
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('unless', $condition);
-            }, function ($logger, $condition) {
+            }, function ($logger, $condition): void {
                 $logger->log('default', $condition);
             });
 

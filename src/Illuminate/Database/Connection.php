@@ -27,7 +27,17 @@ use PDO;
 use PDOStatement;
 use RuntimeException;
 
+use function call_user_func;
+use function count;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_bool;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_resource;
+use function is_string;
 
 class Connection implements ConnectionInterface
 {
@@ -819,7 +829,7 @@ class Connection implements ConnectionInterface
      */
     public function selectResultSets($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
     {
-        return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing) {
+        return $this->run($query, $bindings, function ($query, $bindings) use ($useReadPdo, $fetchUsing): array {
             if ($this->pretending()) {
                 return [];
             }
@@ -1351,7 +1361,7 @@ class Connection implements ConnectionInterface
 
         $key = count($this->queryDurationHandlers) - 1;
 
-        $this->listen(function ($event) use ($threshold, $handler, $key) {
+        $this->listen(function ($event) use ($threshold, $handler, $key): void {
             if (! $this->queryDurationHandlers[$key]['has_run'] && $this->totalQueryDuration() > $threshold) {
                 $handler($this, $event);
 
@@ -1411,13 +1421,13 @@ class Connection implements ConnectionInterface
 
         $startedAt = null;
 
-        $this->events?->listen(TransactionBeginning::class, function ($event) use (&$startedAt) {
+        $this->events?->listen(TransactionBeginning::class, function ($event) use (&$startedAt): void {
             if ($event->connection === $this && $this->transactionLevel() === 1) {
                 $startedAt = microtime(true);
             }
         });
 
-        $this->events?->listen([TransactionCommitted::class, TransactionRolledBack::class], function ($event) use (&$startedAt, $threshold, $handler) {
+        $this->events?->listen([TransactionCommitted::class, TransactionRolledBack::class], function ($event) use (&$startedAt, $threshold, $handler): void {
             if ($event->connection !== $this || $this->transactionLevel() !== 0 || is_null($startedAt)) {
                 return;
             }
@@ -2258,7 +2268,7 @@ class Connection implements ConnectionInterface
      */
     public function getRawQueryLog()
     {
-        return array_map(fn (array $log) => [
+        return array_map(fn (array $log): array => [
             'raw_query' => $this->queryGrammar->substituteBindingsIntoRawSql(
                 $log['query'],
                 $this->prepareBindings($log['bindings'])

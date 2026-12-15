@@ -7,6 +7,9 @@ use Closure;
 use Countable;
 use Illuminate\Support\Collection;
 
+use function count;
+use function is_null;
+
 class DeferredCallbackCollection implements ArrayAccess, Countable
 {
     /**
@@ -29,7 +32,7 @@ class DeferredCallbackCollection implements ArrayAccess, Countable
      */
     public function invoke(): void
     {
-        $this->invokeWhen(fn () => true);
+        $this->invokeWhen(fn (): bool => true);
     }
 
     /**
@@ -37,7 +40,7 @@ class DeferredCallbackCollection implements ArrayAccess, Countable
      */
     public function invokeWhen(?Closure $when = null): void
     {
-        $when ??= fn () => true;
+        $when ??= fn (): bool => true;
 
         $this->forgetDuplicates();
 
@@ -60,7 +63,7 @@ class DeferredCallbackCollection implements ArrayAccess, Countable
     public function forget(string $name): void
     {
         $this->callbacks = (new Collection($this->callbacks))
-            ->reject(fn ($callback) => $callback->name === $name)
+            ->reject(fn ($callback): bool => $callback->name === $name)
             ->values()
             ->all();
     }

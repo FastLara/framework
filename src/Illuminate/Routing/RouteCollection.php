@@ -10,6 +10,9 @@ use Illuminate\Routing\Matching\SchemeValidator;
 use Illuminate\Routing\Matching\UriValidator;
 use Symfony\Component\Routing\CompiledRoute;
 
+use function array_key_exists;
+use function is_null;
+
 class RouteCollection extends AbstractRouteCollection
 {
     /**

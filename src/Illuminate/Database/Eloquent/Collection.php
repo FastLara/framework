@@ -10,6 +10,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as BaseCollection;
 use LogicException;
 
+use function count;
+use function func_get_args;
+use function func_num_args;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+
 /**
  * @template TKey of array-key
  * @template TModel of \Illuminate\Database\Eloquent\Model
@@ -71,7 +79,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return $this->whereIn($this->first()->getKeyName(), $key);
         }
 
-        return Arr::first($this->items, fn ($model) => $model->getKey() == $key, $default);
+        return Arr::first($this->items, fn ($model): bool => $model->getKey() == $key, $default);
     }
 
     /**
@@ -158,7 +166,7 @@ class Collection extends BaseCollection implements QueueableCollection
             $models->first()->getKeyName()
         );
 
-        $this->each(function ($model) use ($models, $attributes) {
+        $this->each(function ($model) use ($models, $attributes): void {
             $extraAttributes = Arr::only($models->get($model->getKey())->getAttributes(), $attributes);
 
             $model->forceFill($extraAttributes)
@@ -288,7 +296,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         [$relation, $class] = array_shift($tuples);
 
-        $this->filter(function ($model) use ($relation, $class) {
+        $this->filter(function ($model) use ($relation, $class): bool {
             return ! is_null($model) &&
                 $model::class === $class &&
                 ! $model->relationLoaded($relation);
@@ -323,7 +331,7 @@ class Collection extends BaseCollection implements QueueableCollection
             $relation = reset($relation);
         }
 
-        $models->filter(fn ($model) => ! is_null($model) && ! $model->relationLoaded($name))->load($relation);
+        $models->filter(fn ($model): bool => ! is_null($model) && ! $model->relationLoaded($name))->load($relation);
 
         if (empty($path)) {
             return;
@@ -396,7 +404,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return parent::contains(fn ($model) => $model->is($key));
         }
 
-        return parent::contains(fn ($model) => $model->getKey() == $key);
+        return parent::contains(fn ($model): bool => $model->getKey() == $key);
     }
 
     /**
@@ -455,7 +463,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $result = parent::map($callback);
 
-        return $result->contains(fn ($item) => ! $item instanceof Model) ? $result->toBase() : $result;
+        return $result->contains(fn ($item): bool => ! $item instanceof Model) ? $result->toBase() : $result;
     }
 
     /**
@@ -473,7 +481,7 @@ class Collection extends BaseCollection implements QueueableCollection
     {
         $result = parent::mapWithKeys($callback);
 
-        return $result->contains(fn ($item) => ! $item instanceof Model) ? $result->toBase() : $result;
+        return $result->contains(fn ($item): bool => ! $item instanceof Model) ? $result->toBase() : $result;
     }
 
     /**
@@ -496,7 +504,7 @@ class Collection extends BaseCollection implements QueueableCollection
             ->get()
             ->getDictionary();
 
-        return $this->filter(fn ($model) => $model->exists && isset($freshModels[$model->getKey()]))
+        return $this->filter(fn ($model): bool => $model->exists && isset($freshModels[$model->getKey()]))
             ->map(fn ($model) => $freshModels[$model->getKey()]);
     }
 
@@ -904,7 +912,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $class = $this->getQueueableModelClass($this->first());
 
-        $this->each(function ($model) use ($class) {
+        $this->each(function ($model) use ($class): void {
             if ($this->getQueueableModelClass($model) !== $class) {
                 throw new LogicException('Queueing collections with multiple model types is not supported.');
             }
@@ -979,7 +987,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $connection = $this->first()->getConnectionName();
 
-        $this->each(function ($model) use ($connection) {
+        $this->each(function ($model) use ($connection): void {
             if ($model->getConnectionName() !== $connection) {
                 throw new LogicException('Queueing collections with multiple model connections is not supported.');
             }
@@ -1005,7 +1013,7 @@ class Collection extends BaseCollection implements QueueableCollection
 
         $class = $model::class;
 
-        if ($this->contains(fn ($model) => ! $model instanceof $class)) {
+        if ($this->contains(fn ($model): bool => ! $model instanceof $class)) {
             throw new LogicException('Unable to create query for collection with mixed types.');
         }
 

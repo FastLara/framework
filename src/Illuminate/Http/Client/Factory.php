@@ -19,6 +19,16 @@ use JsonException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use Psr\Http\Message\StreamInterface;
 
+use function count;
+use function is_array;
+use function is_callable;
+use function is_float;
+use function is_int;
+use function is_null;
+use function is_resource;
+use function is_scalar;
+use function is_string;
+
 /**
  * @mixin \Illuminate\Http\Client\PendingRequest
  */
@@ -369,7 +379,7 @@ class Factory
      */
     public function fakeSequence($url = '*')
     {
-        return tap($this->sequence(), function ($sequence) use ($url) {
+        return tap($this->sequence(), function ($sequence) use ($url): void {
             $this->fake([$url => $sequence]);
         });
     }
@@ -503,7 +513,7 @@ class Factory
         $this->assertSentCount(count($callbacks));
 
         foreach ($callbacks as $index => $url) {
-            $callback = is_callable($url) ? $url : function ($request) use ($url) {
+            $callback = is_callable($url) ? $url : function ($request) use ($url): bool {
                 return $request->url() == $url;
             };
 
@@ -595,7 +605,7 @@ class Factory
      */
     public function createPendingRequest()
     {
-        return tap($this->newPendingRequest(), function ($request) {
+        return tap($this->newPendingRequest(), function ($request): void {
             $request
                 ->stub($this->stubCallbacks)
                 ->preventStrayRequests($this->preventStrayRequests)

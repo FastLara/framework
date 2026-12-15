@@ -48,37 +48,6 @@ class EncodedHtmlString extends HtmlString
     }
 
     /**
-     * Encode the given value into an HTML string without allocating an instance.
-     *
-     * @internal
-     *
-     * @param  \Illuminate\Contracts\Support\DeferringDisplayableValue|\Illuminate\Contracts\Support\Htmlable|\BackedEnum|string|int|float|null  $value
-     * @return string
-     */
-    public static function encode($value, bool $doubleEncode = true): string
-    {
-        if (is_object($value)) {
-            if ($value instanceof DeferringDisplayableValue) {
-                $value = $value->resolveDisplayableValue();
-            }
-
-            if ($value instanceof Htmlable) {
-                return $value->toHtml() ?? '';
-            }
-
-            if ($value instanceof BackedEnum) {
-                $value = $value->value;
-            }
-        }
-
-        if (static::$encodeUsingFactory !== null) {
-            return (static::$encodeUsingFactory)($value ?? '', $doubleEncode);
-        }
-
-        return htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode);
-    }
-
-    /**
      * Get the HTML string.
      *
      * @return string
@@ -86,8 +55,19 @@ class EncodedHtmlString extends HtmlString
     #[\Override]
     public function toHtml()
     {
-        $value = $this->html;
+        return static::encode($this->html, $this->doubleEncode);
+    }
 
+    /**
+     * Encode the given value using the current encoder.
+     *
+     * @internal
+     *
+     * @param  \Illuminate\Contracts\Support\DeferringDisplayableValue|\Illuminate\Contracts\Support\Htmlable|\BackedEnum|string|int|float|null  $value
+     * @return string
+     */
+    public static function encode($value, bool $doubleEncode = true)
+    {
         if (is_object($value)) {
             if ($value instanceof DeferringDisplayableValue) {
                 $value = $value->resolveDisplayableValue();
@@ -102,13 +82,13 @@ class EncodedHtmlString extends HtmlString
             }
         }
 
-        if (static::$encodeUsingFactory !== null) {
-            return (static::$encodeUsingFactory)($value, $this->doubleEncode);
+        if (static::$encodeUsingFactory) {
+            return (static::$encodeUsingFactory)($value, $doubleEncode);
         }
 
         return static::class === self::class
-            ? htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $this->doubleEncode)
-            : static::convert($value, doubleEncode: $this->doubleEncode);
+            ? htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $doubleEncode)
+            : static::convert($value, doubleEncode: $doubleEncode);
     }
 
     /**

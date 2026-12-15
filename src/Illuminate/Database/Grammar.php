@@ -11,6 +11,9 @@ use Illuminate\Support\Traits\Macroable;
 use ReflectionMethod;
 use RuntimeException;
 
+use function count;
+use function is_array;
+
 abstract class Grammar
 {
     use Macroable;

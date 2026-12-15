@@ -29,7 +29,7 @@ class HttpResponseTest extends TestCase
     public function testConstructorInitializesHeadersWithoutDeprecation()
     {
         $deprecations = [];
-        set_error_handler(function ($severity, $message) use (&$deprecations) {
+        set_error_handler(function ($severity, $message) use (&$deprecations): bool {
             if ($severity === E_USER_DEPRECATED && str_contains($message, 'Directly setting property "headers"')) {
                 $deprecations[] = $message;
 
@@ -340,7 +340,7 @@ class HttpResponseTest extends TestCase
 
 class ArrayableStub implements Arrayable
 {
-    public function toArray()
+    public function toArray(): array
     {
         return ['foo' => 'bar'];
     }
@@ -353,7 +353,7 @@ class ArrayableAndJsonableStub implements Arrayable, Jsonable
         return '{"foo":"bar"}';
     }
 
-    public function toArray()
+    public function toArray(): array
     {
         return [];
     }

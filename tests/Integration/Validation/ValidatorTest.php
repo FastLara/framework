@@ -12,13 +12,15 @@ use Illuminate\Translation\Translator;
 use Illuminate\Validation\DatabasePresenceVerifier;
 use Illuminate\Validation\Validator;
 
+use function sprintf;
+
 class ValidatorTest extends DatabaseTestCase
 {
     protected function setUp(): void
     {
         parent::setUp();
 
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('uuid');
             $table->string('first_name');
@@ -48,7 +50,7 @@ class ValidatorTest extends DatabaseTestCase
 
     public function testExistsAndUniqueCompareJsonPathValuesAsStrings(): void
     {
-        Schema::create('profiles', function (Blueprint $table) {
+        Schema::create('profiles', function (Blueprint $table): void {
             $table->increments('id');
             $table->json('meta');
         });

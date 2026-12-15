@@ -21,6 +21,8 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use WeakReference;
 
+use function count;
+
 class BusDispatcherTest extends TestCase
 {
     use VerifiesDoubles;
@@ -213,7 +215,7 @@ class BusDispatcherTest extends TestCase
     public function testOnConnectionOnJobWhenDispatching()
     {
         Container::setInstance($container = new Container);
-        $container->singleton('config', function () {
+        $container->singleton('config', function (): Config {
             return new Config([
                 'queue' => [
                     'default' => 'null',
@@ -245,8 +247,8 @@ class BusDispatcherTest extends TestCase
         Container::setInstance($container);
 
         $mock = Double::for(Queue::class);
-        $mock->expects('bulk')->with(Argument::satisfies(fn ($jobs) => count($jobs) === 2), '', null);
-        $mock->expects('bulk')->with(Argument::satisfies(fn ($jobs) => count($jobs) === 1), '', 'high');
+        $mock->expects('bulk')->with(Argument::satisfies(fn ($jobs): bool => count($jobs) === 2), '', null);
+        $mock->expects('bulk')->with(Argument::satisfies(fn ($jobs): bool => count($jobs) === 1), '', 'high');
 
         $dispatcher = new Dispatcher($container, fn () => $mock);
 
@@ -321,7 +323,7 @@ class StandAloneCommand
 
 class StandAloneHandler
 {
-    public function handle(StandAloneCommand $command)
+    public function handle(StandAloneCommand $command): \Illuminate\Tests\Bus\StandAloneCommand
     {
         return $command;
     }
@@ -331,7 +333,7 @@ class ShouldNotBeDispatched implements ShouldQueue
 {
     use InteractsWithQueue, Queueable;
 
-    public function handle()
+    public function handle(): never
     {
         throw new RuntimeException('This should not be run');
     }

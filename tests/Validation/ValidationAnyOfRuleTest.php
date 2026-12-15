@@ -329,7 +329,7 @@ class ValidationAnyOfRuleTest extends TestCase
         $this->assertFalse($validator->passes());
     }
 
-    protected function setUpRuleSets()
+    protected function setUpRuleSets(): void
     {
         $this->taggedUnionRules = [
             [
@@ -401,7 +401,7 @@ class ValidationAnyOfRuleTest extends TestCase
     protected function setUp(): void
     {
         $container = Container::getInstance();
-        $container->bind('translator', function () {
+        $container->bind('translator', function (): Translator {
             return new Translator(
                 new ArrayLoader,
                 'en'

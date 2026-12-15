@@ -62,7 +62,19 @@ use RuntimeException;
 use Stringable;
 use ValueError;
 
+use function array_key_exists;
+use function call_user_func;
+use function constant;
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function is_string;
+use function sprintf;
 
 trait HasAttributes
 {
@@ -1088,6 +1100,14 @@ trait HasAttributes
                 $attributes[$key] = $attributes[$key]->format(explode(':', $value, 2)[1]);
             }
 
+            if (in_array($this->getCastType($key), static::$primitiveCastTypes, true)) {
+                if ($attributes[$key] instanceof Arrayable) {
+                    $attributes[$key] = $attributes[$key]->toArray();
+                }
+
+                continue;
+            }
+
             if ($attributes[$key] instanceof DateTimeInterface &&
                 $this->isClassCastable($key)) {
                 $attributes[$key] = $this->serializeDate($attributes[$key]);
@@ -1524,7 +1544,7 @@ trait HasAttributes
             ));
         }
 
-        return tap($relation->getResults(), function ($results) use ($method) {
+        return tap($relation->getResults(), function ($results) use ($method): void {
             $this->setRelation($method, $results);
         });
     }
@@ -2095,7 +2115,7 @@ trait HasAttributes
 
         $attribute = $this->{Str::camel($key)}();
 
-        $callback = $attribute->set ?: function ($value) use ($key) {
+        $callback = $attribute->set ?: function ($value) use ($key): void {
             $this->attributes[$key] = $value;
         };
 
@@ -2250,7 +2270,7 @@ trait HasAttributes
      */
     protected function getArrayAttributeWithValue($path, $key, $value)
     {
-        return tap($this->getArrayAttributeByKey($key), function (&$array) use ($path, $value) {
+        return tap($this->getArrayAttributeByKey($key), function (&$array) use ($path, $value): void {
             Arr::set($array, str_replace('->', '.', $path), $value);
         });
     }
@@ -3022,7 +3042,7 @@ trait HasAttributes
             return;
         }
 
-        $callback = $attribute->set ?: function ($value) use ($key) {
+        $callback = $attribute->set ?: function ($value) use ($key): void {
             $this->attributes[$key] = $value;
         };
 
@@ -3118,7 +3138,7 @@ trait HasAttributes
         }
 
         return (new Collection($this->original))
-            ->mapWithKeys(fn ($value, $key) => [$key => $this->transformModelValue($key, $value)])
+            ->mapWithKeys(fn ($value, $key): array => [$key => $this->transformModelValue($key, $value)])
             ->all();
     }
 
@@ -3455,7 +3475,7 @@ trait HasAttributes
         // instance on retrieval, which makes it quite convenient to work with
         // date fields without having to create a mutator for each property.
         if ($value !== null
-            && \in_array($key, $this->getDates(), false)) {
+            && in_array($key, $this->getDates(), false)) {
             return $this->asDateTime($value);
         }
 
@@ -3564,7 +3584,7 @@ trait HasAttributes
         $class = $reflection->getName();
 
         static::$getAttributeMutatorCache[$class] = (new Collection($attributeMutatorMethods = static::getAttributeMarkedMutatorMethods($classOrInstance)))
-            ->mapWithKeys(fn ($match) => [lcfirst(static::$snakeAttributes ? Str::snake($match) : $match) => true])
+            ->mapWithKeys(fn ($match): array => [lcfirst(static::$snakeAttributes ? Str::snake($match) : $match) => true])
             ->all();
 
         static::$mutatorCache[$class] = (new Collection(static::getMutatorMethods($class)))

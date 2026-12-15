@@ -13,6 +13,9 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Config;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function dirname;
+use function is_array;
+
 #[AsCommand(name: 'schema:dump')]
 class DumpCommand extends Command
 {
@@ -89,7 +92,7 @@ class DumpCommand extends Command
 
         return $connection->getSchemaState()
             ->withMigrationTable($migrationTable)
-            ->handleOutputUsing(function ($type, $buffer) {
+            ->handleOutputUsing(function ($type, $buffer): void {
                 $this->output->write($buffer);
             });
     }
@@ -99,7 +102,7 @@ class DumpCommand extends Command
      */
     protected function path(Connection $connection)
     {
-        return tap($this->option('path') ?: database_path('schema/'.$connection->getName().'-schema.sql'), function ($path) {
+        return tap($this->option('path') ?: database_path('schema/'.$connection->getName().'-schema.sql'), function ($path): void {
             (new Filesystem)->ensureDirectoryExists(dirname($path));
         });
     }

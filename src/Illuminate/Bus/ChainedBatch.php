@@ -10,6 +10,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Collection;
 use Throwable;
 
+use function is_array;
+
 class ChainedBatch implements ShouldQueue
 {
     use Batchable, Dispatchable, InteractsWithQueue, Queueable;
@@ -89,7 +91,7 @@ class ChainedBatch implements ShouldQueue
         }
 
         foreach ($this->chainCatchCallbacks ?? [] as $callback) {
-            $batch->catch(function (Batch $batch, ?Throwable $exception) use ($callback) {
+            $batch->catch(function (Batch $batch, ?Throwable $exception) use ($callback): void {
                 if (! $batch->allowsFailures()) {
                     $callback($exception);
                 }
@@ -118,7 +120,7 @@ class ChainedBatch implements ShouldQueue
             $next->chainQueue = $this->chainQueue;
             $next->chainCatchCallbacks = $this->chainCatchCallbacks;
 
-            $batch->finally(function (Batch $batch) use ($next) {
+            $batch->finally(function (Batch $batch) use ($next): void {
                 if (! $batch->cancelled()) {
                     Container::getInstance()->make(Dispatcher::class)->dispatch($next);
                 }

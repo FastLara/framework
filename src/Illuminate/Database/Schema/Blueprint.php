@@ -14,7 +14,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Fluent;
 use Illuminate\Support\Traits\Macroable;
 
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_null;
+use function is_string;
 
 class Blueprint
 {
@@ -82,7 +88,7 @@ class Blueprint
     /**
      * The column to add new columns after.
      *
-     * @var string
+     * @var string|null
      */
     public $after;
 
@@ -325,7 +331,7 @@ class Blueprint
     public function creating()
     {
         return (new Collection($this->commands))
-            ->contains(fn ($command) => ! $command instanceof ColumnDefinition && $command->name === 'create');
+            ->contains(fn ($command): bool => ! $command instanceof ColumnDefinition && $command->name === 'create');
     }
 
     /**
@@ -1894,11 +1900,11 @@ class Blueprint
      */
     public function removeColumn($name)
     {
-        $this->columns = array_values(array_filter($this->columns, function ($c) use ($name) {
+        $this->columns = array_values(array_filter($this->columns, function ($c) use ($name): bool {
             return $c['name'] != $name;
         }));
 
-        $this->commands = array_values(array_filter($this->commands, function ($c) use ($name) {
+        $this->commands = array_values(array_filter($this->commands, function ($c) use ($name): bool {
             return ! $c instanceof ColumnDefinition || $c['name'] != $name;
         }));
 
@@ -1996,7 +2002,7 @@ class Blueprint
      */
     public function getAddedColumns()
     {
-        return array_filter($this->columns, function ($column) {
+        return array_filter($this->columns, function ($column): bool {
             return ! $column->change;
         });
     }
@@ -2010,7 +2016,7 @@ class Blueprint
      */
     public function getChangedColumns()
     {
-        return array_filter($this->columns, function ($column) {
+        return array_filter($this->columns, function ($column): bool {
             return (bool) $column->change;
         });
     }

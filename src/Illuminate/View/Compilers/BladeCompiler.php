@@ -15,6 +15,11 @@ use Illuminate\View\Component;
 use InvalidArgumentException;
 use ParseError;
 
+use function call_user_func;
+use function is_array;
+use function is_null;
+use function strlen;
+
 class BladeCompiler extends Compiler implements CompilerInterface
 {
     use Concerns\CompilesAuthorizations,
@@ -357,7 +362,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
             ->make(ViewFactory::class)
             ->make($component->resolveView(), $data);
 
-        return tap($view->render(), function () use ($view, $deleteCachedView) {
+        return tap($view->render(), function () use ($view, $deleteCachedView): void {
             if ($deleteCachedView) {
                 @unlink($view->getPath());
             }
@@ -414,7 +419,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
      */
     protected function storeVerbatimBlocks($value)
     {
-        return preg_replace_callback('/(?<!@)@verbatim(\s*)(.*?)@endverbatim/s', function ($matches) {
+        return preg_replace_callback('/(?<!@)@verbatim(\s*)(.*?)@endverbatim/s', function ($matches): string {
             return $matches[1].$this->storeRawBlock($matches[2]);
         }, $value);
     }
@@ -752,7 +757,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
                 : "<?php elseif (\Illuminate\Support\Facades\Blade::check('{$name}')): ?>";
         });
 
-        $this->directive('end'.$name, function () {
+        $this->directive('end'.$name, function (): string {
             return '<?php endif; ?>';
         });
     }
@@ -917,7 +922,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
                 : "<?php \$__env->startComponent('{$path}'); ?>";
         });
 
-        $this->directive('end'.$alias, function ($expression) {
+        $this->directive('end'.$alias, function ($expression): string {
             return '<?php echo $__env->renderComponent(); ?>';
         });
     }
@@ -945,7 +950,7 @@ class BladeCompiler extends Compiler implements CompilerInterface
     {
         $alias = $alias ?: Arr::last(explode('.', $path));
 
-        $this->directive($alias, function ($expression) use ($path) {
+        $this->directive($alias, function ($expression) use ($path): string {
             $expression = $this->stripParentheses($expression) ?: '[]';
 
             return "<?php echo \$__env->make('{$path}', {$expression}, array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>";

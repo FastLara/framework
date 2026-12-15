@@ -22,19 +22,19 @@ class DynamoBatchTest extends TestCase
 {
     protected function setUp(): void
     {
-        $this->afterApplicationCreated(function () {
+        $this->afterApplicationCreated(function (): void {
             BatchRunRecorder::reset();
             app(DynamoBatchRepository::class)->createAwsDynamoTable();
         });
 
-        $this->beforeApplicationDestroyed(function () {
+        $this->beforeApplicationDestroyed(function (): void {
             app(DynamoBatchRepository::class)->deleteAwsDynamoTable();
         });
 
         parent::setUp();
     }
 
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         $app['config']->set('queue.batching', [
             'driver' => 'dynamodb',
@@ -180,7 +180,7 @@ class BatchRunRecorder
         self::$results[] = $id;
     }
 
-    public static function recordFailure(string $message)
+    public static function recordFailure(string $message): string
     {
         self::$failures[] = $message;
 

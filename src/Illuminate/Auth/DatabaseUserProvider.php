@@ -9,6 +9,9 @@ use Illuminate\Contracts\Hashing\Hasher as HasherContract;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\ConnectionInterface;
 
+use function is_array;
+use function is_null;
+
 class DatabaseUserProvider implements UserProvider
 {
     /**
@@ -26,21 +29,16 @@ class DatabaseUserProvider implements UserProvider
     protected $hasher;
 
     /**
-     * The table containing the users.
-     *
-     * @var string
-     */
-    protected $table;
-
-    /**
      * Create a new database user provider.
      *
-     * @param  string  $table
+     * @param  string  $table  The table containing the users.
      */
-    public function __construct(ConnectionInterface $connection, HasherContract $hasher, $table)
-    {
+    public function __construct(
+        ConnectionInterface $connection,
+        HasherContract $hasher,
+        protected $table,
+    ) {
         $this->connection = $connection;
-        $this->table = $table;
         $this->hasher = $hasher;
     }
 
@@ -97,7 +95,7 @@ class DatabaseUserProvider implements UserProvider
     {
         $credentials = array_filter(
             $credentials,
-            fn ($key) => ! str_contains($key, 'password'),
+            fn ($key): bool => ! str_contains($key, 'password'),
             ARRAY_FILTER_USE_KEY
         );
 

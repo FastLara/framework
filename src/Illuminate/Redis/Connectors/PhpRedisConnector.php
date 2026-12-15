@@ -2,9 +2,11 @@
 
 namespace Illuminate\Redis\Connectors;
 
+use Exception;
 use Illuminate\Contracts\Redis\Connector;
 use Illuminate\Redis\Connections\PhpRedisClusterConnection;
 use Illuminate\Redis\Connections\PhpRedisConnection;
+use Illuminate\Redis\DetectsLostConnections;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Redis as RedisFacade;
 use Illuminate\Support\Str;
@@ -13,8 +15,18 @@ use LogicException;
 use Redis;
 use RedisCluster;
 
+use function array_key_exists;
+use function defined;
+use function extension_loaded;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+
 class PhpRedisConnector implements Connector
 {
+    use DetectsLostConnections;
+
     /**
      * Create a new connection.
      *
@@ -34,7 +46,17 @@ class PhpRedisConnector implements Connector
             ));
         };
 
-        return new PhpRedisConnection($connector(), $connector, $config);
+        try {
+            $client = $connector();
+        } catch (Exception $e) {
+            if (! $this->causedByLostConnection($e)) {
+                throw $e;
+            }
+
+            $client = $connector();
+        }
+
+        return new PhpRedisConnection($client, $connector, $config);
     }
 
     /**
@@ -74,7 +96,7 @@ class PhpRedisConnector implements Connector
      */
     protected function createClient(array $config)
     {
-        return tap(new Redis, function ($client) use ($config) {
+        return tap(new Redis, function ($client) use ($config): void {
             if ($client instanceof RedisFacade) {
                 throw new LogicException(
                     extension_loaded('redis')
@@ -206,7 +228,7 @@ class PhpRedisConnector implements Connector
             $parameters[] = $options['password'] ?? null;
         }
 
-        return tap(new RedisCluster(...$parameters), function ($client) use ($options) {
+        return tap(new RedisCluster(...$parameters), function ($client) use ($options): void {
             if (! empty($options['prefix'])) {
                 $client->setOption(Redis::OPT_PREFIX, $options['prefix']);
             }

@@ -31,17 +31,17 @@ class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
      */
     public function createSchema()
     {
-        $this->schema()->create('users', function ($table) {
+        $this->schema()->create('users', function ($table): void {
             $table->increments('id');
             $table->string('email')->unique();
         });
 
-        $this->schema()->create('articles', function ($table) {
+        $this->schema()->create('articles', function ($table): void {
             $table->increments('id');
             $table->string('title');
         });
 
-        $this->schema()->create('article_user', function ($table) {
+        $this->schema()->create('article_user', function ($table): void {
             $table->increments('id');
             $table->integer('article_id')->unsigned();
             $table->foreign('article_id')->references('id')->on('articles');
@@ -110,7 +110,7 @@ class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
         $user = BelongsToManyEachByIdTestTestUser::query()->first();
         $i = 0;
 
-        $user->articles()->eachById(function (BelongsToManyEachByIdTestTestArticle $model) use (&$i) {
+        $user->articles()->eachById(function (BelongsToManyEachByIdTestTestArticle $model) use (&$i): void {
             $i++;
             $this->assertEquals($i, $model->id);
         });
@@ -131,7 +131,7 @@ class DatabaseEloquentBelongsToManyEachByIdTest extends TestCase
     /**
      * Helpers...
      */
-    protected function seedData()
+    protected function seedData(): void
     {
         $user = BelongsToManyEachByIdTestTestUser::create(['id' => 1, 'email' => 'taylorotwell@gmail.com']);
         BelongsToManyEachByIdTestTestArticle::query()->insert([

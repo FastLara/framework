@@ -27,6 +27,9 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+use function is_null;
+use function is_string;
+
 class SessionGuard implements StatefulGuard, SupportsBasicAuth
 {
     use GuardHelpers, Macroable;
@@ -418,7 +421,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function attempt(#[\SensitiveParameter] array $credentials = [], $remember = false)
     {
-        return $this->timebox->call(function ($timebox) use ($credentials, $remember) {
+        return $this->timebox->call(function ($timebox) use ($credentials, $remember): bool {
             $this->fireAttemptEvent($credentials, $remember);
 
             $this->lastAttempted = $user = $this->provider->retrieveByCredentials($credentials);
@@ -454,7 +457,7 @@ class SessionGuard implements StatefulGuard, SupportsBasicAuth
      */
     public function attemptWhen(#[\SensitiveParameter] array $credentials = [], $callbacks = null, $remember = false)
     {
-        return $this->timebox->call(function ($timebox) use ($credentials, $callbacks, $remember) {
+        return $this->timebox->call(function ($timebox) use ($credentials, $callbacks, $remember): bool {
             $this->fireAttemptEvent($credentials, $remember);
 
             $this->lastAttempted = $user = $this->provider->retrieveByCredentials($credentials);

@@ -24,7 +24,7 @@ use Orchestra\Testbench\Attributes\WithMigration;
 #[WithMigration('queue')]
 class DebouncedJobTest extends QueueTestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
 
@@ -104,7 +104,7 @@ class DebouncedJobTest extends QueueTestCase
 
         $firedCount = 0;
 
-        Event::listen(JobDebounced::class, function () use (&$firedCount) {
+        Event::listen(JobDebounced::class, function () use (&$firedCount): void {
             $firedCount++;
         });
 
@@ -419,7 +419,7 @@ class DebouncedTestFailJob implements ShouldQueue
         return $this->entityId;
     }
 
-    public function handle()
+    public function handle(): never
     {
         static::$handled = true;
 

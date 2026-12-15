@@ -19,7 +19,13 @@ use SessionHandlerInterface;
 use stdClass;
 use UnitEnum;
 
+use function count;
+use function func_get_args;
 use function Illuminate\Support\enum_value;
+use function is_array;
+use function is_null;
+use function is_string;
+use function strlen;
 
 class Store implements Session
 {
@@ -278,7 +284,7 @@ class Store implements Session
     {
         $placeholder = new stdClass;
 
-        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key) use ($placeholder) {
+        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key) use ($placeholder): bool {
             return $this->get($key, $placeholder) === $placeholder;
         });
     }
@@ -302,7 +308,7 @@ class Store implements Session
      */
     public function has($key)
     {
-        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key) {
+        return (new Collection(is_array($key) ? $key : func_get_args()))->doesntContain(function ($key): bool {
             return is_null($this->get($key));
         });
     }
@@ -315,7 +321,7 @@ class Store implements Session
      */
     public function hasAny($key)
     {
-        return (new Collection(is_array($key) ? $key : func_get_args()))->contains(function ($key) {
+        return (new Collection(is_array($key) ? $key : func_get_args()))->contains(function ($key): bool {
             return ! is_null($this->get($key));
         });
     }
@@ -409,7 +415,7 @@ class Store implements Session
             return $value;
         }
 
-        return tap($callback(), function ($value) use ($key) {
+        return tap($callback(), function ($value) use ($key): void {
             $this->put($key, $value);
         });
     }
@@ -609,7 +615,7 @@ class Store implements Session
      */
     public function regenerate($destroy = false)
     {
-        return tap($this->migrate($destroy), function () {
+        return tap($this->migrate($destroy), function (): void {
             $this->regenerateToken();
         });
     }

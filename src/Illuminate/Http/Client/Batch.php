@@ -10,7 +10,9 @@ use GuzzleHttp\Utils;
 use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Support\Defer\DeferredCallback;
 
+use function call_user_func;
 use function Illuminate\Support\defer;
+use function is_null;
 
 /**
  * @mixin \Illuminate\Http\Client\Factory
@@ -336,7 +338,7 @@ class Batch
         // Before returning the results, we must ensure that the results are sorted
         // in the same order as the requests were defined, respecting any custom
         // key names that were assigned to this request using the "as" method.
-        uksort($results, function ($key1, $key2) {
+        uksort($results, function ($key1, $key2): int {
             return array_search($key1, array_keys($this->requests), true) <=>
                    array_search($key2, array_keys($this->requests), true);
         });

@@ -27,12 +27,14 @@ use Orchestra\Testbench\Attributes\WithMigration;
 use Orchestra\Testbench\Factories\UserFactory;
 use RuntimeException;
 
+use function is_string;
+
 #[WithMigration]
 #[WithMigration('cache')]
 #[WithMigration('queue')]
 class UniqueJobTest extends QueueTestCase
 {
-    protected function defineEnvironment($app)
+    protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
 
@@ -67,7 +69,7 @@ class UniqueJobTest extends QueueTestCase
 
         $skipped = [];
 
-        Event::listen(UniqueJobSkipped::class, function ($event) use (&$skipped) {
+        Event::listen(UniqueJobSkipped::class, function ($event) use (&$skipped): void {
             $skipped[] = $event->job;
         });
 
@@ -269,7 +271,7 @@ class UniqueJobTest extends QueueTestCase
 
     public function testQueueFakeForReleasesUniqueJobLocks()
     {
-        Queue::fakeFor(function () {
+        Queue::fakeFor(function (): void {
             UniqueTestJob::dispatch();
             Queue::assertPushed(UniqueTestJob::class);
         });
@@ -298,7 +300,7 @@ class UniqueJobTest extends QueueTestCase
     {
         Event::listen(UniqueTestEvent::class, UniqueTestListener::class);
 
-        Queue::fakeFor(function () {
+        Queue::fakeFor(function (): void {
             event(new UniqueTestEvent);
             $this->assertCount(1, Queue::listenersPushed(UniqueTestListener::class));
         });
@@ -311,7 +313,7 @@ class UniqueJobTest extends QueueTestCase
 
     public function testQueueFakeExceptForReleasesUniqueJobLocks()
     {
-        Queue::fakeExceptFor(function () {
+        Queue::fakeExceptFor(function (): void {
             UniqueTestJob::dispatch();
             Queue::assertPushed(UniqueTestJob::class);
         });
@@ -379,13 +381,13 @@ class UniqueJobTest extends QueueTestCase
 
     public function testLockIsReleasedWhenPushingToTheQueueFails()
     {
-        Queue::extend('failing', fn () => new class implements ConnectorInterface
+        Queue::extend('failing', fn (): object => new class implements ConnectorInterface
         {
             public function connect(array $config)
             {
                 return new class extends NullQueue
                 {
-                    public function push($job, $data = '', $queue = null)
+                    public function push($job, $data = '', $queue = null): never
                     {
                         throw new RuntimeException('Queue unavailable.');
                     }
@@ -406,13 +408,13 @@ class UniqueJobTest extends QueueTestCase
 
     public function testListenerLockIsReleasedWhenPushingToTheQueueFails()
     {
-        Queue::extend('failing', fn () => new class implements ConnectorInterface
+        Queue::extend('failing', fn (): object => new class implements ConnectorInterface
         {
             public function connect(array $config)
             {
                 return new class extends NullQueue
                 {
-                    public function push($job, $data = '', $queue = null)
+                    public function push($job, $data = '', $queue = null): never
                     {
                         throw new RuntimeException('Queue unavailable.');
                     }
@@ -437,7 +439,7 @@ class UniqueJobTest extends QueueTestCase
         $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->get());
     }
 
-    protected function getLockKey($job)
+    protected function getLockKey($job): string
     {
         return 'laravel_unique_job:'.(is_string($job) ? $job : $job::class).':';
     }

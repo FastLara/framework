@@ -42,7 +42,7 @@ class EloquentModelCustomCastingTest extends TestCase
      */
     public function createSchema()
     {
-        $this->schema()->create('casting_table', function (Blueprint $table) {
+        $this->schema()->create('casting_table', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('address_line_one');
             $table->string('address_line_two');
@@ -51,17 +51,17 @@ class EloquentModelCustomCastingTest extends TestCase
             $table->timestamps();
         });
 
-        $this->schema()->create('members', function (Blueprint $table) {
+        $this->schema()->create('members', function (Blueprint $table): void {
             $table->increments('id');
             $table->decimal('amount', 4, 2);
         });
 
-        $this->schema()->create('documents', function (Blueprint $table) {
+        $this->schema()->create('documents', function (Blueprint $table): void {
             $table->increments('id');
             $table->json('document');
         });
 
-        $this->schema()->create('people', function (Blueprint $table) {
+        $this->schema()->create('people', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('address_line_one');
             $table->string('address_line_two');
@@ -278,7 +278,7 @@ class AddressCast implements CastsAttributes
      * @param  array  $attributes
      * @return array
      */
-    public function set($model, $key, $value, $attributes)
+    public function set($model, $key, $value, $attributes): array
     {
         if (! $value instanceof AddressModel) {
             throw new InvalidArgumentException('The given value is not an Address instance.');
@@ -475,12 +475,12 @@ class StructuredDocumentCaster implements CastsAttributes, ComparesCastableAttri
         return json_decode($value);
     }
 
-    public function set($model, $key, $value, $attributes)
+    public function set($model, $key, $value, $attributes): string|false
     {
         return json_encode($value);
     }
 
-    public function compare($model, $key, $value1, $value2)
+    public function compare($model, $key, $value1, $value2): bool
     {
         return json_decode($value1) == json_decode($value2);
     }
@@ -501,7 +501,7 @@ class AsAddress implements CastsAttributes
         return new AddressDto($attributes['address_line_one'], $attributes['address_line_two']);
     }
 
-    public function set($model, $key, $value, $attributes)
+    public function set($model, $key, $value, $attributes): array
     {
         return ['address_line_one' => $value->lineOne, 'address_line_two' => $value->lineTwo];
     }

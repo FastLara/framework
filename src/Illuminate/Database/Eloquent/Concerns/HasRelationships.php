@@ -24,6 +24,12 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Str;
 
+use function array_key_exists;
+use function call_user_func;
+use function in_array;
+use function is_null;
+use function is_string;
+
 trait HasRelationships
 {
     /**
@@ -997,7 +1003,7 @@ trait HasRelationships
      */
     public function touchOwners()
     {
-        $this->withoutRecursion(function () {
+        $this->withoutRecursion(function (): void {
             foreach ($this->getTouchedRelations() as $relation) {
                 $this->$relation()->touch();
 
@@ -1061,7 +1067,7 @@ trait HasRelationships
      */
     protected function newRelatedInstance($class)
     {
-        return tap(new $class, function ($instance) {
+        return tap(new $class, function ($instance): void {
             if (! $instance->getConnectionName()) {
                 $instance->setConnection($this->getConnectionName());
             }

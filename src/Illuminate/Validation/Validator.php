@@ -23,6 +23,16 @@ use RuntimeException;
 use stdClass;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
+use function array_key_exists;
+use function get_class;
+use function gettype;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_null;
+use function is_string;
+use function sprintf;
+
 class Validator implements ValidatorContract
 {
     use Concerns\FormatsMessages,
@@ -139,6 +149,13 @@ class Validator implements ValidatorContract
      * @var array
      */
     protected $distinctValueGroups = [];
+
+    /**
+     * The cached groups of values for the "in_array" rule.
+     *
+     * @var array
+     */
+    protected $inArrayValueGroups = [];
 
     /**
      * All of the registered "after" callbacks.
@@ -637,7 +654,7 @@ class Validator implements ValidatorContract
     {
         $this->messages = new MessageBag;
 
-        [$this->distinctValues, $this->distinctValueGroups, $this->failedRules] = [[], [], []];
+        [$this->distinctValues, $this->distinctValueGroups, $this->inArrayValueGroups, $this->failedRules] = [[], [], [], []];
 
         // We'll spin through each rule, validating the attributes attached to that
         // rule. Any error messages will be added to the containers with each of
@@ -1316,7 +1333,7 @@ class Validator implements ValidatorContract
         $attribute = $this->replacePlaceholderInString($attribute);
 
         if (in_array($rule, $this->excludeRules)) {
-            return $this->excludeAttribute($attribute);
+            return $this->excludeAttribute($attributeWithPlaceholders);
         }
 
         if ($this->dependsOnOtherFields($rule)) {
@@ -1659,7 +1676,7 @@ class Validator implements ValidatorContract
     public function getRulesWithoutPlaceholders()
     {
         return (new Collection($this->rules))
-            ->mapWithKeys(fn ($value, $key) => [
+            ->mapWithKeys(fn ($value, $key): array => [
                 static::decodeAttributeWithPlaceholder($key) => $value,
             ])
             ->all();

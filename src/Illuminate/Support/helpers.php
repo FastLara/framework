@@ -1,6 +1,8 @@
 <?php
 
 use Carbon\CarbonInterval;
+use Illuminate\Contracts\Support\DeferringDisplayableValue;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\EncodedHtmlString;
@@ -139,7 +141,21 @@ if (! function_exists('e')) {
      */
     function e($value, $doubleEncode = true): string
     {
-        return EncodedHtmlString::encode($value, $doubleEncode);
+        if (is_object($value)) {
+            if ($value instanceof DeferringDisplayableValue) {
+                $value = $value->resolveDisplayableValue();
+            }
+
+            if ($value instanceof Htmlable) {
+                return $value->toHtml() ?? '';
+            }
+
+            if ($value instanceof BackedEnum) {
+                $value = $value->value;
+            }
+        }
+
+        return EncodedHtmlString::encode($value ?? '', $doubleEncode);
     }
 }
 

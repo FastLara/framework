@@ -2,6 +2,9 @@
 
 namespace Illuminate\Database\Eloquent\Relations;
 
+use function is_array;
+use function sprintf;
+
 class MorphPivot extends Pivot
 {
     /**
@@ -69,7 +72,7 @@ class MorphPivot extends Pivot
 
         $query->where($this->morphType, $this->morphClass);
 
-        return tap($query->delete(), function () {
+        return tap($query->delete(), function (): void {
             $this->exists = false;
 
             $this->fireModelEvent('deleted', false);

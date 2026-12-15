@@ -16,6 +16,8 @@ use Predis\Pipeline\Pipeline;
 use Redis;
 use RedisException;
 
+use function count;
+
 class CacheRedisTaggedCacheReadTest extends TestCase
 {
     public function testManyReadsTaggedHitsAndMissesInOnePipeline()
@@ -36,7 +38,7 @@ class CacheRedisTaggedCacheReadTest extends TestCase
             'hit' => ['facet'],
             123 => null,
             'miss' => 'fallback',
-        ], $cache->many(['hit', '123', 'miss' => fn () => 'fallback']));
+        ], $cache->many(['hit', '123', 'miss' => fn (): string => 'fallback']));
     }
 
     public function testManyUsesIndividualReadsWithPredisCluster()
@@ -108,7 +110,7 @@ class CacheRedisTaggedCacheReadTest extends TestCase
 
             $index = 0;
             $pipeline->expects($this->exactly(count($keys)))->method('__call')
-                ->willReturnCallback(function ($command, $arguments) use ($keys, &$index) {
+                ->willReturnCallback(function ($command, $arguments) use ($keys, &$index): void {
                     $this->assertSame('get', $command);
                     $this->assertSame([$keys[$index++]], $arguments);
                 });

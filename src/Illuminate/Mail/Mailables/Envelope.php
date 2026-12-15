@@ -7,6 +7,9 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Traits\Conditionable;
 
+use function is_null;
+use function is_string;
+
 class Envelope
 {
     use Conditionable;
@@ -309,7 +312,7 @@ class Envelope
      */
     protected function hasRecipient(array $recipients, string $address, ?string $name = null)
     {
-        return (new Collection($recipients))->contains(function ($recipient) use ($address, $name) {
+        return (new Collection($recipients))->contains(function ($recipient) use ($address, $name): bool {
             if (is_null($name)) {
                 return $recipient->address === $address;
             }

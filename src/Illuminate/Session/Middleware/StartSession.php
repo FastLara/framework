@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Date;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
+use function call_user_func;
+use function is_null;
+
 class StartSession
 {
     /**
@@ -129,7 +132,7 @@ class StartSession
      */
     protected function startSession(Request $request, $session)
     {
-        return tap($session, function ($session) use ($request) {
+        return tap($session, function ($session) use ($request): void {
             $session->setRequestOnHandler($request);
 
             $session->start();
@@ -143,7 +146,7 @@ class StartSession
      */
     public function getSession(Request $request)
     {
-        return tap($this->manager->driver(), function ($session) use ($request) {
+        return tap($this->manager->driver(), function ($session) use ($request): void {
             $session->setId($request->cookies->get($session->getName()));
         });
     }

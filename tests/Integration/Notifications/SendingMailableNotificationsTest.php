@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Stringable;
 use Orchestra\Testbench\TestCase;
 
+use function is_null;
+
 class SendingMailableNotificationsTest extends TestCase
 {
     use RefreshDatabase;
@@ -29,7 +31,7 @@ class SendingMailableNotificationsTest extends TestCase
 
     protected function afterRefreshingDatabase()
     {
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('email');
             $table->string('name')->nullable();

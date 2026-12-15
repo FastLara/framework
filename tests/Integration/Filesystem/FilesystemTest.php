@@ -8,6 +8,9 @@ use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\RequiresOperatingSystem;
 use Symfony\Component\Process\Process;
 
+use function in_array;
+use function strlen;
+
 #[RequiresOperatingSystem('Linux|Darwin')]
 class FilesystemTest extends TestCase
 {
@@ -15,12 +18,12 @@ class FilesystemTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->afterApplicationCreated(function () {
+        $this->afterApplicationCreated(function (): void {
             File::put($file = storage_path('app/public/StardewTaylor.png'), File::get(__DIR__.'/Fixtures/StardewTaylor.png'));
             $this->stubFile = $file;
         });
 
-        $this->beforeApplicationDestroyed(function () {
+        $this->beforeApplicationDestroyed(function (): void {
             if (File::exists($this->stubFile)) {
                 File::delete($this->stubFile);
             }

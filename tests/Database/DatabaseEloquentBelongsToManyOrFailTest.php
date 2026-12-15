@@ -26,17 +26,17 @@ class DatabaseEloquentBelongsToManyOrFailTest extends TestCase
 
     public function createSchema()
     {
-        $this->schema()->create('users', function ($table) {
+        $this->schema()->create('users', function ($table): void {
             $table->increments('id');
             $table->string('email');
         });
 
-        $this->schema()->create('roles', function ($table) {
+        $this->schema()->create('roles', function ($table): void {
             $table->increments('id');
             $table->string('name');
         });
 
-        $this->schema()->create('role_user', function ($table) {
+        $this->schema()->create('role_user', function ($table): void {
             $table->integer('user_id')->unsigned();
             $table->integer('role_id')->unsigned();
             $table->boolean('active')->default(false);
@@ -50,7 +50,7 @@ class DatabaseEloquentBelongsToManyOrFailTest extends TestCase
         $this->schema()->drop('role_user');
     }
 
-    protected function seedData()
+    protected function seedData(): void
     {
         OrFailUser::create(['id' => 1, 'email' => 'taylor@laravel.com']);
         OrFailRole::insert([

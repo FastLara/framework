@@ -6,6 +6,9 @@ use DateTimeInterface;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Support\Facades\Date;
 
+use function is_int;
+use function is_null;
+
 class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
     /**
@@ -119,9 +122,9 @@ class DatabaseFailedJobProvider implements CountableFailedJobProvider, FailedJob
      */
     public function flush($hours = null, $queue = null)
     {
-        $this->getTable()->when($hours, function ($query, $hours) {
+        $this->getTable()->when($hours, function ($query, $hours): void {
             $query->where('failed_at', '<=', Date::now()->subHours($hours));
-        })->when(! is_null($queue), function ($query) use ($queue) {
+        })->when(! is_null($queue), function ($query) use ($queue): void {
             $query->where('queue', $queue);
         })->delete();
     }

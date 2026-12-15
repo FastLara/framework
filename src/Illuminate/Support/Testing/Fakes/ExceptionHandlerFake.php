@@ -13,6 +13,10 @@ use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\ExpectationFailedException;
 use Throwable;
 
+use function in_array;
+use function is_string;
+use function sprintf;
+
 /**
  * @mixin \Illuminate\Foundation\Exceptions\Handler
  */
@@ -81,7 +85,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
 
         Assert::assertTrue(
             (new Collection($this->reported))->contains(
-                fn (Throwable $e) => $this->firstClosureParameterType($exception) === $e::class
+                fn (Throwable $e): bool => $this->firstClosureParameterType($exception) === $e::class
                     && $exception($e) === true,
             ), $message,
         );

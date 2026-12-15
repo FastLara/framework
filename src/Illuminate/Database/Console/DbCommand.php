@@ -10,6 +10,8 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
+use function is_array;
+
 #[AsCommand(name: 'db')]
 class DbCommand extends Command
 {
@@ -52,7 +54,7 @@ class DbCommand extends Command
                 array_merge([$command = $this->getCommand($connection)], $this->commandArguments($connection)),
                 null,
                 $this->commandEnvironment($connection)
-            ))->setTimeout(null)->setTty(true)->mustRun(function ($type, $buffer) {
+            ))->setTimeout(null)->setTty(true)->mustRun(function ($type, $buffer): void {
                 $this->output->write($buffer);
             });
         } catch (ProcessFailedException $e) {
@@ -296,7 +298,7 @@ class DbCommand extends Command
      */
     protected function getOptionalArguments(array $args, array $connection)
     {
-        return array_values(array_filter($args, function ($key) use ($connection) {
+        return array_values(array_filter($args, function ($key) use ($connection): bool {
             return ! empty($connection[$key]);
         }, ARRAY_FILTER_USE_KEY));
     }

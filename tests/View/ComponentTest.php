@@ -108,7 +108,7 @@ class ComponentTest extends TestCase
         {
             public function render()
             {
-                return function (array $data) {
+                return function (array $data): RawTemplate {
                     return new RawTemplate('<p>Hello {{ $title }}</p>');
                 };
             }
@@ -188,7 +188,7 @@ class ComponentTest extends TestCase
 
             public function render()
             {
-                return function (array $data) {
+                return function (array $data): string {
                     return "<p>Hello {$this->title}</p>";
                 };
             }

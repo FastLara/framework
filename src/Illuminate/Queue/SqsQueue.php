@@ -13,7 +13,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
+use function call_user_func;
+use function count;
 use function Illuminate\Support\enum_value;
+use function is_callable;
+use function is_null;
+use function is_object;
+use function sprintf;
+use function strlen;
 
 class SqsQueue extends Queue implements QueueContract, ClearableQueue
 {
@@ -387,7 +394,7 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue
     protected function prepareBatchMessages(array $jobs, $data, $queue)
     {
         return (new Collection($jobs))
-            ->map(function ($job) use ($data, $queue) {
+            ->map(function ($job) use ($data, $queue): array {
                 $delay = is_object($job) ? $this->getAttributeValue($job, Delay::class, 'delay') : null;
 
                 return [
@@ -583,7 +590,7 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue
             return $options;
         }
 
-        $transformToString = fn ($value) => (string) $value;
+        $transformToString = fn ($value): string => (string) $value;
 
         // The message group ID is required for FIFO queues and is optional for
         // standard queues. Job objects contain a group ID. With string jobs
@@ -651,7 +658,7 @@ class SqsQueue extends Queue implements QueueContract, ClearableQueue
      */
     public function clear($queue = null)
     {
-        return tap($this->size($queue), function () use ($queue) {
+        return tap($this->size($queue), function () use ($queue): void {
             $this->sqs->purgeQueue([
                 'QueueUrl' => $this->getQueue($queue),
             ]);

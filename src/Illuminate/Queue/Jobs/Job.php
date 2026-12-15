@@ -15,6 +15,8 @@ use ReflectionClass;
 use ReflectionFunction;
 use Throwable;
 
+use function in_array;
+
 abstract class Job
 {
     use InteractsWithTime;

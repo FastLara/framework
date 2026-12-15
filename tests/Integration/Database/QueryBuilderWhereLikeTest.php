@@ -8,16 +8,16 @@ use Illuminate\Support\Facades\Schema;
 
 class QueryBuilderWhereLikeTest extends DatabaseTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table): void {
             $table->id('id');
             $table->string('name', 200);
             $table->text('email');
         });
     }
 
-    protected function destroyDatabaseMigrations()
+    protected function destroyDatabaseMigrations(): void
     {
         Schema::drop('users');
     }

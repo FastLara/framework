@@ -50,7 +50,7 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertJobWasFailed(CircuitBreakerFailedJob::class);
     }
 
-    protected function assertJobWasReleasedImmediately($class)
+    protected function assertJobWasReleasedImmediately($class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -67,7 +67,7 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertTrue($class::$handled);
     }
 
-    protected function assertJobWasReleasedWithDelay($class)
+    protected function assertJobWasReleasedWithDelay($class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -85,7 +85,7 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertFalse($class::$handled);
     }
 
-    protected function assertJobWasDeleted($class)
+    protected function assertJobWasDeleted($class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -101,7 +101,7 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertTrue($class::$handled);
     }
 
-    protected function assertJobWasFailed($class)
+    protected function assertJobWasFailed($class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -118,7 +118,7 @@ class ThrottlesExceptionsTest extends TestCase
         $this->assertTrue($class::$handled);
     }
 
-    protected function assertJobRanSuccessfully($class)
+    protected function assertJobRanSuccessfully($class): void
     {
         $class::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
@@ -136,13 +136,13 @@ class ThrottlesExceptionsTest extends TestCase
 
     public function testItCanLimitPerMinute()
     {
-        $jobFactory = fn () => new class
+        $jobFactory = fn (): object => new class
         {
             public $released = false;
 
             public $handled = false;
 
-            public function release()
+            public function release(): self
             {
                 $this->released = true;
 
@@ -190,13 +190,13 @@ class ThrottlesExceptionsTest extends TestCase
 
     public function testItCanLimitPerSecond()
     {
-        $jobFactory = fn () => new class
+        $jobFactory = fn (): object => new class
         {
             public $released = false;
 
             public $handled = false;
 
-            public function release()
+            public function release(): self
             {
                 $this->released = true;
 
@@ -244,13 +244,13 @@ class ThrottlesExceptionsTest extends TestCase
 
     public function testLimitingWithDefaultValues()
     {
-        $jobFactory = fn () => new class
+        $jobFactory = fn (): object => new class
         {
             public $released = false;
 
             public $handled = false;
 
-            public function release()
+            public function release(): self
             {
                 $this->released = true;
 
@@ -302,7 +302,7 @@ class ThrottlesExceptionsTest extends TestCase
         {
             public $releasedAfter;
 
-            public function release($delay)
+            public function release($delay): self
             {
                 $this->releasedAfter = $delay;
 
@@ -315,7 +315,7 @@ class ThrottlesExceptionsTest extends TestCase
             throw $expectedException;
         };
 
-        $middleware = (new ThrottlesExceptions())->backoff(function ($throwable) use (&$receivedException) {
+        $middleware = (new ThrottlesExceptions())->backoff(function ($throwable) use (&$receivedException): int {
             $receivedException = $throwable;
 
             return 5;
@@ -334,7 +334,7 @@ class ThrottlesExceptionsTest extends TestCase
 
         $job = new class
         {
-            public function release()
+            public function release(): self
             {
                 return $this;
             }
@@ -348,10 +348,10 @@ class ThrottlesExceptionsTest extends TestCase
         $middleware->report();
         $middleware->handle($job, $next);
 
-        $middleware->report(fn () => true);
+        $middleware->report(fn (): bool => true);
         $middleware->handle($job, $next);
 
-        $middleware->report(fn () => false);
+        $middleware->report(fn (): bool => false);
         $middleware->handle($job, $next);
 
         Exceptions::assertReported(RuntimeException::class);
@@ -366,7 +366,7 @@ class ThrottlesExceptionsTest extends TestCase
         {
             public $released = false;
 
-            public function release()
+            public function release(): self
             {
                 $this->released = true;
 
@@ -395,7 +395,7 @@ class ThrottlesExceptionsTest extends TestCase
         {
             public $released = false;
 
-            public function release()
+            public function release(): self
             {
                 $this->released = true;
 
@@ -428,7 +428,7 @@ class CircuitBreakerTestJob
 
     public static $handled = false;
 
-    public function handle()
+    public function handle(): never
     {
         static::$handled = true;
 
@@ -447,7 +447,7 @@ class CircuitBreakerSkipJob
 
     public static $handled = false;
 
-    public function handle()
+    public function handle(): never
     {
         static::$handled = true;
 
@@ -466,7 +466,7 @@ class CircuitBreakerFailedJob
 
     public static $handled = false;
 
-    public function handle()
+    public function handle(): never
     {
         static::$handled = true;
 

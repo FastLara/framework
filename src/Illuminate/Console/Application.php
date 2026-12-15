@@ -19,8 +19,13 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function func_get_args;
 use function Illuminate\Support\artisan_binary;
 use function Illuminate\Support\php_binary;
+use function is_array;
+use function is_null;
+use function is_object;
+use function sprintf;
 
 class Application extends SymfonyApplication implements ApplicationContract
 {
@@ -311,7 +316,7 @@ class Application extends SymfonyApplication implements ApplicationContract
     #[\Override]
     protected function getDefaultInputDefinition(): InputDefinition
     {
-        return tap(parent::getDefaultInputDefinition(), function ($definition) {
+        return tap(parent::getDefaultInputDefinition(), function ($definition): void {
             $definition->addOption($this->getEnvironmentOption());
         });
     }

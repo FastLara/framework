@@ -5,6 +5,8 @@ namespace Illuminate\Cache;
 use Illuminate\Support\Collection;
 
 use function Illuminate\Support\enum_value;
+use function is_null;
+use function is_string;
 
 trait RetrievesMultipleKeys
 {
@@ -20,7 +22,7 @@ trait RetrievesMultipleKeys
         $return = [];
 
         $keys = (new Collection($keys))
-            ->mapWithKeys(fn ($value, $key) => [is_string($key) ? $key : enum_value($value) => is_string($key) ? $value : null])
+            ->mapWithKeys(fn ($value, $key): array => [is_string($key) ? $key : enum_value($value) => is_string($key) ? $value : null])
             ->all();
 
         foreach ($keys as $key => $default) {

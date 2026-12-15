@@ -11,16 +11,16 @@ use Orchestra\Testbench\Attributes\RequiresDatabase;
 #[RequiresDatabase('mariadb', '>=11.7.0')]
 class EloquentVectorTest extends MariaDbTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('documents', function (Blueprint $table) {
+        Schema::create('documents', function (Blueprint $table): void {
             $table->increments('id');
             $table->vector('embedding', 3);
             $table->vectorIndex('embedding');
         });
     }
 
-    protected function destroyDatabaseMigrations()
+    protected function destroyDatabaseMigrations(): void
     {
         Schema::dropIfExists('documents');
     }

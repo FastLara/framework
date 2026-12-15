@@ -6,11 +6,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+use function count;
+
 class DatabaseSqlServerSchemaBuilderTest extends SqlServerTestCase
 {
-    protected function afterRefreshingDatabase()
+    protected function afterRefreshingDatabase(): void
     {
-        Schema::create('users', function (Blueprint $table) {
+        Schema::create('users', function (Blueprint $table): void {
             $table->integer('id');
             $table->string('name');
             $table->string('age');
@@ -18,7 +20,7 @@ class DatabaseSqlServerSchemaBuilderTest extends SqlServerTestCase
         });
     }
 
-    protected function destroyDatabaseMigrations()
+    protected function destroyDatabaseMigrations(): void
     {
         Schema::drop('users');
         Schema::dropIfExists('computed');
@@ -53,7 +55,7 @@ class DatabaseSqlServerSchemaBuilderTest extends SqlServerTestCase
 
     public function testDropEnumColumn()
     {
-        Schema::table('users', function (Blueprint $table) {
+        Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn('color');
         });
 
@@ -85,7 +87,7 @@ class DatabaseSqlServerSchemaBuilderTest extends SqlServerTestCase
 
     public function testCreateIndexesOnline()
     {
-        Schema::create('table', function (Blueprint $table) {
+        Schema::create('table', function (Blueprint $table): void {
             $table->id();
             $table->timestamps();
             $table->string('title', 200);

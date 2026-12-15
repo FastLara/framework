@@ -11,6 +11,8 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Str;
 use Throwable;
 
+use function is_null;
+
 class DatabaseBatchRepository implements PrunableBatchRepository
 {
     /**
@@ -127,7 +129,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     public function decrementPendingJobs(string $batchId, string $jobId)
     {
-        $values = $this->updateAtomicValues($batchId, function ($batch) use ($jobId) {
+        $values = $this->updateAtomicValues($batchId, function ($batch) use ($jobId): array {
             return [
                 'pending_jobs' => $batch->pending_jobs - 1,
                 'failed_jobs' => $batch->failed_jobs,
@@ -148,7 +150,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     public function incrementFailedJobs(string $batchId, string $jobId)
     {
-        $values = $this->updateAtomicValues($batchId, function ($batch) use ($jobId) {
+        $values = $this->updateAtomicValues($batchId, function ($batch) use ($jobId): array {
             return [
                 'pending_jobs' => $batch->pending_jobs,
                 'failed_jobs' => $batch->failed_jobs + 1,
@@ -174,7 +176,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
                 ->lockForUpdate()
                 ->first();
 
-            return is_null($batch) ? [] : tap($callback($batch), function ($values) use ($batchId) {
+            return is_null($batch) ? [] : tap($callback($batch), function ($values) use ($batchId): void {
                 $this->connection->table($this->table)->where('id', $batchId)->update($values);
             });
         });

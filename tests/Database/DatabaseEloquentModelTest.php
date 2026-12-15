@@ -81,6 +81,12 @@ use ReflectionClass;
 use stdClass;
 use Stringable as NativeStringable;
 
+use function array_key_exists;
+use function count;
+use function in_array;
+use function is_null;
+use function is_string;
+
 include_once 'Fixtures/Enums/Enums.php';
 
 class DatabaseEloquentModelTest extends TestCase
@@ -1573,7 +1579,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.saving: '.$model::class, fn () => false);
+        $events->listen('eloquent.saving: '.$model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -1586,7 +1592,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen('eloquent.updating: '.$model::class, fn () => false);
+        $events->listen('eloquent.updating: '.$model::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
         $model->foo = 'bar';
@@ -1600,7 +1606,7 @@ class DatabaseEloquentModelTest extends TestCase
         $query = $this->newBuilder();
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
         $events = new EventDispatcher;
-        $events->listen(EloquentModelSavingEventStub::class, fn () => false);
+        $events->listen(EloquentModelSavingEventStub::class, fn (): bool => false);
         $model::setEventDispatcher($events);
         $model->exists = true;
 
@@ -1716,7 +1722,7 @@ class DatabaseEloquentModelTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testFromDateTimeMilliseconds()
     {
-        $model = $this->getMockBuilder('Illuminate\Tests\Database\EloquentDateModelStub')->onlyMethods(['getDateFormat'])->getMock();
+        $model = $this->getMockBuilder(EloquentDateModelStub::class)->onlyMethods(['getDateFormat'])->getMock();
         $model->method('getDateFormat')->willReturn('Y-m-d H:s.vi');
         $model->setRawAttributes([
             'created_at' => '2012-12-04 22:59.32130',
@@ -1752,7 +1758,7 @@ class DatabaseEloquentModelTest extends TestCase
     {
         $connection = $this->newStubConnection();
         $events = new EventDispatcher;
-        $events->listen('eloquent.creating: '.EloquentModelStub::class, fn () => false);
+        $events->listen('eloquent.creating: '.EloquentModelStub::class, fn (): bool => false);
         Model::setEventDispatcher($events);
 
         $model = new EloquentModelStub;
@@ -2381,7 +2387,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayNotHasKey('id', $array);
 
         $model->setHidden(['age', 'id']);
-        $model->makeVisibleIf(function ($model) {
+        $model->makeVisibleIf(function ($model): bool {
             return ! is_null($model->name);
         }, 'age');
         $array = $model->toArray();
@@ -2413,7 +2419,7 @@ class DatabaseEloquentModelTest extends TestCase
         $this->assertArrayHasKey('address', $array);
         $this->assertArrayHasKey('id', $array);
 
-        $array = $model->makeHiddenIf(function ($model) {
+        $array = $model->makeHiddenIf(function ($model): bool {
             return ! is_null($model->id);
         }, ['name', 'age'])->toArray();
         $this->assertArrayHasKey('address', $array);
@@ -2494,7 +2500,7 @@ class DatabaseEloquentModelTest extends TestCase
             protected function settings(): Attribute
             {
                 return Attribute::make(
-                    get: fn ($value) => new Fluent(json_decode($value, true)),
+                    get: fn ($value): Fluent => new Fluent(json_decode($value, true)),
                     set: fn ($value) => json_encode($value),
                 );
             }
@@ -2516,7 +2522,7 @@ class DatabaseEloquentModelTest extends TestCase
         {
             protected function settings(): Attribute
             {
-                return Attribute::get(fn ($value) => new Fluent(json_decode($value, true)));
+                return Attribute::get(fn ($value): Fluent => new Fluent(json_decode($value, true)));
             }
         };
 
@@ -2610,7 +2616,7 @@ class DatabaseEloquentModelTest extends TestCase
         $callbackModel = null;
         $callbackKeys = null;
         $callbackException = null;
-        Model::handleDiscardedAttributeViolationUsing(function ($model, $keys, $exception) use (&$callbackModel, &$callbackKeys, &$callbackException) {
+        Model::handleDiscardedAttributeViolationUsing(function ($model, $keys, $exception) use (&$callbackModel, &$callbackKeys, &$callbackException): void {
             $callbackModel = $model;
             $callbackKeys = $keys;
             $callbackException = $exception;
@@ -3170,7 +3176,7 @@ class DatabaseEloquentModelTest extends TestCase
             return $model;
         });
 
-        $model->withoutEvents(function () use ($model) {
+        $model->withoutEvents(function () use ($model): void {
             $model->first_name = 'Taylor';
             $model->save();
         });
@@ -3392,7 +3398,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = new EventDispatcher;
         $replicatedWith = null;
-        $events->listen('eloquent.replicating: '.$model::class, function ($replica) use (&$replicatedWith) {
+        $events->listen('eloquent.replicating: '.$model::class, function ($replica) use (&$replicatedWith): void {
             $replicatedWith = $replica;
         });
         $model::setEventDispatcher($events);
@@ -3881,7 +3887,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $called = false;
 
-        EloquentModelStub::withoutTouching(function () use (&$called) {
+        EloquentModelStub::withoutTouching(function () use (&$called): void {
             $called = true;
         });
 
@@ -3894,7 +3900,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $called = false;
 
-        Model::withoutTouchingOn([EloquentModelStub::class], function () use (&$called) {
+        Model::withoutTouchingOn([EloquentModelStub::class], function () use (&$called): void {
             $called = true;
         });
 
@@ -3967,7 +3973,7 @@ class DatabaseEloquentModelTest extends TestCase
         $callbackKey = null;
         $callbackException = null;
 
-        Model::handleMissingAttributeViolationUsing(function ($model, $key, $exception) use (&$callbackModel, &$callbackKey, &$callbackException) {
+        Model::handleMissingAttributeViolationUsing(function ($model, $key, $exception) use (&$callbackModel, &$callbackKey, &$callbackException): void {
             $callbackModel = $model;
             $callbackKey = $key;
             $callbackException = $exception;
@@ -4062,7 +4068,7 @@ class DatabaseEloquentModelTest extends TestCase
         $connection->allows('getQueryGrammar')->returns($grammar);
         $processor = new Processor;
         $connection->allows('getPostProcessor')->returns($processor);
-        $connection->allows('query')->resolves(function () use ($connection, $grammar, $processor) {
+        $connection->allows('query')->resolves(function () use ($connection, $grammar, $processor): BaseBuilder {
             return new BaseBuilder($connection, $grammar, $processor);
         });
     }
@@ -4456,7 +4462,7 @@ class DatabaseEloquentModelTest extends TestCase
 
         $model = new class extends Model
         {
-            protected static function boot()
+            protected static function boot(): void
             {
                 parent::boot();
 
@@ -4596,7 +4602,7 @@ class DatabaseEloquentModelTest extends TestCase
     {
         $log = new \ArrayObject;
         $events = new EventDispatcher;
-        $events->listen('eloquent.*', function ($event) use ($log) {
+        $events->listen('eloquent.*', function ($event) use ($log): void {
             $name = strstr($event, ':', true);
 
             if (! in_array($name, ['eloquent.booting', 'eloquent.booted'])) {
@@ -4803,7 +4809,7 @@ class EloquentModelCamelStub extends EloquentModelStub
 
 class EloquentDateModelStub extends EloquentModelStub
 {
-    public function getDates()
+    public function getDates(): array
     {
         return ['created_at', 'updated_at'];
     }
@@ -4838,7 +4844,7 @@ class EloquentModelSaveStub extends Model
         $processor = new Processor;
         $mock->allows('getPostProcessor')->returns($processor);
         $mock->allows('getName')->returns('name');
-        $mock->allows('query')->resolves(function () use ($mock, $grammar, $processor) {
+        $mock->allows('query')->resolves(function () use ($mock, $grammar, $processor): BaseBuilder {
             return new BaseBuilder($mock, $grammar, $processor);
         });
 
@@ -4883,7 +4889,7 @@ class EloquentModelBootingTestStub extends Model
         unset(static::$booted[static::class], static::$bootedCallbacks[static::class]);
     }
 
-    public static function isBooted()
+    public static function isBooted(): bool
     {
         return array_key_exists(static::class, static::$booted);
     }
@@ -5019,7 +5025,7 @@ class EloquentModelCastingStub extends Model
         return $this->attributes['jsonAttributeWithUnicode'];
     }
 
-    protected function serializeDate(DateTimeInterface $date)
+    protected function serializeDate(DateTimeInterface $date): string
     {
         return $date->format('Y-m-d H:i:s');
     }
@@ -5035,7 +5041,7 @@ class EloquentModelDynamicHiddenStub extends Model
     protected $table = 'stub';
     protected $guarded = [];
 
-    public function getHidden()
+    public function getHidden(): array
     {
         return ['age', 'id'];
     }
@@ -5058,7 +5064,7 @@ class EloquentModelDynamicVisibleStub extends Model
     protected $table = 'stub';
     protected $guarded = [];
 
-    public function getVisible()
+    public function getVisible(): array
     {
         return ['name', 'id'];
     }
@@ -5260,7 +5266,7 @@ class EloquentModelWithPrimitiveCasts extends Model
 
     public function thisIsAlsoFine(): Attribute
     {
-        return Attribute::get(fn () => 'ok');
+        return Attribute::get(fn (): string => 'ok');
     }
 
     public function addressInCaps(): Attribute
@@ -5415,7 +5421,7 @@ class EloquentModelWithMutators extends Model
     protected function fullName(): Attribute
     {
         return Attribute::make(
-            set: function (string $fullName) {
+            set: function (string $fullName): array {
                 [$firstName, $lastName] = explode(' ', $fullName);
 
                 return [
@@ -5466,7 +5472,7 @@ class CustomEloquentCollection extends Collection
 
 class EloquentModelWithUseFactoryAttributeFactory extends Factory
 {
-    public function definition()
+    public function definition(): array
     {
         return [];
     }
@@ -5606,7 +5612,7 @@ class GuardedAttributeTestModel extends Model
     protected function role(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => ['role' => (string) $value]
+            set: fn ($value): array => ['role' => (string) $value]
         );
     }
 }

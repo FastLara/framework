@@ -10,6 +10,8 @@ use Illuminate\Support\Carbon;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
+use function strlen;
+
 class AuthDatabaseTokenRepositoryTest extends TestCase
 {
     public function testCreateInsertsNewRecordIntoTable()
@@ -114,7 +116,7 @@ class AuthDatabaseTokenRepositoryTest extends TestCase
     {
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
 
-        $connection->getSchemaBuilder()->create('table', function ($table) {
+        $connection->getSchemaBuilder()->create('table', function ($table): void {
             $table->string('email')->index();
             $table->string('token');
             $table->timestamp('created_at')->nullable();
@@ -123,7 +125,7 @@ class AuthDatabaseTokenRepositoryTest extends TestCase
         return new DatabaseTokenRepository($connection, new BcryptHasher(['rounds' => 4]), 'table', 'key');
     }
 
-    protected function insertToken(DatabaseTokenRepository $repo, $email, $token, Carbon $createdAt)
+    protected function insertToken(DatabaseTokenRepository $repo, $email, $token, Carbon $createdAt): void
     {
         $repo->getConnection()->table('table')->insert([
             'email' => $email,

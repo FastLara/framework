@@ -20,8 +20,8 @@ class ManagerTest extends TestCase
     public function testCustomDriverClosureBoundObjectIsManager()
     {
         $manager = new NullableManager($this->app);
-        $manager->extend(__CLASS__, fn () => $this);
-        $this->assertSame($manager, $manager->driver(__CLASS__));
+        $manager->extend(self::class, fn () => $this);
+        $this->assertSame($manager, $manager->driver(self::class));
     }
 
     public function testCustomDriverStaticClosure()
@@ -29,8 +29,8 @@ class ManagerTest extends TestCase
         $manager = new NullableManager($this->app);
         $driver = new stdClass;
 
-        $manager->extend(__CLASS__, static fn () => $driver);
-        $this->assertSame($driver, $manager->driver(__CLASS__));
+        $manager->extend(self::class, static fn () => $driver);
+        $this->assertSame($driver, $manager->driver(self::class));
     }
 
     public function testInvokableObjectDriverClosure()
@@ -39,8 +39,8 @@ class ManagerTest extends TestCase
         $driver = new stdClass;
         $creator = new CustomDriver($driver);
 
-        $manager->extend(__CLASS__, $creator(...));
-        $this->assertSame($driver, $manager->driver(__CLASS__));
+        $manager->extend(self::class, $creator(...));
+        $this->assertSame($driver, $manager->driver(self::class));
     }
 
     public function testEnumDriverCanBeResolved()
@@ -56,7 +56,7 @@ class ManagerTest extends TestCase
     {
         $manager = new NullableManager($this->app);
 
-        $manager->extend('my_driver', static fn () => new stdClass);
+        $manager->extend('my_driver', static fn (): stdClass => new stdClass);
 
         $driver1 = $manager->driver(ManagerDriverName::MyDriver);
         $driver2 = $manager->driver(ManagerDriverName::MyDriver);
@@ -68,7 +68,7 @@ class ManagerTest extends TestCase
     {
         $manager = new NullableManager($this->app);
 
-        $manager->extend('my_driver', static fn () => new stdClass);
+        $manager->extend('my_driver', static fn (): stdClass => new stdClass);
 
         $fromEnum = $manager->driver(ManagerDriverName::MyDriver);
         $fromString = $manager->driver('my_driver');
@@ -139,11 +139,11 @@ class ManagerTest extends TestCase
 
 class CustomDriver
 {
-    public function __construct(private object $object)
+    public function __construct(private readonly object $object)
     {
     }
 
-    public function __invoke()
+    public function __invoke(): object
     {
         return $this->object;
     }

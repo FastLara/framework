@@ -8,6 +8,13 @@ use Illuminate\Support\Fluent;
 use Illuminate\Support\Stringable;
 use LogicException;
 
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_null;
+use function sprintf;
+
 class PostgresGrammar extends Grammar
 {
     /**
@@ -392,7 +399,7 @@ class PostgresGrammar extends Grammar
     {
         $language = $command->language ?: 'english';
 
-        $columns = array_map(function ($column) use ($language) {
+        $columns = array_map(function ($column) use ($language): string {
             return "to_tsvector({$this->quoteString($language)}, {$this->wrap($column)})";
         }, $command->columns);
 
@@ -456,7 +463,7 @@ class PostgresGrammar extends Grammar
      */
     protected function columnizeWithOperatorClass(array $columns, $operatorClass)
     {
-        return implode(', ', array_map(function ($column) use ($operatorClass) {
+        return implode(', ', array_map(function ($column) use ($operatorClass): string {
             return $this->wrap($column).' '.$operatorClass;
         }, $columns));
     }

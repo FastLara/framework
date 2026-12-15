@@ -5,6 +5,9 @@ namespace Illuminate\Tests\Integration\Console\Fixtures;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Filesystem\Filesystem;
 
+use function array_key_exists;
+use function strlen;
+
 class ArrayFilesystem extends Filesystem
 {
     /**
@@ -42,7 +45,7 @@ class ArrayFilesystem extends Filesystem
      */
     public $deletes = [];
 
-    public function exists($path)
+    public function exists($path): bool
     {
         return array_key_exists($path, $this->files);
     }

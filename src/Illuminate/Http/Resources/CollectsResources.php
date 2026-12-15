@@ -13,6 +13,9 @@ use ReflectionClass;
 use ReflectionMethod;
 use Traversable;
 
+use function array_key_exists;
+use function is_array;
+
 trait CollectsResources
 {
     /**

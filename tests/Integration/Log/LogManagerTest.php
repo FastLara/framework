@@ -277,7 +277,7 @@ class LogManagerTest extends TestCase
         ]);
         $manager = new class($this->app) extends LogManager
         {
-            protected function createEmergencyLogger()
+            protected function createEmergencyLogger(): never
             {
                 throw new RuntimeException('Emergency logger was created.');
             }
@@ -392,7 +392,7 @@ class LogManagerTest extends TestCase
         $this->assertSame('Y/m/d--test', $dateFormat->getValue($formatter));
     }
 
-    public static function rotatingFileDriverDataProvider()
+    public static function rotatingFileDriverDataProvider(): array
     {
         return [
             'daily' => ['daily', 'Y-m-d', ['2026-01-01', '2026-01-02', '2026-01-03']],
@@ -530,7 +530,7 @@ class LogManagerTest extends TestCase
 
         $factory = new class()
         {
-            public function __invoke()
+            public function __invoke(): \Monolog\Logger
             {
                 return new Monolog(
                     'uuid',
@@ -675,7 +675,7 @@ class LogManagerTest extends TestCase
         $channel = $manager->channel('single');
         $context = null;
 
-        $channel->listen(function ($message) use (&$context) {
+        $channel->listen(function ($message) use (&$context): void {
             $context = $message->context;
         });
         $manager->shareContext([
@@ -694,7 +694,7 @@ class LogManagerTest extends TestCase
         $manager->shareContext([
             'invocation-id' => 'expected-id',
         ]);
-        $manager->channel('single')->listen(function ($message) use (&$context) {
+        $manager->channel('single')->listen(function ($message) use (&$context): void {
             $context = $message->context;
         });
         $manager->channel('single')->info('xxxx');
@@ -723,7 +723,7 @@ class LogManagerTest extends TestCase
             'invocation-id' => 'expected-id',
         ]);
         $stack = $manager->stack(['single']);
-        $stack->listen(function ($message) use (&$context) {
+        $stack->listen(function ($message) use (&$context): void {
             $context = $message->context;
         });
         $stack->info('xxxx');
@@ -742,7 +742,7 @@ class LogManagerTest extends TestCase
         $manager->shareContext([
             'invocation-start' => 1651800456,
         ]);
-        $manager->channel('single')->listen(function ($message) use (&$context) {
+        $manager->channel('single')->listen(function ($message) use (&$context): void {
             $context = $message->context;
         });
         $manager->channel('single')->info('xxxx', [
@@ -821,13 +821,13 @@ class LogManagerTest extends TestCase
     public function testCustomDriverClosureBoundObjectIsLogManager()
     {
         $config = $this->app['config'];
-        $config->set('logging.channels.'.__CLASS__, [
-            'driver' => __CLASS__,
+        $config->set('logging.channels.'.self::class, [
+            'driver' => self::class,
         ]);
 
         $manager = new LogManager($this->app);
-        $manager->extend(__CLASS__, fn () => $this);
-        $this->assertSame($manager, $manager->channel(__CLASS__)->getLogger());
+        $manager->extend(self::class, fn () => $this);
+        $this->assertSame($manager, $manager->channel(self::class)->getLogger());
     }
 
     public function testLogManagerCanResolveBackedEnumChannel()

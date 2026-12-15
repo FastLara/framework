@@ -21,7 +21,7 @@ class PhpRedisConnectorTest extends TestCase
         $failedClient = $this->createMock(\Redis::class);
         $failedClient->expects($this->once())->method('set')->with('foo', 'bar')
             ->willThrowException(new RedisException("READONLY You can't write against a read only replica."));
-        $failedClient->expects($this->once())->method('close')->willReturnCallback(function () use (&$closed) {
+        $failedClient->expects($this->once())->method('close')->willReturnCallback(function () use (&$closed): bool {
             $closed = true;
 
             return true;
@@ -635,7 +635,7 @@ class PhpRedisConnectorTest extends TestCase
 
         $connection = new PhpRedisConnection($failedClient, fn () => $healthyClient);
 
-        $result = $connection->pipeline(function ($pipe) {
+        $result = $connection->pipeline(function ($pipe): void {
             $pipe->set('foo', 'bar');
         });
 
@@ -688,7 +688,7 @@ class PhpRedisConnectorTest extends TestCase
 
         $connection = new PhpRedisConnection($failedClient, fn () => $healthyClient);
 
-        $result = $connection->transaction(function ($transaction) {
+        $result = $connection->transaction(function ($transaction): void {
             $transaction->incr('foo');
         });
 
@@ -710,7 +710,7 @@ class PhpRedisConnectorTest extends TestCase
         $connection = new PhpRedisConnection($failedClient, fn () => $healthyClient);
 
         try {
-            $connection->pipeline(function ($pipe) {
+            $connection->pipeline(function ($pipe): void {
                 $pipe->incr('foo');
             });
 
@@ -736,7 +736,7 @@ class PhpRedisConnectorTest extends TestCase
         $connection = new PhpRedisConnection($failedClient, fn () => $healthyClient);
 
         try {
-            $connection->transaction(function ($transaction) {
+            $connection->transaction(function ($transaction): void {
                 $transaction->incr('foo');
             });
 
@@ -755,13 +755,13 @@ class PhpRedisConnectorTest extends TestCase
         $failedClient->expects($this->once())->method('pipeline')->willReturnSelf();
         $failedClient->expects($this->once())->method('exec')->willThrowException(new RedisException('ERR wrong number of arguments'));
 
-        $connection = new PhpRedisConnection($failedClient, function () {
+        $connection = new PhpRedisConnection($failedClient, function (): void {
             $this->fail('The client should not have been rebuilt.');
         });
 
         $this->expectExceptionObject(new RedisException('ERR wrong number of arguments'));
 
-        $connection->pipeline(function ($pipe) {
+        $connection->pipeline(function ($pipe): void {
             $pipe->incr('foo');
         });
     }
@@ -780,6 +780,29 @@ class PhpRedisConnectorTest extends TestCase
         $this->assertSame($healthyClient, $connection->pipeline());
         $this->assertSame($healthyClient, $connection->client());
     }
+
+    public function testConnectRetriesWhenTheConnectionIsLost()
+    {
+        $connector = new FlakyStubPhpRedisConnector('Redis::pconnect(): SSL: Connection reset by peer');
+
+        $connection = $connector->connect(['host' => '127.0.0.1', 'port' => 6379], []);
+
+        $this->assertSame(2, $connector->attempts);
+        $this->assertSame('client', $connection->client());
+    }
+
+    public function testConnectDoesNotRetryWhenTheConnectionIsRefused()
+    {
+        $connector = new FlakyStubPhpRedisConnector('Redis::connect(): Connection refused');
+
+        try {
+            $connector->connect(['host' => '127.0.0.1', 'port' => 6379], []);
+
+            $this->fail('Expected ErrorException was not thrown.');
+        } catch (ErrorException) {
+            $this->assertSame(1, $connector->attempts);
+        }
+    }
 }
 
 class ClusterStubPhpRedisConnector extends PhpRedisConnector
@@ -792,11 +815,30 @@ class ClusterStubPhpRedisConnector extends PhpRedisConnector
 
         return new class
         {
-            public function get($key)
+            public function get($key): never
             {
                 throw new RedisException('Connection lost');
             }
         };
+    }
+}
+
+class FlakyStubPhpRedisConnector extends PhpRedisConnector
+{
+    public int $attempts = 0;
+
+    public function __construct(public string $error)
+    {
+        //
+    }
+
+    protected function createClient(array $config)
+    {
+        if (++$this->attempts === 1) {
+            throw new ErrorException($this->error);
+        }
+
+        return 'client';
     }
 }
 

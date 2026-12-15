@@ -11,6 +11,8 @@ use Illuminate\Support\Collection;
 use IteratorAggregate;
 use ReflectionMethod;
 
+use function is_null;
+
 class ResourceCollection extends JsonResource implements Countable, IteratorAggregate
 {
     use CollectsResources;
