@@ -943,7 +943,7 @@ class FoundationTestFormRequestTwiceStub extends FormRequest
         return ['name' => 'required'];
     }
 
-    public function withValidator(Validator $validator)
+    public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator): void {
             self::$count++;
@@ -976,12 +976,12 @@ class FoundationTestFormRequestHooks extends FormRequest
         return true;
     }
 
-    public function prepareForValidation()
+    public function prepareForValidation(): void
     {
         $this->replace(['name' => 'Taylor']);
     }
 
-    public function passedValidation()
+    public function passedValidation(): void
     {
         $this->replace(['name' => 'Adam']);
     }
@@ -1067,7 +1067,7 @@ class InvokableAfterValidationRule
     {
     }
 
-    public function __invoke($validator)
+    public function __invoke($validator): void
     {
         $validator->errors()->add('invokable', $this->value);
     }
@@ -1080,7 +1080,7 @@ class AfterValidationRule
         //
     }
 
-    public function after($validator)
+    public function after($validator): void
     {
         $validator->errors()->add('after', $this->value);
     }
@@ -1254,7 +1254,7 @@ class FoundationTestFormRequestFailOnUnknownFieldsPrepareForValidationStub exten
         return ['name' => 'required'];
     }
 
-    public function prepareForValidation()
+    public function prepareForValidation(): void
     {
         $this->replace(['name' => $this->input('full_name')]);
     }

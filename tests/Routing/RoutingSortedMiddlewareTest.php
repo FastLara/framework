@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 class RoutingSortedMiddlewareTest extends TestCase
 {
-    public function testMiddlewareCanBeSortedByPriority()
+    public function testMiddlewareCanBeSortedByPriority(): void
     {
         $priority = [
             'First',
@@ -49,7 +49,7 @@ class RoutingSortedMiddlewareTest extends TestCase
         $this->assertEquals(['First', 'Second'], (new SortedMiddleware(['First', 'Second'], ['Second', 'First']))->all());
     }
 
-    public function testItDoesNotMoveNonStringValues()
+    public function testItDoesNotMoveNonStringValues(): void
     {
         $closure = function (): string {
             return 'foo';
@@ -68,7 +68,7 @@ class RoutingSortedMiddlewareTest extends TestCase
         $this->assertEquals([$closure, $closure2, 'foo', 'a'], (new SortedMiddleware(['a', 'b'], [$closure, $closure2, 'foo', 'a']))->all());
     }
 
-    public function testItSortsUsingParentsAndContracts()
+    public function testItSortsUsingParentsAndContracts(): void
     {
         $priority = [
             FirstContractStub::class,
