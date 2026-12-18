@@ -54,7 +54,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
     }
 
     #[DataProvider('jsonWhereNullDataProvider')]
-    public function testJsonWhereNull($expected, $key, array $value = ['value' => 123])
+    public function testJsonWhereNull($expected, $key, array $value = ['value' => 123]): void
     {
         DB::table('json_table')->insert(['json_col' => json_encode($value)]);
 
@@ -62,7 +62,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
     }
 
     #[DataProvider('jsonWhereNullDataProvider')]
-    public function testJsonWhereNotNull($expected, $key, array $value = ['value' => 123])
+    public function testJsonWhereNotNull($expected, $key, array $value = ['value' => 123]): void
     {
         DB::table('json_table')->insert(['json_col' => json_encode($value)]);
 
@@ -95,7 +95,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         ];
     }
 
-    public function testJsonPathUpdate()
+    public function testJsonPathUpdate(): void
     {
         DB::table('json_table')->insert([
             ['json_col' => '{"foo":["bar"]}'],
@@ -115,7 +115,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
     }
 
     #[DataProvider('jsonContainsKeyDataProvider')]
-    public function testWhereJsonContainsKey($count, $column)
+    public function testWhereJsonContainsKey($count, $column): void
     {
         DB::table('json_table')->insert([
             ['json_col' => '{"foo":{"bar":["baz"]}}'],
@@ -128,7 +128,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         $this->assertSame($count, DB::table('json_table')->whereJsonContainsKey($column)->count());
     }
 
-    public function testLastCommitReadAfterWrite()
+    public function testLastCommitReadAfterWrite(): void
     {
         $first = DB::getLastCommitId();
         DB::table('json_table')->insert(['json_col' => '{"commit":"read-after-write"}']);
@@ -143,7 +143,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         $this->assertFalse(DB::hasCommitId('FFFFFFFF/FFFFFFFF'));
     }
 
-    public function testHasCommitIdWithWait()
+    public function testHasCommitIdWithWait(): void
     {
         if (version_compare(DB::getServerVersion(), '19', '<')) {
             $this->markTestSkipped('Waiting for a commit ID requires PostgreSQL 19 or newer.');
@@ -155,7 +155,7 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
         $this->assertFalse(DB::hasCommitId('FFFFFFFF/FFFFFFFF', wait: 1));
     }
 
-    public function testHasCommitIdWithWaitRequiresPostgres19()
+    public function testHasCommitIdWithWaitRequiresPostgres19(): void
     {
         if (version_compare(DB::getServerVersion(), '19', '>=')) {
             $this->markTestSkipped('Waiting for a commit ID is supported on PostgreSQL 19 or newer.');

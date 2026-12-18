@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 
 class EventsDispatcherTest extends TestCase
 {
-    public function testBasicEventExecution()
+    public function testBasicEventExecution(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -79,7 +79,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame([$event], $received);
     }
 
-    public function testDeferEventExecution()
+    public function testDeferEventExecution(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -98,7 +98,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('bar', $_SERVER['__event.test']);
     }
 
-    public function testDeferMultipleEvents()
+    public function testDeferMultipleEvents(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -117,7 +117,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['foo', 'bar'], $_SERVER['__event.test']);
     }
 
-    public function testDeferNestedEvents()
+    public function testDeferNestedEvents(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -140,7 +140,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['inner', 'outer1', 'outer2'], $_SERVER['__event.test']);
     }
 
-    public function testDeferSpecificEvents()
+    public function testDeferSpecificEvents(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -163,7 +163,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['immediate', 'deferred'], $_SERVER['__event.test']);
     }
 
-    public function testDeferSpecificNestedEvents()
+    public function testDeferSpecificNestedEvents(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -195,7 +195,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['outer-immediate', 'inner-immediate', 'inner-deferred', 'outer-deferred'], $_SERVER['__event.test']);
     }
 
-    public function testDeferSpecificObjectEvents()
+    public function testDeferSpecificObjectEvents(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -218,7 +218,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame(['ImmediateTestEvent', 'DeferTestEvent'], $_SERVER['__event.test']);
     }
 
-    public function testHaltingEventExecution()
+    public function testHaltingEventExecution(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -238,7 +238,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('here', $response);
     }
 
-    public function testResponseWhenNoListenersAreSet()
+    public function testResponseWhenNoListenersAreSet(): void
     {
         $d = new Dispatcher;
         $response = $d->dispatch('foo');
@@ -249,7 +249,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertNull($response);
     }
 
-    public function testReturningFalseStopsPropagation()
+    public function testReturningFalseStopsPropagation(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -273,7 +273,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertEquals(['bar'], $response);
     }
 
-    public function testReturningFalsyValuesContinuesPropagation()
+    public function testReturningFalsyValuesContinuesPropagation(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -294,7 +294,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertEquals([0, [], '', null], $response);
     }
 
-    public function testContainerResolutionOfEventHandlersWithDefaultMethods()
+    public function testContainerResolutionOfEventHandlersWithDefaultMethods(): void
     {
         $d = new Dispatcher(new Container);
         $d->listen('foo', TestEventListener::class);
@@ -302,7 +302,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertEquals(['baz'], $response);
     }
 
-    public function testQueuedEventsAreFired()
+    public function testQueuedEventsAreFired(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -322,7 +322,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('taylor_taylor', $_SERVER['__event.test']);
     }
 
-    public function testQueuedEventsCanBeForgotten()
+    public function testQueuedEventsCanBeForgotten(): void
     {
         $_SERVER['__event.test'] = 'unset';
         $d = new Dispatcher;
@@ -336,7 +336,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('unset', $_SERVER['__event.test']);
     }
 
-    public function testMultiplePushedEventsWillGetFlushed()
+    public function testMultiplePushedEventsWillGetFlushed(): void
     {
         $_SERVER['__event.test'] = '';
         $d = new Dispatcher;
@@ -350,7 +350,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('taylor otwell', $_SERVER['__event.test']);
     }
 
-    public function testPushMethodCanAcceptObjectAsPayload()
+    public function testPushMethodCanAcceptObjectAsPayload(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -364,7 +364,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame($e, $_SERVER['__event.test']);
     }
 
-    public function testWildcardListeners()
+    public function testWildcardListeners(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -384,7 +384,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('wildcard', $_SERVER['__event.test']);
     }
 
-    public function testWildcardListenersWithResponses()
+    public function testWildcardListenersWithResponses(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -403,7 +403,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertEquals(['regular', 'wildcard'], $response);
     }
 
-    public function testWildcardListenersCacheFlushing()
+    public function testWildcardListenersCacheFlushing(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -420,7 +420,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('new_wildcard', $_SERVER['__event.test']);
     }
 
-    public function testListenersCanBeRemoved()
+    public function testListenersCanBeRemoved(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -433,7 +433,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse(isset($_SERVER['__event.test']));
     }
 
-    public function testWildcardListenersCanBeRemoved()
+    public function testWildcardListenersCanBeRemoved(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -446,7 +446,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse(isset($_SERVER['__event.test']));
     }
 
-    public function testWildcardCacheIsClearedWhenListenersAreRemoved()
+    public function testWildcardCacheIsClearedWhenListenersAreRemoved(): void
     {
         unset($_SERVER['__event.test']);
 
@@ -466,7 +466,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertFalse(isset($_SERVER['__event.test']));
     }
 
-    public function testHasWildcardListeners()
+    public function testHasWildcardListeners(): void
     {
         $d = new Dispatcher;
         $d->listen('foo', 'listener1');
@@ -476,7 +476,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertTrue($d->hasWildcardListeners('foo'));
     }
 
-    public function testListenersCanBeFound()
+    public function testListenersCanBeFound(): void
     {
         $d = new Dispatcher;
         $this->assertFalse($d->hasListeners('foo'));
@@ -487,7 +487,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertTrue($d->hasListeners('foo'));
     }
 
-    public function testWildcardListenersCanBeFound()
+    public function testWildcardListenersCanBeFound(): void
     {
         $d = new Dispatcher;
         $this->assertFalse($d->hasListeners('foo.*'));
@@ -499,7 +499,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertTrue($d->hasListeners('foo.bar'));
     }
 
-    public function testEventPassedFirstToWildcards()
+    public function testEventPassedFirstToWildcards(): void
     {
         $d = new Dispatcher;
         $d->listen('foo.*', function ($event, $data): void {
@@ -516,7 +516,7 @@ class EventsDispatcherTest extends TestCase
         $d->dispatch('foo.bar', ['first', 'second']);
     }
 
-    public function testClassesWork()
+    public function testClassesWork(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -528,7 +528,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('baz', $_SERVER['__event.test']);
     }
 
-    public function testClassesWorkWithAnonymousListeners()
+    public function testClassesWorkWithAnonymousListeners(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -540,7 +540,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('qux', $_SERVER['__event.test']);
     }
 
-    public function testEventClassesArePayload()
+    public function testEventClassesArePayload(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -552,7 +552,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame($e, $_SERVER['__event.test']);
     }
 
-    public function testInterfacesWork()
+    public function testInterfacesWork(): void
     {
         unset($_SERVER['__event.test']);
         $d = new Dispatcher;
@@ -564,7 +564,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertSame('bar', $_SERVER['__event.test']);
     }
 
-    public function testBothClassesAndInterfacesWork()
+    public function testBothClassesAndInterfacesWork(): void
     {
         unset($_SERVER['__event.test']);
         $_SERVER['__event.test'] = [];
@@ -587,7 +587,7 @@ class EventsDispatcherTest extends TestCase
         unset($_SERVER['__event.test1'], $_SERVER['__event.test2']);
     }
 
-    public function testNestedEvent()
+    public function testNestedEvent(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -607,7 +607,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertEquals(['fired 1', 'fired 2'], $_SERVER['__event.test']);
     }
 
-    public function testDuplicateListenersWillFire()
+    public function testDuplicateListenersWillFire(): void
     {
         $d = new Dispatcher;
         $d->listen('event', TestListener::class);
@@ -650,7 +650,7 @@ class EventsDispatcherTest extends TestCase
         TestListener::$counter = 0;
     }
 
-    public function testGetListeners()
+    public function testGetListeners(): void
     {
         $d = new Dispatcher;
         $d->listen(ExampleEvent::class, 'Listener1');
@@ -663,7 +663,7 @@ class EventsDispatcherTest extends TestCase
         $this->assertCount(3, $listeners);
     }
 
-    public function testListenersObjectsCreationOrder()
+    public function testListenersObjectsCreationOrder(): void
     {
         $_SERVER['__event.test'] = [];
         $d = new Dispatcher;
@@ -707,7 +707,7 @@ class EventsDispatcherTest extends TestCase
         unset($_SERVER['__event.test']);
     }
 
-    public function test_Listener_object_creation_is_lazy()
+    public function test_Listener_object_creation_is_lazy(): void
     {
         $d = new Dispatcher;
         $d->listen(TestEvent::class, TestListener1::class);
@@ -749,7 +749,7 @@ class EventsDispatcherTest extends TestCase
         unset($_SERVER['__event.test']);
     }
 
-    public function testInvokeIsCalled()
+    public function testInvokeIsCalled(): void
     {
         // Only "handle" is called when both "handle" and "__invoke" exist on listener.
         $_SERVER['__event.test'] = [];
@@ -785,7 +785,7 @@ class EventsDispatcherTest extends TestCase
         unset($_SERVER['__event.test']);
     }
 
-    public function testEventDispatchesUsingNamedArguments()
+    public function testEventDispatchesUsingNamedArguments(): void
     {
         $container = new Container;
         $events = new Dispatcher;
@@ -851,12 +851,12 @@ class TestListenerInvokeyHandler
         $_SERVER['__event.test'][] = '__construct';
     }
 
-    public function __invoke()
+    public function __invoke(): void
     {
         $_SERVER['__event.test'][] = '__invoke';
     }
 
-    public function handle()
+    public function handle(): void
     {
         $_SERVER['__event.test'][] = 'handle';
     }
@@ -904,7 +904,7 @@ class TestListener
 {
     public static $counter = 0;
 
-    public function handle()
+    public function handle(): void
     {
         self::$counter++;
     }
@@ -970,7 +970,7 @@ class TestListener3
         $_SERVER['__event.test'][] = 'cons-3';
     }
 
-    public function handle()
+    public function handle(): void
     {
         $_SERVER['__event.test'][] = 'handle-3';
     }

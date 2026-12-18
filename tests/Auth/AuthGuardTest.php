@@ -205,7 +205,7 @@ class AuthGuardTest extends TestCase
 
         $executed = false;
 
-        $this->assertFalse($mock->attemptWhen(['foo'], false, function () use (&$executed) {
+        $this->assertFalse($mock->attemptWhen(['foo'], false, function () use (&$executed): bool {
             return $executed = true;
         }));
 

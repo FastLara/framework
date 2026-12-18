@@ -137,7 +137,7 @@ class DatabaseManagerTestManager extends DatabaseManager
         return $this->refreshPdoConnections($name);
     }
 
-    public function setCachedConnection($name, Connection $connection)
+    public function setCachedConnection($name, Connection $connection): void
     {
         $this->connections[$name] = $connection;
     }

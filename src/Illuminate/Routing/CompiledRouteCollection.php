@@ -160,12 +160,12 @@ class CompiledRouteCollection extends AbstractRouteCollection
             if ($result = $matcher->matchRequest($trimmedRequest)) {
                 $route = $this->getByName($result['_route']);
             }
-        } catch (ResourceNotFoundException|MethodNotAllowedException) {
-            if ($this::class !== self::class || $this->routes->count() > 0) {
-                try {
-                    return $this->routes->match($request);
-                } catch (NotFoundHttpException) {
-                    //
+        } catch (ResourceNotFoundException|MethodNotAllowedException $e) {
+            try {
+                return $this->routes->match($request);
+            } catch (NotFoundHttpException $notFound) {
+                if ($e instanceof ResourceNotFoundException) {
+                    throw $notFound;
                 }
             }
         }
